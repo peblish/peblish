@@ -5,8 +5,10 @@ import '../../../packages/web/src/styles.css';
 import './harness.css';
 import { hydrateRoot } from 'react-dom/client';
 import { App } from './app.jsx';
+import { Choices } from './choices.jsx';
 
 window.hydrationErrors = [];
-hydrateRoot(document.getElementById('root'), <App search={location.search} />, {
+const page = location.pathname === '/choices' ? <Choices /> : <App search={location.search} />;
+hydrateRoot(document.getElementById('root'), page, {
   onRecoverableError: (error) => window.hydrationErrors.push(String(error)),
 });

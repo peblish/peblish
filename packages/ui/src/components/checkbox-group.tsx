@@ -1,2 +1,15 @@
-export { CheckboxGroup } from '@muxui/react';
+import { CheckboxGroup as MuxCheckboxGroup, type CheckboxGroupProps } from '@muxui/react';
+import type { Ref } from 'react';
+import { InCheckboxGroup, readTicked, sameSet, useKeptChoice } from './kept-choice.ts';
+
 export type { CheckboxGroupProps } from '@muxui/react';
+
+/** Mux UI's CheckboxGroup, keeping boxes ticked or cleared before the page hydrated (kept-choice.ts). */
+export function CheckboxGroup({ ref, value, defaultValue, onChange, ...props }: CheckboxGroupProps & { ref?: Ref<HTMLDivElement> }) {
+  const kept = useKeptChoice({ value, defaultValue: defaultValue ?? [], onChange }, readTicked, sameSet, ref);
+  return (
+    <InCheckboxGroup value>
+      <MuxCheckboxGroup {...props} ref={kept.ref} value={kept.value} onChange={kept.onChange} />
+    </InCheckboxGroup>
+  );
+}
