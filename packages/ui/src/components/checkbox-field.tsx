@@ -1,6 +1,6 @@
 import { CheckboxField as MuxCheckboxField, type CheckboxFieldRootProps } from '@muxui/react';
-import type { Ref } from 'react';
-import { readChecked, useKeptChoice } from './kept-choice.ts';
+import { useContext, type Ref } from 'react';
+import { checkedChoice, InCheckboxGroup, useKeptChoice } from './kept-choice.ts';
 
 export type {
   CheckboxFieldRootProps,
@@ -10,10 +10,21 @@ export type {
   CheckboxFieldErrorProps,
 } from '@muxui/react';
 
-/** Mux UI's CheckboxField.Root, keeping a box ticked or cleared before the page hydrated (kept-choice.ts). */
-function Root({ ref, checked, defaultChecked, onChange, ...props }: CheckboxFieldRootProps & { ref?: Ref<HTMLDivElement> }) {
-  const [kept, root] = useKeptChoice({ value: checked, defaultValue: defaultChecked ?? false, onChange }, readChecked, Object.is, ref);
+type Props = CheckboxFieldRootProps & { ref?: Ref<HTMLDivElement> };
+
+/** A checkbox field on its own, keeping a box ticked or cleared before the page hydrated (kept-choice.ts). */
+function KeptRoot({ ref, checked, defaultChecked, onChange, ...props }: Props) {
+  const [kept, root] = useKeptChoice(
+    { value: checked, defaultValue: defaultChecked ?? false, onChange, locked: props.disabled || props.readOnly },
+    checkedChoice,
+    ref,
+  );
   return <MuxCheckboxField.Root {...props} ref={root} checked={kept.value} onChange={kept.onChange} />;
+}
+
+/** Mux UI's CheckboxField.Root. In a CheckboxGroup the group holds the choice and keeps it (checkbox-group.tsx). */
+function Root(props: Props) {
+  return useContext(InCheckboxGroup) ? <MuxCheckboxField.Root {...props} /> : <KeptRoot {...props} />;
 }
 
 /** Mux UI's CheckboxField parts, with the root above. */

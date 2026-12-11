@@ -96,6 +96,7 @@ test('choices made before the script runs are kept, heard and posted, with nothi
   await page.getByText('Right', { exact: true }).click();
   await page.getByText('Set X').click();
   await page.getByText('Set Z').click();
+  await page.getByText('Set W').click();
   await page.getByText('Flip').click();
   await page.getByText('Lamp').click();
   await page.getByLabel('Size').selectOption('l');
@@ -120,6 +121,7 @@ test('choices made before the script runs are kept, heard and posted, with nothi
   expect(await checked('steer', 'right')).toBe(true);
   expect(await checked('set', 'x')).toBe(false);
   expect(await checked('set', 'z')).toBe(true);
+  expect(await checked('set', 'w')).toBe(true);
   expect(await checked('flip', 'on')).toBe(false);
   expect(await checked('lamp', 'on')).toBe(true);
   // The page's own state followed the choices it holds; the control left alone told it nothing.
@@ -129,6 +131,8 @@ test('choices made before the script runs are kept, heard and posted, with nothi
   await expect(page.getByTestId('size')).toHaveText('l');
   await expect(page.getByTestId('tone')).toHaveText('loud');
   await expect(page.getByTestId('heard')).toHaveText('0');
+  // A box in a group leaves its choice to the group, which holds it: the box's own handler hears nothing.
+  await expect(page.getByTestId('box-heard')).toHaveText('0');
   // Drawn as chosen: the indicators read the components' state once hydrated.
   await expect(page.locator('.muxui-checkbox-field__button').filter({ hasText: 'Kept box' })).not.toHaveAttribute(
     'data-muxui-state-selected',
@@ -150,11 +154,37 @@ test('choices made before the script runs are kept, heard and posted, with nothi
     pick: 'two',
     fresh: 'b',
     steer: 'right',
-    set: 'z',
+    set: 'z,w',
     lamp: 'on',
+    fixed: 'still',
     size: 'l',
     tone: 'loud',
   });
+  expect(logs.problems()).toEqual([]);
+  await context.close();
+});
+
+test('a read-only control takes no choice made before the script runs: it tells nothing and shows and posts what was rendered', async ({
+  browser,
+}) => {
+  const { context, page, logs, release } = await open(browser);
+  // A native checkbox ignores readonly and nothing stops a radio, so the browser takes both clicks.
+  await page.getByText('Locked').click();
+  await page.getByText('Moved').click();
+  const checked = async (name: string, value: string) => page.locator(`input[name="${name}"][value="${value}"]`).isChecked();
+  expect(await checked('locked', 'on')).toBe(true);
+  expect(await checked('fixed', 'moved')).toBe(true);
+
+  release();
+  await hydrated(page);
+  expect(await checked('locked', 'on')).toBe(false);
+  expect(await checked('fixed', 'still')).toBe(true);
+  expect(await checked('fixed', 'moved')).toBe(false);
+  await expect(page.getByTestId('locked')).toHaveText('0');
+  await page.getByRole('button', { name: 'Send' }).click();
+  const posted = new URLSearchParams((await page.locator('body').innerText()).trim());
+  expect(posted.getAll('locked')).toEqual([]);
+  expect(posted.getAll('fixed')).toEqual(['still']);
   expect(logs.problems()).toEqual([]);
   await context.close();
 });
@@ -170,6 +200,12 @@ test('controls left alone hydrate as rendered and tell the page nothing', async 
   await expect(page.getByTestId('led')).toHaveText('off');
   await expect(page.getByTestId('steer')).toHaveText('left');
   await expect(page.getByTestId('size')).toHaveText('m');
+  await expect(page.getByTestId('box-heard')).toHaveText('0');
+  await expect(page.getByTestId('locked')).toHaveText('0');
+  // A control mounted after hydration takes nothing in, even what the browser shows differently from its value.
+  await page.getByRole('button', { name: 'Add late select' }).click();
+  await expect(page.getByLabel('Late')).toBeVisible();
+  await expect(page.getByTestId('late-heard')).toHaveText('0');
   expect(await page.evaluate(() => (window as unknown as { hydrationErrors: string[] }).hydrationErrors)).toEqual([]);
   expect(logs.problems()).toEqual([]);
   await context.close();

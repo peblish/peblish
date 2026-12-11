@@ -1,7 +1,7 @@
 import { SelectNative } from '@muxui/react';
 import type { ReactNode } from 'react';
 import { FieldAlert, useFieldProblem } from './field-problem.tsx';
-import { useKeptChoice } from './kept-choice.ts';
+import { selectChoice, useKeptChoice } from './kept-choice.ts';
 
 export interface SelectItem {
   id: string;
@@ -47,21 +47,18 @@ export function Select({
   onChange,
   placeholder,
   invalid,
+  disabled,
   className,
   ...rest
 }: SelectProps) {
   // The native select is not React Aria's, so the hook also stops the browser's bubble and moves focus.
   const { ref, problem } = useFieldProblem<HTMLSelectElement>({ native: true });
   // Always controlled, so a choice made before the page hydrated is kept and heard (kept-choice.ts).
-  // Without a value the browser shows the first option it can, which is where the select starts.
+  // Without a value the select starts on the option the browser would show anyway, the first one
+  // that can be chosen, which the server's markup therefore marks as selected.
   const options = items.map((item) => (typeof item === 'string' ? { id: item, label: item } : item));
   const first = placeholder !== undefined ? '' : (options.find((option) => !option.disabled)?.id ?? '');
-  const [kept, root] = useKeptChoice(
-    { value, defaultValue: defaultValue ?? first, onChange },
-    (select: HTMLSelectElement) => select.value,
-    Object.is,
-    ref,
-  );
+  const [kept, root] = useKeptChoice({ value, defaultValue: defaultValue ?? first, onChange, locked: disabled }, selectChoice, ref);
   // The caller's message wins; otherwise the browser's verdict. SelectNative links the message
   // itself but takes no role for its part (Mux UI rc.7 still), so the alert is a span inside it.
   const message = invalid && errorMessage ? errorMessage : problem;
@@ -73,6 +70,7 @@ export function Select({
       errorMessage={message ? <FieldAlert>{message}</FieldAlert> : undefined}
       invalid={problem !== undefined || invalid === true}
       className={className}
+      disabled={disabled}
       value={kept.value}
       onChange={(event) => kept.onChange(event.target.value)}
       {...rest}

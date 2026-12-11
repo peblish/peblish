@@ -33,6 +33,7 @@ import { useTreeLabels } from '../post/$id/comments/-ui/thread-section.tsx';
 import { kitEnabled } from './-enabled.ts';
 import { SlowVotes } from './-slow-votes.tsx';
 import { SavedFields } from './-saved-fields.tsx';
+import { ChosenFields } from './-chosen-fields.tsx';
 import { TrimmedFields } from './-trimmed-fields.tsx';
 import { loadKitContent } from './-render.ts';
 import { feed, now, posts, thumbnailSrc } from './-samples.ts';
@@ -344,6 +345,13 @@ function KitPage() {
           Fields with saved text
         </Text>
         <SavedFields />
+      </section>
+
+      <section aria-labelledby="kit-chosen-heading">
+        <Text as="h2" variant="heading" size="sm" className="kit-heading" id="kit-chosen-heading">
+          Choices in a form
+        </Text>
+        <ChosenFields />
       </section>
 
       <section aria-labelledby="kit-tabs">

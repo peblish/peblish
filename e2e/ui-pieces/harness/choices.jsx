@@ -1,6 +1,7 @@
 // The harness page for choice controls (e2e/ui-pieces/kept-choices.spec.ts): one form with every
 // kind of checkbox, radio, switch and select the app renders on the server, some left to
-// themselves, some held by this page, each with a line that shows what this page last heard.
+// themselves, some held by this page, some read-only, each with a line that shows what this page
+// last heard.
 import { useEffect, useState } from 'react';
 import { Button } from '../../../packages/ui/src/components/button.tsx';
 import { CheckboxGroup } from '../../../packages/ui/src/components/checkbox-group.tsx';
@@ -34,6 +35,10 @@ export function Choices() {
   const [size, setSize] = useState('m');
   const [tone, setTone] = useState('calm');
   const [flip, setFlip] = useState(true);
+  const [locked, setLocked] = useState(0);
+  const [boxHeard, setBoxHeard] = useState(0);
+  const [late, setLate] = useState(false);
+  const [lateHeard, setLateHeard] = useState(0);
   // The page renders once more after it hydrates, as app pages do (useHydrated, a field that
   // registers its description), and only then sets the marker.
   const after = useHydrated();
@@ -83,7 +88,11 @@ export function Choices() {
             <MuxCheckbox value="x">Set X</MuxCheckbox>
             <MuxCheckbox value="y">Set Y</MuxCheckbox>
             <MuxCheckbox value="z">Set Z</MuxCheckbox>
+            <Checkbox value="w" onChange={() => setBoxHeard((count) => count + 1)}>
+              Set W
+            </Checkbox>
           </CheckboxGroup>
+          <p data-testid="box-heard">{boxHeard}</p>
           <Switch label="Flip" name="flip" value="on" defaultSelected onChange={setFlip} />
           <p data-testid="flip">{flip ? 'on' : 'off'}</p>
           <SwitchField.Root name="lamp" value="on">
@@ -92,12 +101,24 @@ export function Choices() {
               Lamp
             </SwitchField.Button>
           </SwitchField.Root>
+          <Switch label="Locked" name="locked" value="on" readOnly onChange={() => setLocked((count) => count + 1)} />
+          <RadioGroup label="Fixed" name="fixed" defaultValue="still" readOnly onChange={() => setLocked((count) => count + 1)}>
+            <Radio value="still">Still</Radio>
+            <Radio value="moved">Moved</Radio>
+          </RadioGroup>
+          <p data-testid="locked">{locked}</p>
           <Select label="Size" name="size" items={['s', 'm', 'l']} value={size} onChange={setSize} />
           <p data-testid="size">{size}</p>
           <Select label="Tone" name="tone" items={['calm', 'loud']} defaultValue="calm" onChange={setTone} />
           <p data-testid="tone">{tone}</p>
           <Button type="submit">Send</Button>
         </form>
+        {/* A select that mounts once the page has hydrated, with a value none of its options has. */}
+        <button type="button" onClick={() => setLate(true)}>
+          Add late select
+        </button>
+        {late && <Select label="Late" items={['p', 'q']} value="none" onChange={() => setLateHeard((count) => count + 1)} />}
+        <p data-testid="late-heard">{lateHeard}</p>
       </main>
     </LocaleProvider>
   );

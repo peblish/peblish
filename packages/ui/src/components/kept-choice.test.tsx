@@ -19,8 +19,10 @@ import { Select } from './select.tsx';
 import { Switch } from './switch.tsx';
 
 // The wrappers that keep an early choice (kept-choice.ts) render on the server exactly what Mux UI
-// renders for the same props, so hydration finds the markup it expects. What they do as the page
-// hydrates is covered in a browser by e2e/ui-pieces/kept-choices.spec.ts (no DOM runs here).
+// renders for the same props (the select: for the value it starts on), so hydration finds the
+// markup it expects. Adoption itself happens as the page hydrates, which needs a document that the
+// unit environment does not have: e2e/ui-pieces/kept-choices.spec.ts covers it in a browser, and
+// e2e/ui-fields/chosen-early.spec.ts on the app's own server.
 
 const same = (ours: ReactElement, mux: ReactElement) => expect(renderToString(ours)).toBe(renderToString(mux));
 
@@ -85,23 +87,25 @@ test('a switch renders as Mux renders it', () => {
   same(<Switch label="Flip" name="flip" value="on" defaultSelected />, <MuxSwitch label="Flip" name="flip" value="on" defaultSelected />);
 });
 
-test('a select marks the option the browser would show anyway', () => {
-  const selected = (html: string) =>
-    [...html.matchAll(/<option[^>]*selected=""[^>]*value="([^"]*)"|<option[^>]*value="([^"]*)"[^>]*selected=""/g)].map((m) => m[1] ?? m[2]);
-  expect(selected(renderToString(<Select label="Size" name="size" items={['s', 'm']} defaultValue="m" />))).toEqual(['m']);
-  expect(selected(renderToString(<Select label="Size" name="size" items={['s', 'm']} value="s" />))).toEqual(['s']);
-  // Nothing given: the first option that can be chosen, or the empty placeholder.
-  const items = [{ id: 'x', label: 'X', disabled: true }, 'y'];
-  expect(selected(renderToString(<Select label="Size" name="size" items={items} />))).toEqual(['y']);
-  expect(selected(renderToString(<Select label="Size" name="size" items={items} placeholder="" />))).toEqual(['']);
-  // The rest of the markup is Mux's native select.
-  expect(renderToString(<Select label="Size" name="size" items={['s']} />)).toContain(
-    renderToString(
-      <SelectNative label="Size" name="size">
-        <option value="s">s</option>
-      </SelectNative>,
-    ).slice(0, 40),
+test('a select renders as Mux renders it, starting on its value or, without one, the option the browser would show anyway', () => {
+  const muxSelect = (start: string, items: readonly { id: string; disabled?: boolean }[], placeholder?: string) => (
+    <SelectNative label="Size" name="size" defaultValue={start}>
+      {placeholder !== undefined && <option value="">{placeholder}</option>}
+      {items.map((item) => (
+        <option key={item.id} value={item.id} disabled={item.disabled}>
+          {item.id}
+        </option>
+      ))}
+    </SelectNative>
   );
+  const sizes = [{ id: 's' }, { id: 'm' }];
+  same(<Select label="Size" name="size" items={['s', 'm']} defaultValue="m" />, muxSelect('m', sizes));
+  same(<Select label="Size" name="size" items={['s', 'm']} value="s" onChange={() => {}} />, muxSelect('s', sizes));
+  // Nothing given: the first option that can be chosen, or the empty placeholder. Mux's select
+  // given no value marks none of them, and the browser then shows that same option.
+  const items = [{ id: 'x', label: 'x', disabled: true }, 'y'];
+  same(<Select label="Size" name="size" items={items} />, muxSelect('y', [{ id: 'x', disabled: true }, { id: 'y' }]));
+  same(<Select label="Size" name="size" items={items} placeholder="" />, muxSelect('', [{ id: 'x', disabled: true }, { id: 'y' }], ''));
 });
 
 test('two lists hold the same values in any order', () => {
