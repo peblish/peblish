@@ -27,6 +27,8 @@ About 3 to 4 kB of each page's growth is the vendor split making more Mux files 
 
 On 2026-11-23 the account features measured `/saved` and `/instances` for the first time and raised `/post/<id>` by 33.0 kB, from one production build: the post page's rail draws the Follow thread switch, and Mux UI's Switch lives in its fields module with every form field (number, date, time and search fields and their React Aria code), a 29.7 kB chunk the page did not load before. Mux UI's SwitchField is a module of its own; using it, or splitting Switch out of the fields module, is left for a follow-up.
 
+On 2026-12-12 the gallery (`/kit`) gained a small form of choice controls (a checkbox, a radio group, a switch and a select) for an end-to-end spec, and with it Mux UI chunks the gallery did not load before: 29.6 kB, from 214.4 to 244.0 kB. The figure is from CI's production build of that pull request, where the plain check and the brand-pack check printed the same number. No other page changed, and the gallery is served only when `PEBLISH_UI_KIT=1`.
+
 ## When a page fails
 
 The failure names the page, its size, its budget and when the budget was measured, and the log lists the page's React and Mux chunks (each named after the routes that share it). Find what grew: compare with the same lines on `main`. If the growth is intended, re-measure and raise that page's `budget` (with its `measured` and `on`) in `routes.ts` in the same pull request, saying why in its description.
@@ -96,4 +98,4 @@ Mux UI CSS was 62.6 kB on every page on 2026-11-12 and 65.7 kB on `main` before 
 | `/submit` (`e2e/composer/payload.spec.ts`) | yes       | 250.0    | 262.5  | 2026-11-23 |
 | `/report?kind=post&id=<id>`                | yes       | 229.6    | 241.1  | 2026-11-23 |
 | `/report/sent?n=<number>`                  | yes       | 190.8    | 200.4  | 2026-11-22 |
-| `/kit`                                     | no        | 214.4    | 225.2  | 2026-11-23 |
+| `/kit`                                     | no        | 244.0    | 256.2  | 2026-12-12 |

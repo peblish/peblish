@@ -374,10 +374,7 @@ const stored = (page: Page) =>
     ),
   );
 
-test('a choice made before the page hydrates wins over a saved draft, which stays saved; the form saves and posts as chosen', async ({
-  browser,
-  baseURL,
-}) => {
+test('a saved draft is not laid over a form already changed before the page hydrates, and stays saved', async ({ browser, baseURL }) => {
   const { open } = world.communities;
   // The poster's session with nothing stored yet: the one draft is the one saved here.
   const context = await browser.newContext({ baseURL, storageState: { cookies: (await poster.storageState()).cookies, origins: [] } });
