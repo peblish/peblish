@@ -12,8 +12,8 @@ export type {
 
 /** Mux UI's SwitchField.Root, keeping it turned on or off before the page hydrated (kept-choice.ts). */
 function Root({ ref, checked, defaultChecked, onChange, ...props }: SwitchFieldRootProps & { ref?: Ref<HTMLDivElement> }) {
-  const kept = useKeptChoice({ value: checked, defaultValue: defaultChecked ?? false, onChange }, readChecked, Object.is, ref);
-  return <MuxSwitchField.Root {...props} ref={kept.ref} checked={kept.value} onChange={kept.onChange} />;
+  const [kept, root] = useKeptChoice({ value: checked, defaultValue: defaultChecked ?? false, onChange }, readChecked, Object.is, ref);
+  return <MuxSwitchField.Root {...props} ref={root} checked={kept.value} onChange={kept.onChange} />;
 }
 
 /** Mux UI's SwitchField parts, with the root above. */

@@ -8,8 +8,8 @@ type Props = CheckboxProps & { ref?: Ref<HTMLLabelElement> };
 
 /** A checkbox on its own, keeping a box ticked or cleared before the page hydrated (kept-choice.ts). */
 function KeptCheckbox({ ref, checked, defaultChecked, onChange, ...props }: Props) {
-  const kept = useKeptChoice({ value: checked, defaultValue: defaultChecked ?? false, onChange }, readChecked, Object.is, ref);
-  return <MuxCheckbox {...props} ref={kept.ref} checked={kept.value} onChange={kept.onChange} />;
+  const [kept, root] = useKeptChoice({ value: checked, defaultValue: defaultChecked ?? false, onChange }, readChecked, Object.is, ref);
+  return <MuxCheckbox {...props} ref={root} checked={kept.value} onChange={kept.onChange} />;
 }
 
 /** Mux UI's Checkbox. In a CheckboxGroup the group holds the choice and keeps it (checkbox-group.tsx). */

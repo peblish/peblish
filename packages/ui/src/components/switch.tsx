@@ -6,6 +6,6 @@ export type { SwitchProps } from '@muxui/react';
 
 /** Mux UI's Switch, keeping it turned on or off before the page hydrated (kept-choice.ts). */
 export function Switch({ ref, selected, defaultSelected, onChange, ...props }: SwitchProps & { ref?: Ref<HTMLDivElement> }) {
-  const kept = useKeptChoice({ value: selected, defaultValue: defaultSelected ?? false, onChange }, readChecked, Object.is, ref);
-  return <MuxSwitch {...props} ref={kept.ref} selected={kept.value} onChange={kept.onChange} />;
+  const [kept, root] = useKeptChoice({ value: selected, defaultValue: defaultSelected ?? false, onChange }, readChecked, Object.is, ref);
+  return <MuxSwitch {...props} ref={root} selected={kept.value} onChange={kept.onChange} />;
 }

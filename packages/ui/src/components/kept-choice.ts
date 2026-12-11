@@ -18,9 +18,9 @@ const taken = new WeakSet<Element>();
  * `onChange` fires and nothing renders again.
  *
  * `read` gives what the control under `root` shows, or undefined to leave it as rendered; `same`
- * compares two values. Returns the `value` to pass on, the `onChange` that keeps it, and a `ref` for
- * the root element, which the caller's ref also receives (before the caller's own layout effects
- * run). The value is undefined while there is no default and nothing has been adopted: a radio group
+ * compares two values. Returns a pair: the `value` to pass on with the `onChange` that keeps it, and
+ * apart from them (so rendering reads no ref) a ref for the root element, which the caller's ref
+ * also receives (before the caller's own layout effects run). The value is undefined while there is no default and nothing has been adopted: a radio group
  * then stays uncontrolled, also through later clicks, since React Aria's own "nothing" is null,
  * which Mux's props do not take.
  */
@@ -29,7 +29,7 @@ export function useKeptChoice<T, E extends Element>(
   read: (root: E) => T | undefined,
   same: (a: T, b: T) => boolean,
   callerRef: Ref<E> | undefined,
-): { value: T | undefined; onChange: (next: T) => void; ref: RefObject<E | null> } {
+): [{ value: T | undefined; onChange: (next: T) => void }, RefObject<E | null>] {
   const [own, setOwn] = useState(defaultValue);
   const controlled = value !== undefined;
   const shown = controlled ? value : own;
@@ -54,7 +54,7 @@ export function useKeptChoice<T, E extends Element>(
     if (showing !== undefined && (shown === undefined || !same(showing, shown))) adopt(showing);
   }, []);
   useImperativeHandle<E | null, E | null>(callerRef, () => root.current, []);
-  return { value: shown, onChange: change, ref: root };
+  return [{ value: shown, onChange: change }, root];
 }
 
 /** The first checkbox under `root` (a switch is one too): whether it is ticked. */

@@ -56,7 +56,7 @@ export function Select({
   // Without a value the browser shows the first option it can, which is where the select starts.
   const options = items.map((item) => (typeof item === 'string' ? { id: item, label: item } : item));
   const first = placeholder !== undefined ? '' : (options.find((option) => !option.disabled)?.id ?? '');
-  const kept = useKeptChoice(
+  const [kept, root] = useKeptChoice(
     { value, defaultValue: defaultValue ?? first, onChange },
     (select: HTMLSelectElement) => select.value,
     Object.is,
@@ -67,7 +67,7 @@ export function Select({
   const message = invalid && errorMessage ? errorMessage : problem;
   return (
     <SelectNative
-      ref={kept.ref}
+      ref={root}
       label={label}
       description={description}
       errorMessage={message ? <FieldAlert>{message}</FieldAlert> : undefined}

@@ -11,6 +11,7 @@ import { RadioGroup } from '../../../packages/ui/src/components/radio-group.tsx'
 import { Select } from '../../../packages/ui/src/components/select.tsx';
 import { SwitchField } from '../../../packages/ui/src/components/switch-field.tsx';
 import { Switch } from '../../../packages/ui/src/components/switch.tsx';
+import { useHydrated } from '../../../packages/ui/src/composer/use-hydrated.ts';
 import { LocaleProvider } from '../../../packages/ui/src/locale.tsx';
 
 function Radio({ value, children }) {
@@ -33,10 +34,9 @@ export function Choices() {
   const [size, setSize] = useState('m');
   const [tone, setTone] = useState('calm');
   const [flip, setFlip] = useState(true);
-  // The page renders once more after it hydrates, as app pages do (a hook that learns it is
-  // hydrated, a field that registers its description), and only then sets the marker.
-  const [after, setAfter] = useState(false);
-  useEffect(() => setAfter(true), []);
+  // The page renders once more after it hydrates, as app pages do (useHydrated, a field that
+  // registers its description), and only then sets the marker.
+  const after = useHydrated();
   useEffect(() => {
     if (after) document.documentElement.dataset.hydrated = '1';
   }, [after]);
