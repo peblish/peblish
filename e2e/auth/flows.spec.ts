@@ -324,7 +324,7 @@ test.describe('the sign-in limit', () => {
   // (the web server trusts X-Forwarded-For in e2e, playwright.config.ts). This address is documentation space (RFC 5737).
   test.use({ extraHTTPHeaders: { 'x-forwarded-for': '192.0.2.50' } });
 
-  test('five wrong sign-ins for one account, then the sixth is told to wait', async ({ page }) => {
+  test('five wrong sign-ins for one address typed from one client address, then the sixth is told to wait', async ({ page }) => {
     const nobody = `${unique('nobody')}@example.test`;
     await gotoHydrated(page, '/auth/sign-in');
     const tryOnce = async () => {

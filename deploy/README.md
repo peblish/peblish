@@ -74,10 +74,13 @@ stored from `PUBLIC_ORIGIN`.
 
 Sign-in and the other password and mail forms are throttled in Postgres (table `throttles`,
 shared by every web process; `packages/core/src/identity/throttle.ts`), in fixed windows.
-Beta budgets: sign-in, 10 failed attempts per client address and 5 per account in 15
-minutes; typing the password again while signed in (to change it, turn two-factor on or off,
-or delete the account), the same; reset mail, 3 per address typed and 10 per client address
-an hour; invite codes that match no invite, 10 per client address an hour; another
+Beta budgets: sign-in with a password, 10 failed attempts per client address and 5 per address
+or handle typed from one client address in 15 minutes (`sign-in`), and past 5 wrong passwords in
+15 minutes for one account every password for it reads as wrong, the right one too
+(`sign-in-account`: the account's own limit refuses like a wrong password); typing the password
+again while signed in (to change it, turn two-factor on or off, or delete the account), 10 per
+client address and 5 per account in 15 minutes; reset mail, 3 per address typed and 10 per
+client address an hour; invite codes that match no invite, 10 per client address an hour; another
 verification link, one a minute per account; link previews (the server fetches an address a
 person typed), 30 per client address and 20 per account in ten minutes; comments, 30 per
 account in ten minutes (`comment`); looking up a remote handle or address, 20 per client

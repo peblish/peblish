@@ -12,14 +12,32 @@ import { throttles } from './tables.ts';
 export type Budget = { max: number; seconds: number };
 
 export type Scope =
-  'sign-in' | 'password' | 'reset-mail' | 'invite-code' | 'verify-mail' | 'link-preview' | 'comment' | 'resolve' | 'report';
+  | 'sign-in'
+  | 'sign-in-account'
+  | 'password'
+  | 'reset-mail'
+  | 'invite-code'
+  | 'verify-mail'
+  | 'link-preview'
+  | 'comment'
+  | 'resolve'
+  | 'report';
 
 const minutes = (count: number) => count * 60;
 
 /** The beta's budgets (deploy/README.md lists them). */
 export const budgets: Record<Scope, { ip?: Budget; id?: Budget }> = {
-  /** Signing in with a password, by address and by account; successes are refunded. */
+  /*
+   * Signing in with a password (sign-in.ts): the visible budget counts the client address and what was typed from
+   * it; the account's own refuses like a wrong password. Successes are refunded from both.
+   */
+  /** Visible: per client address, and per what was typed from that client address. */
   'sign-in': { ip: { max: 10, seconds: minutes(15) }, id: { max: 5, seconds: minutes(15) } },
+  /**
+   * Silent, per address signed in to (or what was typed, when it names no one): past it every password reads as
+   * wrong, the right one too, at a wrong password's cost.
+   */
+  'sign-in-account': { id: { max: 5, seconds: minutes(15) } },
   /** Signed in, typing the password again (change it, two-factor on or off, delete the account); successes are refunded. */
   password: { ip: { max: 10, seconds: minutes(15) }, id: { max: 5, seconds: minutes(15) } },
   /** Reset mail, every request, whether or not an account uses the address. */

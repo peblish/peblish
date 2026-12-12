@@ -1,6 +1,5 @@
-import { auth, authErrorCode } from '@peblish/core/identity/auth';
-import { localHandles, loginEmail } from '@peblish/core/identity/handles';
-import { attempt } from '@peblish/core/identity/throttle';
+import { localHandles } from '@peblish/core/identity/handles';
+import { signInWithPassword } from '@peblish/core/identity/sign-in';
 import { Button } from '@peblish/ui/components/button';
 import { Link } from '@peblish/ui/components/link';
 import { Notice } from '@peblish/ui/components/notice';
@@ -28,32 +27,18 @@ export const Route = createFileRoute('/auth/sign-in')({
         if (!sameOrigin(request)) return forbidden();
         const body = Body(await readForm(request));
         if (body instanceof type.errors) return respond(request, { error: 'form.invalid', back: '/auth/sign-in' });
-        const failed = { error: 'credentials.invalid', back: '/auth/sign-in', keep: { redirect: body.redirect } } as const;
-        const email = await loginEmail(body.identifier);
-        // Counted by address and by account (or what was typed, when no account matches); a
-        // success is refunded, so only wrong passwords use the budget.
-        const counted = await attempt('sign-in', { ip: clientIp(request), id: email ?? body.identifier });
-        if (!counted.allowed) return respond(request, { ...failed, error: 'rate.limited' });
-        if (!email) return respond(request, failed);
-        try {
-          const { headers, response } = await (
-            await auth()
-          ).api.signInEmail({
-            body: { email, password: body.password, rememberMe: true },
-            headers: forwardedHeaders(request),
-            returnHeaders: true,
-          });
-          await counted.refund();
-          const cookies = headers.getSetCookie();
-          const next = safeRedirect(body.redirect, (await localHandles()).origin);
-          // Two-factor accounts get a short-lived two-factor cookie instead of a session.
-          if ('twoFactorRedirect' in response && response.twoFactorRedirect)
-            return respond(request, { redirect: `/auth/two-factor?redirect=${encodeURIComponent(next)}`, cookies });
-          return respond(request, { redirect: next, cookies });
-        } catch (error) {
-          if (authErrorCode(error) === undefined) throw error;
-          return respond(request, failed);
-        }
+        const signedIn = await signInWithPassword({
+          identifier: body.identifier,
+          password: body.password,
+          ip: clientIp(request),
+          headers: forwardedHeaders(request),
+        });
+        if (!signedIn.ok) return respond(request, { error: signedIn.reason, back: '/auth/sign-in', keep: { redirect: body.redirect } });
+        const { cookies } = signedIn;
+        const next = safeRedirect(body.redirect, (await localHandles()).origin);
+        // Two-factor accounts get a short-lived two-factor cookie instead of a session.
+        if (signedIn.twoFactor) return respond(request, { redirect: `/auth/two-factor?redirect=${encodeURIComponent(next)}`, cookies });
+        return respond(request, { redirect: next, cookies });
       },
     },
   },
