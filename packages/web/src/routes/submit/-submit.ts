@@ -5,6 +5,7 @@ import { localHandles } from '@peblish/core/identity/handles';
 import { maxUploadBytes } from '@peblish/core/media/save';
 import { uploadImage } from '@peblish/core/media/upload';
 import { createPostAs, updatePostAs } from '@peblish/core/posts/actions';
+import { countPost } from '@peblish/core/posts/limit';
 import { NewPost, normalizeTitle, PostEdit } from '@peblish/core/posts/input';
 import { showNsfw } from '@peblish/core/communities/gate';
 import { readPost, type Viewer } from '@peblish/core/posts/read';
@@ -120,7 +121,8 @@ export async function readSubmission(request: Request): Promise<Read> {
   }
 }
 
-type Outcome = { ok: true; id: string } | { ok: false; error: ComposerError };
+/** A refusal by the post limit carries the whole minutes until the next post can be made. */
+type Outcome = { ok: true; id: string } | { ok: false; error: ComposerError; minutes?: number };
 
 const refused = (reason: string): Outcome => ({ ok: false, error: asComposerError(reason) ?? 'generic' });
 
@@ -132,6 +134,8 @@ export interface Deps {
   precheck(principal: ActingPrincipal, target: { communityId: string } | { postId: string }): Promise<string | null>;
   /** Counts a link preview against the budget (client address and account); false when over it. */
   throttle(principal: ActingPrincipal, ip: string | null): Promise<boolean>;
+  /** Counts a new post against the post limit (posts/limit.ts). */
+  limit: typeof countPost;
   preview: typeof fetchLinkPreview;
   upload: typeof uploadImage;
   /** This instance's origin, where an uploaded image will be served. */
@@ -149,6 +153,7 @@ const defaults: Deps = {
     return decision.ok ? null : decision.reason;
   },
   throttle: async (principal, ip) => (await attempt('link-preview', { ip, id: principal.actorId })).allowed,
+  limit: countPost,
   preview: fetchLinkPreview,
   upload: uploadImage,
   origin: async () => (await localHandles()).origin,
@@ -178,12 +183,28 @@ export async function submit(who: Who, input: Submission, deps: Deps = defaults)
   return input.editing === null ? create(who, input, deps) : edit(who, input.editing, input, deps);
 }
 
+/**
+ * A new post: whether this person may post there comes first, so a refused account costs no fetch,
+ * no upload and nothing from the post limit; then the limit, before anything is fetched or stored.
+ * A post that is not made in the end gives its count back.
+ */
 async function create(who: Who, input: Submission, deps: Deps): Promise<Outcome> {
-  const { principal } = who;
   const communityId = Uuid.assert(input.community);
-  // Whether this person may post here comes first: a refused account costs no fetch and no upload.
-  const denied = await deps.precheck(principal, { communityId });
+  const denied = await deps.precheck(who.principal, { communityId });
   if (denied !== null) return refused(denied);
+  const counted = await deps.limit(who.principal.actorId);
+  if (!counted.ok) return { ok: false, error: counted.reason, minutes: Math.max(1, Math.ceil(counted.secondsLeft / 60)) };
+  let outcome: Outcome | null = null;
+  try {
+    outcome = await made(who, communityId, input, deps);
+    return outcome;
+  } finally {
+    if (!outcome?.ok) await counted.refund();
+  }
+}
+
+async function made(who: Who, communityId: Uuid, input: Submission, deps: Deps): Promise<Outcome> {
+  const { principal } = who;
   let preview: LinkPreview | null = null;
   let image: { url: string; contentType: string } | null = null;
   if (input.type === 'link') {
@@ -253,6 +274,9 @@ async function edit(who: Who, postId: string, input: Submission, deps: Deps): Pr
   return updated.ok ? { ok: true, id: postId } : refused(updated.reason);
 }
 
+/** The refusals that mean "not now" (429): the throttles and the post limit. */
+const limited: ReadonlySet<ComposerError> = new Set(['rate.limited', 'post.too_soon', 'post.hourly_limit']);
+
 /** Where a refused form goes back to, and what it keeps of what was typed. */
 export interface Back {
   /** The signed-in person the words are kept for; null when signed out. */
@@ -273,8 +297,8 @@ export function answer(request: Request, cookies: readonly string[], outcome: Ou
   for (const cookie of cookies) headers.append('set-cookie', cookie);
   if (request.headers.get('accept')?.includes('application/json')) {
     headers.set('content-type', 'application/json');
-    const body = outcome.ok ? { redirect: `/post/${outcome.id}` } : { error: outcome.error };
-    const status = outcome.ok ? 200 : outcome.error === 'rate.limited' ? 429 : 400;
+    const body = outcome.ok ? { redirect: `/post/${outcome.id}` } : { error: outcome.error, minutes: outcome.minutes };
+    const status = outcome.ok ? 200 : limited.has(outcome.error) ? 429 : 400;
     return new Response(JSON.stringify(body), { status, headers });
   }
   const search = new URLSearchParams();
@@ -285,6 +309,7 @@ export function answer(request: Request, cookies: readonly string[], outcome: Ou
     headers.set('location', `/auth/sign-in?${new URLSearchParams({ redirect: form })}`);
   } else {
     search.set('error', outcome.error);
+    if (outcome.minutes !== undefined) search.set('minutes', String(outcome.minutes));
     const kept = back.viewer !== null && back.fields !== null ? keptOf(back.fields) : null;
     if (back.viewer !== null && kept !== null) search.set('flash', keepFlash(back.viewer, kept));
     headers.set('location', `/submit?${search}`);

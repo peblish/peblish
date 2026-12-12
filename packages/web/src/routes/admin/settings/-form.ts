@@ -15,9 +15,11 @@ const lines = (value: string) =>
 /** A browser sends a newline as CRLF; the contract counts and stores LF. */
 const text = (value: string | undefined) => (value ?? '').replaceAll('\r\n', '\n');
 
-/** The Save form: identity, operator, cap and the federation fields. A checkbox that is off is not in the form. */
+/** A number field's whole number; NaN for anything but digits, which the contract refuses. */
+const whole = (value: string | undefined) => (value !== undefined && /^\d{1,9}$/.test(value) ? Number(value) : NaN);
+
+/** The Save form: identity, operator, cap, the post limit and the federation fields. A checkbox that is off is not in the form. */
 export function savePatch(form: Record<string, string>): SettingsPatch {
-  const cap = form['registration.cap'] ?? '';
   return {
     'site.name': text(form['site.name']),
     'site.description': text(form['site.description']),
@@ -25,8 +27,9 @@ export function savePatch(form: Record<string, string>): SettingsPatch {
     'operator.address': text(form['operator.address']),
     'operator.jurisdiction': text(form['operator.jurisdiction']),
     'contact.email': text(form['contact.email']),
-    // NaN for anything but digits, which the contract refuses.
-    'registration.cap': /^\d{1,9}$/.test(cap) ? Number(cap) : NaN,
+    'registration.cap': whole(form['registration.cap']),
+    'posting.per_hour': whole(form['posting.per_hour']),
+    'posting.wait_minutes': whole(form['posting.wait_minutes']),
     'remote_nsfw.accepted': form['remote_nsfw.accepted'] === 'on',
     'modlog.trusted_instances': lines(form['modlog.trusted_instances'] ?? ''),
   };

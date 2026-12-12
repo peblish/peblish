@@ -110,6 +110,9 @@ export const composerErrors = [
   'post.author_required',
   'site.disabled',
   'rate.limited',
+  // The post limit (core posts/limit.ts): its messages say in how many minutes the next post can be made.
+  'post.too_soon',
+  'post.hourly_limit',
   'media.unsupported_type',
   'media.invalid_image',
   'media.too_large',

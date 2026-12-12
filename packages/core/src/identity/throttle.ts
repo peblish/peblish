@@ -74,46 +74,84 @@ export function addressKey(ip: string): string {
 /** One counted attempt: allowed when every key was within its budget; refund() takes it back. */
 export type Attempt = { allowed: boolean; refund(): Promise<void> };
 
+/** Scopes whose budget the caller reads from a site setting (the post limit, posts/limit.ts) rather than from `budgets`. */
+export type SetScope = 'post' | 'post-wait';
+
+type Counted = { scope: Scope | SetScope; key: string; windowStart: Date };
+
+/**
+ * One more attempt for `key`: a new window once the stored one has run its length, otherwise one
+ * more in it. Says the count in the window and the whole seconds left in it, by the database's clock.
+ */
+async function count(scope: Scope | SetScope, key: string, budget: Budget) {
+  // Windows start on a whole millisecond, so refund() can name one by the Date it got back.
+  const now = sql`date_trunc('milliseconds', now())`;
+  const expired = sql`${throttles.windowStart} <= now() - make_interval(secs => ${budget.seconds})`;
+  const [row] = await writer()
+    .insert(throttles)
+    .values({ scope, key, windowStart: now, count: 1 })
+    .onConflictDoUpdate({
+      target: [throttles.scope, throttles.key],
+      set: {
+        count: sql`case when ${expired} then 1 else ${throttles.count} + 1 end`,
+        windowStart: sql`case when ${expired} then ${now} else ${throttles.windowStart} end`,
+      },
+    })
+    .returning({
+      count: throttles.count,
+      windowStart: throttles.windowStart,
+      secondsLeft: sql<number>`greatest(ceil(extract(epoch from ${throttles.windowStart} + make_interval(secs => ${budget.seconds}) - now())), 0)::int`,
+    });
+  if (!row) throw new Error('throttle upsert returned nothing');
+  return row;
+}
+
+/** Takes each attempt back from its window; with `dropEmpty`, a window left with no attempt goes, so the next one starts its own. */
+async function refund(counted: readonly Counted[], dropEmpty = false) {
+  for (const { scope, key, windowStart } of counted) {
+    const same = and(eq(throttles.scope, scope), eq(throttles.key, key), eq(throttles.windowStart, windowStart));
+    await writer()
+      .update(throttles)
+      .set({ count: sql`greatest(${throttles.count} - 1, 0)` })
+      .where(same);
+    if (dropEmpty)
+      await writer()
+        .delete(throttles)
+        .where(and(same, eq(throttles.count, 0)));
+  }
+}
+
 /**
  * Counts one attempt in `scope` against the client address and the identifier, each when
  * given and when the scope has a budget for it. Identifiers are compared trimmed and in
  * lower case.
  */
 export async function attempt(scope: Scope, keys: { ip?: string | null; id?: string | null }): Promise<Attempt> {
-  const counted: { key: string; windowStart: Date }[] = [];
+  const counted: Counted[] = [];
   let allowed = true;
   for (const kind of ['ip', 'id'] as const) {
     const budget = budgets[scope][kind];
     const value = keys[kind]?.trim();
     if (!budget || !value) continue;
     const key = kind === 'ip' ? `ip:${addressKey(value)}` : `id:${value.toLowerCase()}`;
-    // A new window once the stored one has run its length; otherwise one more in it. Windows
-    // start on a whole millisecond, so refund() can name one by the Date it got back.
-    const now = sql`date_trunc('milliseconds', now())`;
-    const expired = sql`${throttles.windowStart} <= now() - make_interval(secs => ${budget.seconds})`;
-    const [row] = await writer()
-      .insert(throttles)
-      .values({ scope, key, windowStart: now, count: 1 })
-      .onConflictDoUpdate({
-        target: [throttles.scope, throttles.key],
-        set: {
-          count: sql`case when ${expired} then 1 else ${throttles.count} + 1 end`,
-          windowStart: sql`case when ${expired} then ${now} else ${throttles.windowStart} end`,
-        },
-      })
-      .returning({ count: throttles.count, windowStart: throttles.windowStart });
-    if (!row) throw new Error('throttle upsert returned nothing');
-    counted.push({ key, windowStart: row.windowStart });
+    const row = await count(scope, key, budget);
+    counted.push({ scope, key, windowStart: row.windowStart });
     if (row.count > budget.max) allowed = false;
   }
+  return { allowed, refund: () => refund(counted) };
+}
+
+/**
+ * Counts one attempt by an identifier against a budget the caller supplies, and says how many
+ * seconds are left in the window: when refused, how long until the next attempt can pass. A refund
+ * that leaves the window empty removes it, so a wait is timed from the next attempt that counts.
+ */
+export async function attemptWithin(scope: SetScope, id: string, budget: Budget): Promise<Attempt & { secondsLeft: number }> {
+  const key = `id:${id.trim().toLowerCase()}`;
+  const row = await count(scope, key, budget);
   return {
-    allowed,
-    async refund() {
-      for (const { key, windowStart } of counted)
-        await writer()
-          .update(throttles)
-          .set({ count: sql`greatest(${throttles.count} - 1, 0)` })
-          .where(and(eq(throttles.scope, scope), eq(throttles.key, key), eq(throttles.windowStart, windowStart)));
-    },
+    allowed: row.count <= budget.max,
+    secondsLeft: row.secondsLeft,
+    refund: () => refund([{ scope, key, windowStart: row.windowStart }], true),
   };
 }

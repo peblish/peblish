@@ -27,7 +27,14 @@ const root = getRouteApi('__root__');
 
 /** A search value as a string: the router parses ?a=1 into a number. */
 const SearchText = type('string | number').pipe((value) => String(value));
-const Search = type({ 'edit?': SearchText, 'community?': SearchText, 'error?': SearchText, 'flash?': SearchText });
+/**
+ * A post limit refusal's minutes: the router parses ?minutes=2 into a number, kept as one so the address stays
+ * as the server wrote it. Anything but a whole number up to an hour is dropped.
+ */
+const Minutes = type('unknown').pipe((value) =>
+  typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 60 ? value : undefined,
+);
+const Search = type({ 'edit?': SearchText, 'community?': SearchText, 'error?': SearchText, 'minutes?': Minutes, 'flash?': SearchText });
 
 export const Route = createFileRoute('/submit/')({
   validateSearch: Search,
@@ -109,6 +116,7 @@ function Submit() {
       key={`${viewer}:${data.edit?.id ?? 'new'}:${search.flash ?? ''}`}
       data={data}
       error={asComposerError(search.error)}
+      minutes={search.minutes}
       onDone={(path) => openInRouter(router, path)}
       onDiscard={() => openInRouter(router, '/')}
       page={({ form, rules }) => (

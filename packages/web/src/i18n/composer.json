@@ -113,6 +113,12 @@
     "error.target.removed": "A moderator removed this post.",
     "error.post.author_required": "Only the author can edit this post.",
     "error.rate.limited": "You are posting links faster than we can check them. Wait a few minutes and try again.",
+    "error.post.too_soon": "There is a short wait between posts. Try again in a few minutes.",
+    "error.post.too_soon.one": "There is a short wait between posts. You can post again in {count} minute.",
+    "error.post.too_soon.other": "There is a short wait between posts. You can post again in {count} minutes.",
+    "error.post.hourly_limit": "You have made as many posts as you can in an hour. Try again later.",
+    "error.post.hourly_limit.one": "You have made as many posts as you can in an hour. You can post again in {count} minute.",
+    "error.post.hourly_limit.other": "You have made as many posts as you can in an hour. You can post again in {count} minutes.",
     "error.generic": "Something went wrong. Try again.",
     "error.network": "The server could not be reached. Check your connection and try again."
   },
@@ -230,6 +236,12 @@
     "error.target.removed": "Ein Moderator hat diesen Beitrag entfernt.",
     "error.post.author_required": "Nur die Autorin oder der Autor kann diesen Beitrag bearbeiten.",
     "error.rate.limited": "Du postest Links schneller, als wir sie prüfen können. Warte ein paar Minuten und versuche es erneut.",
+    "error.post.too_soon": "Zwischen zwei Beiträgen gibt es eine kurze Wartezeit. Versuche es in ein paar Minuten erneut.",
+    "error.post.too_soon.one": "Zwischen zwei Beiträgen gibt es eine kurze Wartezeit. Du kannst in {count} Minute wieder posten.",
+    "error.post.too_soon.other": "Zwischen zwei Beiträgen gibt es eine kurze Wartezeit. Du kannst in {count} Minuten wieder posten.",
+    "error.post.hourly_limit": "Du hast so viele Beiträge erstellt, wie in einer Stunde möglich sind. Versuche es später erneut.",
+    "error.post.hourly_limit.one": "Du hast so viele Beiträge erstellt, wie in einer Stunde möglich sind. Du kannst in {count} Minute wieder posten.",
+    "error.post.hourly_limit.other": "Du hast so viele Beiträge erstellt, wie in einer Stunde möglich sind. Du kannst in {count} Minuten wieder posten.",
     "error.generic": "Etwas ist schiefgelaufen. Versuche es erneut.",
     "error.network": "Der Server ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut."
   }

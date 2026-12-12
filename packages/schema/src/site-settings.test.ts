@@ -28,3 +28,12 @@ test('the contact email is an address or empty', () => {
   expect(schema.allows('abuse@feddit.test')).toBe(true);
   expect(schema.allows('not an address')).toBe(false);
 });
+
+test('the post limit takes whole numbers within its bounds: at least one post an hour, a wait of none to an hour', () => {
+  const perHour = siteSettings['posting.per_hour'];
+  expect(perHour.default).toBe(30);
+  expect([0, 1, 1000, 1001, 2.5].map((value) => perHour.schema.allows(value))).toEqual([false, true, true, false, false]);
+  const wait = siteSettings['posting.wait_minutes'];
+  expect(wait.default).toBe(2);
+  expect([-1, 0, 60, 61, 1.5].map((value) => wait.schema.allows(value))).toEqual([false, true, true, false, false]);
+});

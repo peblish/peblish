@@ -86,7 +86,10 @@ person typed), 30 per client address and 20 per account in ten minutes; comments
 account in ten minutes (`comment`); looking up a remote handle or address, 20 per client
 address and 10 per account in ten minutes (`resolve`); reports, 60 per client address and 30
 per account in ten minutes (`report`). A refused attempt counts too, and an IPv6
-client is counted by its /64. On Easypanel, staging and production alike, set
+client is counted by its /64. New posts made from the website have their own limit per account,
+which admins set on the Settings page: by default 30 an hour (`post`) and a wait of 2 minutes
+after each (`post-wait`; 0 is no wait). An attempt the limit refuses, or a post that is not
+made, is not counted, and the refusal says in how many minutes the next post can be made. On Easypanel, staging and production alike, set
 `PEBLISH_TRUSTED_PROXY=traefik` on `web` before going live; left at `none`, every client
 shares the proxy's budgets per address. With Cloudflare proxying in front of Traefik, the
 address Traefik saw is a Cloudflare edge, so budgets per address then apply per edge until

@@ -33,7 +33,7 @@ import { ImageField } from './image-field.tsx';
 import { directoryPaths } from '../../../shell/paths.ts';
 import { useEditorLabels } from './labels.ts';
 
-const Answer = type({ 'redirect?': 'string', 'error?': 'string' });
+const Answer = type({ 'redirect?': 'string', 'error?': 'string', 'minutes?': 'number' });
 
 /**
  * Posts the form as fetch would, through XMLHttpRequest because only it reports how much of the
@@ -69,6 +69,8 @@ export interface ComposerProps {
   data: ReadyData;
   /** The refusal the page was reached by, without JavaScript. */
   error?: ComposerError;
+  /** With a post limit refusal: the minutes until the next post can be made. */
+  minutes?: number | undefined;
   /** Posted or saved: the page or sheet goes to this path. */
   onDone: (path: string) => void;
   /** Discard: the page goes back, the sheet closes. */
@@ -135,13 +137,14 @@ function startingForm({ data }: Pick<ComposerProps, 'data'>): Form {
  * posts by fetch, keeps what was typed through a refusal, and offers the toolbar, Preview and
  * drafts. The page and the sheet both render this.
  */
-export function Composer({ data, error: initialError, onDone, onDiscard, keepOnClose, page }: ComposerProps) {
+export function Composer({ data, error: initialError, minutes: initialMinutes, onDone, onDiscard, keepOnClose, page }: ComposerProps) {
   const { t, locale } = useTranslate();
   const editorLabels = useEditorLabels();
   const { edit, actorId, kept } = data;
   const [form, setForm] = useState(() => startingForm({ data }));
   const [panel, setPanel] = useState<CommunityPanel | null>(data.panel);
   const [error, setError] = useState(initialError);
+  const [minutes, setMinutes] = useState(initialMinutes);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [note, setNote] = useState<'saved' | 'restored' | 'carried' | 'carried-kept' | 'not-saved' | 'taken' | null>(null);
@@ -324,7 +327,10 @@ export function Composer({ data, error: initialError, onDone, onDiscard, keepOnC
         finished.current = true;
         forget();
         onDone(answer.redirect);
-      } else setError(asComposerError(answer.error) ?? 'generic');
+      } else {
+        setError(asComposerError(answer.error) ?? 'generic');
+        setMinutes(answer.minutes);
+      }
     } catch {
       setError('network');
     } finally {
@@ -500,7 +506,7 @@ export function Composer({ data, error: initialError, onDone, onDiscard, keepOnC
 
         {error && errorField(error) === null && (
           <Notice tone="danger" role="alert">
-            <ErrorText code={error} />
+            <ErrorText code={error} minutes={minutes} />
           </Notice>
         )}
         {!canPost && (

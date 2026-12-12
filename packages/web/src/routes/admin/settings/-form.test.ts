@@ -22,6 +22,16 @@ test('the save form becomes a patch of known keys, with lines split, CRLF folded
   expect(savePatch({})['remote_nsfw.accepted']).toBe(false);
 });
 
+test('the post limit fields become whole numbers; anything else is left for the contract to refuse', () => {
+  expect(savePatch({ 'posting.per_hour': '30', 'posting.wait_minutes': '0' })).toMatchObject({
+    'posting.per_hour': 30,
+    'posting.wait_minutes': 0,
+  });
+  const bad = savePatch({ 'posting.per_hour': '2.5', 'posting.wait_minutes': '-1' });
+  expect(bad['posting.per_hour']).toBeNaN();
+  expect(bad['posting.wait_minutes']).toBeNaN();
+});
+
 test('a switch form names a kill switch and the state to set; anything else is no switch', () => {
   expect(switchPatch({ key: 'inbox.enabled', state: 'off' })).toEqual({ 'inbox.enabled': false });
   expect(switchPatch({ key: 'uploads.enabled', state: 'on' })).toEqual({ 'uploads.enabled': true });

@@ -2,6 +2,7 @@ import { expect, test, type Browser, type BrowserContextOptions, type Page } fro
 import type { Admin } from '../auth/support.ts';
 import { expectAccessible, landed, signIn } from '../auth/support.ts';
 import { gotoHydrated, recordConsole } from '../support/route-marker.ts';
+import { postLimitBaseline } from '../composer/limit.ts';
 import { seedAdm, signInAdmin } from './support.ts';
 
 // The admin Settings and Registration tabs on the built server and the lane database: saving, the brand, the kill
@@ -55,6 +56,29 @@ test('a bad value saves nothing and marks its field', async () => {
   await expect(page.getByLabel('Contact email')).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByText('Check this value and try again.')).toBeVisible();
   await expect(page.getByLabel('Site name')).toHaveValue('Test Feddit');
+});
+
+test('the post limit saves as two numbers, and a number out of bounds saves nothing and marks its field', async () => {
+  await gotoHydrated(page, '/admin/settings');
+  const perHour = page.getByLabel('Posts per hour');
+  const wait = page.getByLabel('Minutes between posts');
+  await perHour.fill('12');
+  await wait.fill('5');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.waitForURL(/saved=/);
+  await expect(perHour).toHaveValue('12');
+  await expect(wait).toHaveValue('5');
+  await wait.fill('61');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.waitForURL(/error=settings.invalid&field=posting.wait_minutes/);
+  await expect(wait).toHaveAttribute('aria-invalid', 'true');
+  await expect(wait).toHaveValue('5');
+  // Back to the e2e baseline, which the later specs post under.
+  await perHour.fill(String(postLimitBaseline.perHour));
+  await wait.fill(String(postLimitBaseline.wait));
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.waitForURL(/saved=/);
+  await expect(wait).toHaveValue('0');
 });
 
 test('every kill switch is a row with its state, what pausing does and one button', async () => {
