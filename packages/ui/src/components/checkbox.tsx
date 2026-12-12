@@ -1,5 +1,5 @@
-import { CheckboxField } from '@muxui/react';
 import type { ReactNode } from 'react';
+import { CheckboxField } from './checkbox-field.tsx';
 import { useFieldProblem } from './field-problem.tsx';
 
 export interface CheckboxProps {

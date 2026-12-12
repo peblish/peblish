@@ -158,25 +158,24 @@ export function Composer({ data, error: initialError, onDone, onDiscard, keepOnC
     latest.current = form;
   });
 
-  // Whether anything was typed: text typed before the page hydrated reaches change() as the fields
-  // mount, before the effect below runs, while that effect still sees the first, empty form.
+  // Whether anything was typed or chosen: text typed and a choice made before the page hydrated
+  // reach change() as the fields mount, before the effect below runs.
   const typed = useRef(false);
 
-  // Starting with nothing typed (a new post), the draft Browse carried comes back, wherever Create post was opened
-  // after it, and the starting community's own saved draft stays as it is (it says so); else that saved draft. Typed
-  // words win: the form is judged as it is when the draft is laid over it.
+  // Starting with nothing typed or chosen (a new post), the draft Browse carried comes back, wherever Create post was
+  // opened after it, and the starting community's own saved draft stays as it is (it says so); else that saved draft.
+  // What the person typed or chose before the page hydrated wins: no draft is laid over it, and every draft stays
+  // where it is, so posting clears none of them and Save draft keeps the form as a draft of its own.
   useEffect(() => {
     removeUnscopedDrafts();
-    if (edit || kept || !pristine(form)) return;
+    if (edit || kept || typed.current) return;
     const community = { actorId, community: form.community };
     for (const scope of [carried(actorId), community]) {
       const draft = readDraft(scope);
       if (!draft) continue;
-      setForm((current) => (pristine(current) ? { ...current, ...draft } : current));
-      if (!typed.current) {
-        restored.current = { scope, draft };
-        setNote(!('carried' in scope) ? 'restored' : readDraft(community) ? 'carried-kept' : 'carried');
-      }
+      setForm((current) => ({ ...current, ...draft }));
+      restored.current = { scope, draft };
+      setNote(!('carried' in scope) ? 'restored' : readDraft(community) ? 'carried-kept' : 'carried');
       return;
     }
     // Once, on arrival: the community chosen later restores its draft in choose().

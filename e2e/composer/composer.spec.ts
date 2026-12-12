@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
 import { expectAccessible, landed, signIn } from '../auth/support.ts';
 import { gotoHydrated, recordConsole } from '../support/route-marker.ts';
-import { choose, chooseType, community, communityField, openCommunities, seed, type Seed, signedIn } from './support.ts';
+import { choose, chooseType, community, communityField, openCommunities, radioLabel, seed, type Seed, signedIn } from './support.ts';
 import { siteName } from '../support/site-name.ts';
 
 // The composer as a page, end to end on the built server and the lane database: the picker and
@@ -362,6 +362,68 @@ test("a draft is the signed-in person's: someone else on the same browser does n
   await expect(body(page)).toHaveValue('');
   await expect(page.getByRole('status')).toHaveText('');
   await shared.close();
+});
+
+/** The drafts this browser keeps, as {slot: title}: a community's id, `none` or `carried`. */
+const stored = (page: Page) =>
+  page.evaluate(() =>
+    Object.fromEntries(
+      Object.keys(localStorage)
+        .filter((name) => name.startsWith('peblish.draft:'))
+        .map((name) => [name.split(':').at(-1), (JSON.parse(localStorage.getItem(name)!) as { title: string }).title]),
+    ),
+  );
+
+test('a saved draft is not laid over a form already changed before the page hydrates, and stays saved', async ({ browser, baseURL }) => {
+  const { open } = world.communities;
+  // The poster's session with nothing stored yet: the one draft is the one saved here.
+  const context = await browser.newContext({ baseURL, storageState: { cookies: (await poster.storageState()).cookies, origins: [] } });
+  const saving = await context.newPage();
+  await gotoHydrated(saving, `/submit?community=${open.handle}`);
+  await saving.getByLabel('Title').fill('Saved words');
+  await saving.getByRole('button', { name: 'Save draft' }).click();
+  await expect(saving.getByRole('status')).toHaveText('Draft saved in this browser.');
+  await saving.close();
+
+  // A fresh visit with its scripts held back: the person chooses before they run.
+  const page = await context.newPage();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/*', async (route: Route) => {
+    if (route.request().resourceType() === 'script') await gate;
+    await route.continue();
+  });
+  await page.goto(`/submit?community=${open.handle}`, { waitUntil: 'commit' });
+  const link = page.getByRole('radio', { name: 'Link', exact: true });
+  const nsfw = page.getByRole('checkbox', { name: 'NSFW' });
+  await radioLabel(link).click();
+  await radioLabel(nsfw).click();
+  expect(await page.evaluate(() => document.documentElement.dataset.hydrated)).toBeUndefined();
+  // Back to the top first: the view header's observer does not expect a page scrolled before it starts.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  release();
+  await page.locator('html[data-hydrated="1"]').waitFor({ state: 'attached', timeout: 30_000 });
+
+  await expect(link).toBeChecked();
+  await expect(nsfw).toBeChecked();
+  await expect(page.getByLabel('Title')).toHaveValue('');
+  await expect(page.getByRole('status')).toHaveText('');
+  expect(await stored(page)).toEqual({ [open.id]: 'Saved words' });
+
+  // Save draft keeps this form once, beside the saved draft; posting clears that copy only.
+  await page.getByLabel('URL').fill('https://example.test/chosen-first');
+  await page.getByLabel('Title').fill('Chosen first');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByRole('status')).toHaveText('Draft saved in this browser.');
+  expect(await stored(page)).toEqual({ [open.id]: 'Saved words', carried: 'Chosen first' });
+  const posted = page.waitForRequest((request) => request.method() === 'POST' && new URL(request.url()).pathname === '/submit');
+  await post(page).click();
+  const sent = (await posted).postData() ?? '';
+  expect(sent).toMatch(/name="type"\r\n\r\nlink\r\n/);
+  expect(sent).toMatch(/name="nsfw"\r\n\r\n[^\r]*\r\n/);
+  await page.waitForURL(/\/post\//);
+  expect(await stored(page)).toEqual({ [open.id]: 'Saved words' });
+  await context.close();
 });
 
 test('a missing community is announced and stays in view under the field', async () => {

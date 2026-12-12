@@ -221,7 +221,7 @@ export const routes: readonly PayloadRoute[] = [
   },
   // The gallery (behind PEBLISH_UI_KIT=1, a 404 in production) loads every component at once,
   // so it is no visitor's first visit.
-  { route: '/kit/', path: '/kit', js: { budget: 225.2, measured: 214.4, on: '2026-11-23' }, fonts: true },
+  { route: '/kit/', path: '/kit', js: { budget: 256.2, measured: 244.0, on: '2026-12-12' }, fonts: true },
 ];
 
 /** File routes that send no page, so there is no payload to budget; each says why. */
