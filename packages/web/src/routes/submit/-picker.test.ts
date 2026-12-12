@@ -58,6 +58,7 @@ const { parseSubmission, submit } = await import('./-submit.ts');
 const submitDeps: Deps = {
   precheck: async (_principal, target) => ('communityId' in target && core.bannedFrom.has(target.communityId) ? 'community.banned' : null),
   throttle: async () => true,
+  limit: async () => ({ ok: true, refund: async () => {} }),
   preview: async () => {
     throw new Error('a text post fetches no preview');
   },

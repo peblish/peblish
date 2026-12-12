@@ -39,6 +39,10 @@ const definitions = {
   'contact.email': { schema: type("string.email | ''"), default: '' },
   /** Kill switch for new posts and comments by local people; remote content keeps arriving. */
   'posting.enabled': { schema: type('boolean'), default: true },
+  /** The most posts one account may create from the website in an hour (a fixed window); the posting switch stops all of them. */
+  'posting.per_hour': { schema: type('1 <= number.integer <= 1000'), default: 30 },
+  /** Minutes one account waits after a post made from the website before the next; 0 is no wait. */
+  'posting.wait_minutes': { schema: type('0 <= number.integer <= 60'), default: 2 },
   /** Kill switch for outbound federation: deliveries stay pending until it is on again. */
   'delivery.enabled': { schema: type('boolean'), default: true },
   /** Whether posts marked sensitive (NSFW) are stored when they arrive from other instances; NSFL stays refused. */

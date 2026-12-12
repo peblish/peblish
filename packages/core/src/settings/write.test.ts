@@ -123,6 +123,10 @@ describe('updateSettings', () => {
       ['a fractional cap', { 'registration.cap': 2.5 }],
       ['a cap that is not a number', { 'registration.cap': Number.NaN }],
       ['a contact that is not an email', { 'contact.email': 'not an email' }],
+      ['no posts an hour', { 'posting.per_hour': 0 }],
+      ['more than 1000 posts an hour', { 'posting.per_hour': 1001 }],
+      ['a negative wait', { 'posting.wait_minutes': -1 }],
+      ['a wait over an hour', { 'posting.wait_minutes': 61 }],
       ['a trusted domain with a path', { 'modlog.trusted_instances': ['lemmy.test/x'] }],
       ['a key the contract does not have', { 'no.such_key': true } as never],
     ];
@@ -157,9 +161,12 @@ describe('updateSettings', () => {
       'registration.cap': 40,
       'modlog.trusted_instances': [' Lemmy.World ', 'lemmy.world', 'piefed.social'],
       'posting.enabled': true,
+      'posting.per_hour': 30,
+      'posting.wait_minutes': 0,
     });
     if (!result.ok) throw new Error(result.reason);
-    expect(result.changed).toEqual(['modlog.trusted_instances', 'registration.cap', 'site.name']);
+    expect(result.changed).toEqual(['modlog.trusted_instances', 'posting.wait_minutes', 'registration.cap', 'site.name']);
+    expect(await readSetting('posting.wait_minutes')).toBe(0);
     expect(await readSetting('site.name')).toBe('Feddit');
     expect(await readSetting('modlog.trusted_instances')).toEqual(['lemmy.world', 'piefed.social']);
     expect(await stored('site.name')).toMatchObject({ value: 'Feddit', updatedBy: people.admin.id });
@@ -179,6 +186,7 @@ describe('updateSettings', () => {
         changes: {
           'site.name': { before: '', after: 'Feddit' },
           'registration.cap': { before: 25, after: 40 },
+          'posting.wait_minutes': { before: 2, after: 0 },
           'modlog.trusted_instances': { before: [], after: ['lemmy.world', 'piefed.social'] },
         },
       },

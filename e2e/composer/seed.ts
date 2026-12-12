@@ -12,7 +12,8 @@ import { seedActor, seedInstance } from '../../packages/core/src/testing/seed.ts
 
 // What e2e/composer runs against, on the lane database (DATABASE_URL from scripts/lane.sh):
 // `node e2e/composer/seed.ts` prints the cast as JSON. Every run uses fresh names, so the lane
-// database can keep earlier runs. `node e2e/composer/seed.ts uploads on|off` flips the switch.
+// database can keep earlier runs. `node e2e/composer/seed.ts uploads on|off` flips the switch, and
+// `node e2e/composer/seed.ts limit <per hour> <minutes between>` sets the post limit.
 
 async function world() {
   const suffix = Math.random().toString(36).slice(2, 8);
@@ -101,13 +102,25 @@ async function uploads(on: boolean) {
   return { uploads: on };
 }
 
+/** The post limit (posts per hour, minutes between posts), written as the admin Settings page would store it. */
+async function postLimit(perHour: number, wait: number) {
+  for (const [key, value] of [
+    ['posting.per_hour', perHour],
+    ['posting.wait_minutes', wait],
+  ] as const)
+    await writer().insert(siteSettings).values({ key, value }).onConflictDoUpdate({ target: siteSettings.key, set: { value } });
+  return { perHour, wait };
+}
+
 if (import.meta.main) {
   try {
     const [command, argument] = process.argv.slice(2);
     if (command === undefined) console.log(JSON.stringify(await world()));
     else if (command === 'uploads' && (argument === 'on' || argument === 'off'))
       console.log(JSON.stringify(await uploads(argument === 'on')));
-    else throw new Error('usage: node e2e/composer/seed.ts [uploads on|off]');
+    else if (command === 'limit' && argument !== undefined && process.argv[4] !== undefined)
+      console.log(JSON.stringify(await postLimit(Number(argument), Number(process.argv[4]))));
+    else throw new Error('usage: node e2e/composer/seed.ts [uploads on|off | limit <per hour> <minutes between>]');
   } finally {
     await closePools();
   }

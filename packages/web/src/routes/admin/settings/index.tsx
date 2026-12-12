@@ -25,7 +25,7 @@ import { AdminPage, ownHeader } from '../-page.tsx';
 import { AccessNotice, AreaField, SectionTitle } from './-ui.tsx';
 
 // /admin/settings (R2 pick admin-tabs, its Site tab): identity, the operator's details that fill
-// the legal pages, the registration cap and the federation settings in one form, then the site banner
+// the legal pages, the registration cap, the post limit and the federation settings in one form, then the site banner
 // and the layout width, each its own form (-banner-width.tsx), then one kill switch per row with its own
 // POST (an emergency needs no form edit). The switches sit below the
 // form because a form cannot hold another and Mux's fields take no `form` attribute. Plain
@@ -187,6 +187,21 @@ function Settings() {
             <Input.Input className="adm-number" name="registration.cap" type="number" min={0} inputMode="numeric" />
             <Input.Description>{t('admin', 'settings.cap.used', { count: accounts, cap: values['registration.cap'] })}</Input.Description>
             {invalid === 'registration.cap' && <Input.Error>{t('admin', 'settings.invalid')}</Input.Error>}
+          </Input.Root>
+        </section>
+        <section className="adm-section" aria-labelledby="settings-posting">
+          <SectionTitle id="settings-posting">{t('admin', 'settings.posting')}</SectionTitle>
+          <Input.Root invalid={invalid === 'posting.per_hour'} defaultValue={String(values['posting.per_hour'])}>
+            <Input.Label>{t('admin', 'settings.perHour')}</Input.Label>
+            <Input.Input className="adm-number" name="posting.per_hour" type="number" min={1} max={1000} inputMode="numeric" />
+            <Input.Description>{t('admin', 'settings.perHour.hint')}</Input.Description>
+            {invalid === 'posting.per_hour' && <Input.Error>{t('admin', 'settings.invalid')}</Input.Error>}
+          </Input.Root>
+          <Input.Root invalid={invalid === 'posting.wait_minutes'} defaultValue={String(values['posting.wait_minutes'])}>
+            <Input.Label>{t('admin', 'settings.wait')}</Input.Label>
+            <Input.Input className="adm-number" name="posting.wait_minutes" type="number" min={0} max={60} inputMode="numeric" />
+            <Input.Description>{t('admin', 'settings.wait.hint')}</Input.Description>
+            {invalid === 'posting.wait_minutes' && <Input.Error>{t('admin', 'settings.invalid')}</Input.Error>}
           </Input.Root>
         </section>
         <section className="adm-section" aria-labelledby="settings-federation">

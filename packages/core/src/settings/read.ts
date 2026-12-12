@@ -61,6 +61,8 @@ export async function readSettingsChecked(q: Queryable = db()): Promise<{ values
     'operator.jurisdiction': read('operator.jurisdiction'),
     'contact.email': read('contact.email'),
     'posting.enabled': read('posting.enabled'),
+    'posting.per_hour': read('posting.per_hour'),
+    'posting.wait_minutes': read('posting.wait_minutes'),
     'delivery.enabled': read('delivery.enabled'),
     'remote_nsfw.accepted': read('remote_nsfw.accepted'),
     'site.brand': read('site.brand'),

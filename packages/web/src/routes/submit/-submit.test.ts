@@ -53,9 +53,12 @@ function fakes(over: Partial<Deps> = {}) {
   const created: NewPost[] = [];
   const edited: PostEdit[] = [];
   const calls: string[] = [];
+  /** The post limit's own log: each count and each refund. */
+  const limit: string[] = [];
   const deps: Deps = {
     precheck: async () => (calls.push('precheck'), null),
     throttle: async () => true,
+    limit: async () => (limit.push('count'), { ok: true, refund: async () => void limit.push('refund') }),
     preview: async () => (calls.push('preview'), page),
     upload: async () => (
       calls.push('upload'),
@@ -71,7 +74,7 @@ function fakes(over: Partial<Deps> = {}) {
     updatePost: async (_principal, _post, input) => (calls.push('update'), edited.push(input), { ok: true, changed: true }),
     ...over,
   };
-  return { deps, created, edited, calls };
+  return { deps, created, edited, calls, limit };
 }
 
 const link = (extra: Record<string, string> = {}) => parsed({ community, type: 'link', url: 'https://example.org/a', ...extra });
@@ -269,4 +272,55 @@ test('signed out, the way back is the sign-in page and then a clean form, with n
   const aimed = new URL(out(community), 'https://feddit.test');
   expect([aimed.pathname, aimed.searchParams.get('redirect')]).toEqual(['/auth/sign-in', `/submit?edit=${community}`]);
   expect(`${out(null)}${out(community)}`).not.toMatch(/error|auth\.required|Typed|flash/);
+});
+
+test('the post limit is counted after the precheck and before any fetch, and a refusal says the minutes left', async () => {
+  const { deps, calls, created } = fakes({ limit: async () => ({ ok: false, reason: 'post.too_soon', secondsLeft: 61 }) });
+  expect(await submit(who, link(), deps)).toEqual({ ok: false, error: 'post.too_soon', minutes: 2 });
+  expect(calls).toEqual(['precheck']);
+  expect(created).toEqual([]);
+  const hourly = fakes({ limit: async () => ({ ok: false, reason: 'post.hourly_limit', secondsLeft: 0 }) });
+  expect(await submit(who, parsed({ community, title: 't' }), hourly.deps)).toEqual({ ok: false, error: 'post.hourly_limit', minutes: 1 });
+  // A refused account is not counted at all.
+  const banned = fakes({ precheck: async () => 'community.banned' });
+  expect(await submit(who, parsed({ community, title: 't' }), banned.deps)).toEqual({ ok: false, error: 'community.banned' });
+  expect(banned.limit).toEqual([]);
+});
+
+test('a post that is made keeps its count; one that is not, for any reason, gives it back', async () => {
+  const made = fakes();
+  expect(await submit(who, parsed({ community, title: 't' }), made.deps)).toMatchObject({ ok: true });
+  expect(made.limit).toEqual(['count']);
+  const failing: [string, Partial<Deps>, Submission][] = [
+    ['the preview', { preview: async () => ({ ok: false, reason: 'auth.email_unverified' }) }, link()],
+    [
+      'the upload',
+      { upload: async () => ({ ok: false, reason: 'media.rejected' }) },
+      parsed({ community, type: 'image', title: 't' }, new Uint8Array([1])),
+    ],
+    ['createPost', { createPost: async () => ({ ok: false, reason: 'community.removed' }) }, parsed({ community, title: 't' })],
+  ];
+  for (const [why, over, input] of failing) {
+    const { deps, limit } = fakes(over);
+    expect((await submit(who, input, deps)).ok, why).toBe(false);
+    expect(limit, why).toEqual(['count', 'refund']);
+  }
+  const thrown = fakes({ createPost: async () => Promise.reject(new Error('lost')) });
+  await expect(submit(who, parsed({ community, title: 't' }), thrown.deps)).rejects.toThrow('lost');
+  expect(thrown.limit).toEqual(['count', 'refund']);
+  // An edit is no new post: it is not counted.
+  const edit = fakes();
+  await submit(who, parsed({ edit: community, title: 'New title' }), edit.deps);
+  expect(edit.limit).toEqual([]);
+});
+
+test('a post limit refusal is a 429 with its minutes, in the JSON and in the way back without JavaScript', async () => {
+  const back = { viewer: null, edit: null, fields: null };
+  const json = new Request('https://feddit.test/submit', { method: 'POST', headers: { accept: 'application/json' } });
+  const refused = answer(json, [], { ok: false, error: 'post.hourly_limit', minutes: 42 }, back);
+  expect(refused.status).toBe(429);
+  expect(await refused.json()).toEqual({ error: 'post.hourly_limit', minutes: 42 });
+  const plain = new Request('https://feddit.test/submit', { method: 'POST' });
+  const location = answer(plain, [], { ok: false, error: 'post.too_soon', minutes: 2 }, back).headers.get('location')!;
+  expect(new URL(location, 'https://feddit.test').searchParams.get('minutes')).toBe('2');
 });
