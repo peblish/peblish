@@ -27,7 +27,7 @@
 
   /* Weight as well as Mux Link's current colour, so the current place does not rest on colour alone. */
   .pb-rail-links__link[aria-current] .pb-rail-links__label {
-    font-weight: var(--muxui-semantic-typography-label-weight);
+    font-weight: var(--muxui-semantic-typography-strong-font-weight);
   }
 
   /* A phone: each row is a 44px target. */

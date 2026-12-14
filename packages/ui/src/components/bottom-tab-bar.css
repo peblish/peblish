@@ -69,12 +69,12 @@
   .pb-tabbar__label {
     color: inherit;
     font-size: var(--muxui-semantic-typography-badge-size);
-    font-weight: var(--muxui-semantic-typography-control-weight);
-    line-height: var(--muxui-semantic-typography-compact-line-height);
+    font-weight: var(--muxui-semantic-typography-label-font-weight);
+    line-height: var(--muxui-semantic-typography-badge-line-height);
   }
 
   .pb-tabbar__tab[aria-current] .pb-tabbar__label {
-    font-weight: var(--muxui-semantic-typography-label-weight);
+    font-weight: var(--muxui-semantic-typography-strong-font-weight);
   }
 
   /* The count rides the icon's top end. */

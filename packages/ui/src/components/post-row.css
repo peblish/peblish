@@ -35,7 +35,7 @@
   }
 
   .pb-post__community {
-    font-weight: var(--muxui-semantic-typography-label-weight);
+    font-weight: var(--muxui-semantic-typography-strong-font-weight);
   }
 
   .pb-post__by {
@@ -181,8 +181,9 @@
     padding-inline: var(--muxui-semantic-layout-inset-small);
     border-radius: var(--muxui-semantic-shape-pill-radius);
     background: var(--muxui-semantic-action-neutral-background);
-    font-size: var(--muxui-semantic-typography-small-size);
-    font-weight: var(--muxui-semantic-typography-control-weight);
+    font-size: var(--muxui-semantic-typography-label-s-font-size);
+    font-weight: var(--muxui-semantic-typography-label-font-weight);
+    line-height: var(--muxui-semantic-typography-label-s-line-height);
     font-variant-numeric: tabular-nums;
     text-decoration: none;
   }

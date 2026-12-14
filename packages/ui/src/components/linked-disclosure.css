@@ -46,7 +46,7 @@
       font-family: var(--muxui-semantic-typography-label-font-family);
       font-size: var(--muxui-semantic-typography-label-m-font-size);
       font-weight: var(--muxui-semantic-typography-label-font-weight);
-      line-height: var(--muxui-semantic-typography-text-line-height);
+      line-height: var(--muxui-semantic-typography-label-m-line-height);
     }
 
     .pb-linked-disclosure__label ~ .muxui-disclosure-group > .muxui-disclosure {

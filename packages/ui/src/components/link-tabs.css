@@ -18,7 +18,7 @@
     max-inline-size: 100%;
     text-align: center;
     text-decoration: none;
-    font-weight: var(--muxui-semantic-typography-control-weight);
+    font-weight: var(--muxui-semantic-typography-label-font-weight);
     cursor: pointer;
     /* Mux keeps a tab on one line; a translated label longer than the screen wraps instead. */
     white-space: normal;
