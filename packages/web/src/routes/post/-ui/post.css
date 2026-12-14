@@ -138,8 +138,9 @@
     padding-inline: var(--muxui-semantic-layout-inset-small);
     background: var(--muxui-semantic-action-neutral-background);
     color: var(--muxui-semantic-content-default);
-    font-size: var(--muxui-semantic-typography-small-size);
-    font-weight: var(--muxui-semantic-typography-control-weight);
+    font-size: var(--muxui-semantic-typography-label-s-font-size);
+    font-weight: var(--muxui-semantic-typography-label-font-weight);
+    line-height: var(--muxui-semantic-typography-label-s-line-height);
     font-variant-numeric: tabular-nums;
     text-decoration: none;
   }

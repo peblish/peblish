@@ -34,8 +34,10 @@ function Choices({ label }: { label: string }) {
   const scheme = toScheme(prefs.scheme);
   const osDark = useOsDark();
   const dark = scheme === 'system' ? osDark : scheme === 'dark';
+  // A brand pack's sheet paints only where data-muxui-theme sits beside the scheme, so the choices repeat <html>'s.
+  const theme = document.documentElement.getAttribute('data-muxui-theme') ?? undefined;
   return (
-    <div className="pb-theme__choices" data-muxui-color-scheme={dark ? 'light' : 'dark'}>
+    <div className="pb-theme__choices" data-muxui-color-scheme={dark ? 'light' : 'dark'} data-muxui-theme={theme}>
       <ToggleButtonGroup
         aria-label={label}
         selectionMode="single"

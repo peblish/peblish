@@ -5,7 +5,7 @@ import { afterAll, expect, test } from 'vitest';
 import { build, type Rolldown } from 'vite';
 import { splitMuxSubstrate } from '../vite.config.ts';
 
-// The client build's split of Mux UI's substrate.js (vite.config.ts) on the vendored package:
+// The client build's split of Mux UI's substrate.js (vite.config.ts) on the installed package:
 // two entries, one with only Button and one with Button and Menu, as two routes would be. React
 // Aria's Menu must stay out of what the Button-only entry loads; without the split it does not.
 const dir = mkdtempSync(join(tmpdir(), 'peblish-mux-split-'));

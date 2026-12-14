@@ -239,29 +239,21 @@
     display: none;
   }
 
-  /* The account menu's trigger: the viewer's avatar in a round control. Mux gap: Menu.Trigger is an
-     unstyled button, with no Button variants. */
+  /* The account menu's trigger is Mux's icon-only trigger, the viewer's avatar in it (account.tsx). */
   .pb-account__trigger {
-    display: inline-grid;
+    margin-inline-start: var(--muxui-semantic-layout-tight-gap);
+  }
+
+  /* Its stand-in without scripts, a link: the avatar in a round control of the same size. */
+  .pb-account__no-script {
     place-items: center;
     inline-size: var(--muxui-semantic-control-size-md);
     block-size: var(--muxui-semantic-control-size-md);
-    margin-inline-start: var(--muxui-semantic-layout-tight-gap);
-    padding: 0;
-    border: 0;
     border-radius: var(--muxui-semantic-shape-pill-radius);
-    background: transparent;
-    cursor: pointer;
-    transition: background-color var(--muxui-semantic-motion-state-transition-duration) var(--muxui-semantic-motion-state-transition-easing);
   }
 
-  .pb-account__trigger:is(:hover, [aria-expanded='true']) {
+  .pb-account__no-script:hover {
     background: color-mix(in srgb, var(--muxui-semantic-color-neutral-100) 8%, transparent);
-  }
-
-  .pb-account__trigger:focus-visible {
-    outline: 2px solid var(--muxui-semantic-focus-ring);
-    outline-offset: 2px;
   }
 
   /* Appearance in the account menu: the current choice is ticked (and called so, hidden). */
@@ -306,50 +298,11 @@
     border-inline-end-color: var(--pb-rule);
   }
 
-  /* The folded rail's foot (sidebar.tsx): the site's pages as one menu, its button a rail row. Mux gap:
-     Menu.Trigger is an unstyled button, and Sidebar has no menu row. */
-  /* Mux's Menu root is inline-block: as wide as the foot, so the button is a row of the rail. */
+  /* The folded rail's foot (sidebar.tsx): the site's pages as one menu behind Mux's icon-only trigger,
+     centred in the rail. Mux gap: Sidebar has no menu row. */
   .pb-side__foot > .muxui-menu__root {
-    display: block;
-  }
-
-  .pb-side__site {
     display: grid;
     place-items: center;
-    inline-size: 100%;
-    min-block-size: var(--muxui-control-size-md);
-    padding: 0;
-    border: 0;
-    border-radius: var(--muxui-semantic-shape-navigation-radius);
-    background: transparent;
-    color: var(--muxui-semantic-content-muted);
-    cursor: pointer;
-    transition:
-      background-color var(--muxui-semantic-motion-state-transition-duration) var(--muxui-semantic-motion-state-transition-easing),
-      color var(--muxui-semantic-motion-state-transition-duration) var(--muxui-semantic-motion-state-transition-easing);
-  }
-
-  .pb-side__site:is(:hover, [aria-expanded='true']) {
-    background: color-mix(in srgb, var(--muxui-semantic-color-neutral-100) 4%, transparent);
-    color: var(--muxui-semantic-content-default);
-  }
-
-  /* At the navigation icon's size, as the rows above it draw theirs. */
-  .pb-side__site svg {
-    inline-size: 1.25rem;
-    block-size: 1.25rem;
-  }
-
-  .pb-side__site:focus-visible {
-    outline: 2px solid var(--muxui-semantic-focus-ring);
-    outline-offset: 2px;
-  }
-
-  /* As the rows above it (components/sidebar.css). */
-  @media (prefers-reduced-motion: reduce) {
-    .pb-side__site {
-      transition: none;
-    }
   }
 
   .pb-side__site-item {

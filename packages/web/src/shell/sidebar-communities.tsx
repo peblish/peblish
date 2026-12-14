@@ -118,8 +118,9 @@ export function SidebarCommunities({
         <Menu.Root onOpenChange={(open) => open && setOpenings((count) => count + 1)}>
           <Menu.Trigger
             id={triggerId(community.id)}
-            className="pb-feed-menu pb-nav__pin-menu"
-            data-icon-only
+            iconOnly
+            size="sm"
+            className="pb-nav__pin-menu"
             aria-label={t('pins', 'pins.menu', { name: label })}
             disabled={!hydrated}
             aria-disabled={action.busy || undefined}

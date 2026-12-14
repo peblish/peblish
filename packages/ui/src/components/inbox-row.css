@@ -122,7 +122,7 @@
   }
 
   .pb-notice__actor {
-    font-weight: var(--muxui-semantic-typography-label-weight);
+    font-weight: var(--muxui-semantic-typography-strong-font-weight);
   }
 
   .pb-notice:not([data-read]) .pb-notice__actor {

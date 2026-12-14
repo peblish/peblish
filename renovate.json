@@ -34,7 +34,7 @@
     { "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom"], "groupName": "React" },
     { "matchPackageNames": ["better-auth", "@better-auth/**"], "groupName": "better-auth" },
     {
-      "description": "Mux UI is vendored by the MUX lane (vendor/muxui); root swaps it by hand.",
+      "description": "Mux UI is pinned exactly in packages/ui; root moves it by hand with the brand themes (packages/ui/MUX.md).",
       "matchPackageNames": ["@muxui/react"],
       "enabled": false
     },

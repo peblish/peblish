@@ -13,3 +13,5 @@ test-results/
 playwright-report/
 **/LICENSE
 DCO
+# Mux UI writes these; formatting would break their content hash (scripts/mux-guard.ts, css-theme-sheet).
+packages/ui/src/brand/*/theme.css

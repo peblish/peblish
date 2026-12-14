@@ -52,7 +52,7 @@ export function SiteMenu({ siteName, pages }: { siteName: string; pages: readonl
           placement="end"
           content={siteName}
           trigger={
-            <Menu.Trigger className="pb-side__site" aria-label={siteName}>
+            <Menu.Trigger iconOnly aria-label={siteName}>
               <CircleHelpIcon />
             </Menu.Trigger>
           }

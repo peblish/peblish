@@ -32,8 +32,8 @@ export interface FeedRowSave {
  * (`publishedAt`), which the row's age carries only in a title a pointer reaches: the menu is already one
  * stop per row, by keyboard and by touch, as a comment's is. The trigger needs scripts: disabled until the
  * page has hydrated. Until then, and with scripts off, a `save` with a `form` takes the trigger's place as
- * a one-button form (a bookmark named by the post), so the row can still be saved. Mux gap: Menu.Trigger
- * has no Button look, so it takes the feed menus' quiet one.
+ * a one-button form (a bookmark named by the post), so the row can still be saved. Both are Mux's small
+ * icon-only buttons.
  */
 export function FeedRowActions({
   labels,
@@ -60,21 +60,14 @@ export function FeedRowActions({
           {Object.entries(form.fields).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
-          <IconButton
-            type="submit"
-            variant="ghost"
-            size="sm"
-            className="pb-feed-menu pb-post__action"
-            data-icon-only
-            aria-label={form.label}
-          >
+          <IconButton type="submit" size="sm" aria-label={form.label}>
             <BookmarkIcon />
           </IconButton>
         </form>
       )}
       {!form && (
         <Menu.Root>
-          <Menu.Trigger className="pb-feed-menu pb-post__action" data-icon-only aria-label={labels.more} disabled={disabled}>
+          <Menu.Trigger iconOnly size="sm" aria-label={labels.more} disabled={disabled}>
             <EllipsisIcon />
           </Menu.Trigger>
           <Menu.Popup placement="bottom-end">

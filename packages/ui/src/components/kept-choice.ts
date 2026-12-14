@@ -35,19 +35,20 @@ export interface ChoiceKind<T> {
  * `kind` reads, shows and compares the control's values. Returns a pair: the `value` to pass on
  * with the `onChange` that keeps it, and apart from them (so rendering reads no ref) a ref for the
  * root element, which the caller's ref also receives (before the caller's own layout effects run).
- * The value is undefined only while there is no default and nothing has been chosen.
+ * The value is undefined only while there is no default and nothing has been chosen. A `value` or `defaultValue`
+ * of null (a radio group's, as React Aria's) is a choice of nothing: controlled with nothing chosen, or starting so.
  */
-export function useKeptChoice<T, E extends Element>(
+export function useKeptChoice<T, E extends Element, V extends T | null = T>(
   {
     value,
     defaultValue,
     onChange,
     locked = false,
-  }: { value: T | undefined; defaultValue: T | undefined; onChange: ((next: T) => void) | undefined; locked?: boolean | undefined },
+  }: { value: V | undefined; defaultValue: V | undefined; onChange: ((next: T) => void) | undefined; locked?: boolean | undefined },
   kind: ChoiceKind<T>,
   callerRef: Ref<E> | undefined,
-): [{ value: T | undefined; onChange: (next: T) => void }, RefObject<E | null>] {
-  const [own, setOwn] = useState(defaultValue);
+): [{ value: T | V | undefined; onChange: (next: T) => void }, RefObject<E | null>] {
+  const [own, setOwn] = useState<T | V | undefined>(defaultValue);
   const controlled = value !== undefined;
   const shown = controlled ? value : own;
   const change = (next: T) => {
@@ -66,8 +67,8 @@ export function useKeptChoice<T, E extends Element>(
     if (!element || client || taken.has(element)) return;
     taken.add(element);
     const showing = kind.read(element);
-    if (showing === undefined || (shown !== undefined && kind.same(showing, shown))) return;
-    if (locked) kind.show(element, shown);
+    if (showing === undefined || (shown != null && kind.same(showing, shown))) return;
+    if (locked) kind.show(element, shown ?? undefined);
     else change(showing);
   }, []);
   useImperativeHandle<E | null, E | null>(callerRef, () => root.current, []);
@@ -93,14 +94,17 @@ export const checkedChoice: ChoiceKind<boolean> = {
   same: Object.is,
 };
 
-/** A radio group: the value of the radio ticked, or undefined when none is (a radio cannot be unticked by hand). */
-export const radioChoice: ChoiceKind<string> = {
-  read: (root) => root.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value,
+/**
+ * A radio group over values of type `T`: the value of the radio ticked, or undefined when none is (a radio
+ * cannot be unticked by hand). The group renders its radios from its own values, so the one ticked is a `T`.
+ */
+export const radioChoice = <T extends string>(): ChoiceKind<T> => ({
+  read: (root) => root.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.value as T | undefined,
   show: (root, value) => {
     for (const radio of radios(root)) radio.checked = radio.value === value;
   },
   same: Object.is,
-};
+});
 
 /** A checkbox group: the values of the boxes ticked, in page order. */
 export const tickedChoice: ChoiceKind<string[]> = {

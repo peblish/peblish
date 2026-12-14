@@ -81,7 +81,7 @@ export function BannerSection({
 }) {
   const { t } = useTranslate();
   const hydrated = useHydrated();
-  const { bannerDismissed } = root.useLoaderData();
+  const { bannerDismissed, shell } = root.useLoaderData();
   const dismissedHere = useBannerDismissed(banner.revision, bannerDismissed);
   const [draft, setDraft] = useState(banner);
   const [problem, setProblem] = useState<string | undefined>(invalid);
@@ -126,6 +126,7 @@ export function BannerSection({
           dark: { caption: t('admin', 'settings.banner.preview.dark'), region: t('admin', 'settings.banner.preview.region.dark') },
         }}
         dismissLabel={t('shell', 'banner.dismiss')}
+        brand={shell.brand}
       />
       <form
         className="adm-form"
@@ -226,7 +227,7 @@ export function BannerSection({
           orientation="horizontal"
           {...field('banner.tone')}
           defaultValue={banner.tone}
-          onChange={(value) => set('tone')(bannerTones.find((tone) => tone === value) ?? 'neutral')}
+          onChange={set('tone')}
           options={bannerTones.map((tone) => ({ value: tone, label: t('admin', `settings.banner.tone.${tone}`) }))}
         />
         {/* Shown for Custom only (adm-banner__colour in -admin.css), by CSS, so it follows the choice with scripts off too. */}
@@ -245,7 +246,7 @@ export function BannerSection({
             orientation="horizontal"
             {...field('banner.emphasis')}
             defaultValue={banner.emphasis}
-            onChange={(value) => set('emphasis')(value === 'solid' ? 'solid' : 'subtle')}
+            onChange={set('emphasis')}
             options={[
               { value: 'subtle', label: t('admin', 'settings.banner.emphasis.subtle') },
               { value: 'solid', label: t('admin', 'settings.banner.emphasis.solid') },
@@ -256,7 +257,7 @@ export function BannerSection({
             orientation="horizontal"
             {...field('banner.align')}
             defaultValue={banner.align}
-            onChange={(value) => set('align')(value === 'start' ? 'start' : 'center')}
+            onChange={set('align')}
             options={[
               { value: 'center', label: t('admin', 'settings.banner.align.center') },
               { value: 'start', label: t('admin', 'settings.banner.align.start') },
@@ -349,7 +350,7 @@ export function WidthSection({
           label={t('admin', 'settings.width')}
           name="site.width"
           defaultValue={width}
-          onChange={(value) => setDraft(siteWidths.find((preset) => preset === value) ?? 'default')}
+          onChange={(next: SiteWidth) => setDraft(next)}
           options={siteWidths.map((preset) => ({ value: preset, label: t('admin', `settings.width.${preset}`) }))}
         />
         <Text as="p" color="muted" size="sm">

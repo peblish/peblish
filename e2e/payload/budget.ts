@@ -151,8 +151,34 @@ export function misplacedPackages(manifest: Manifest): string[] {
   });
 }
 
-/** themes.css rules select `[data-muxui-theme=...]`; styles.css has none. */
-export const hasThemeRules = (css: string) => css.includes('data-muxui-theme');
+const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** themes.css rules select a named theme, `[data-muxui-theme=...]`; styles.css only matches any theme scope, `[data-muxui-theme]`. */
+export const hasThemeRules = (css: string) => /\[data-muxui-theme\s*=/.test(withoutComments(css));
+
+const preludes = (css: string) => [...withoutComments(css).matchAll(/([^{};]+)\{/g)].map(([, prelude]) => prelude!.trim());
+
+/**
+ * Mux's dark block, `@scope ([data-muxui-color-scheme='dark']) to ([data-muxui-color-scheme])`, as written or as a
+ * minifier sends it (quotes and spaces dropped: lightningcss keeps the space before `to`, esbuild does not).
+ */
+const darkScope = /^@scope\s*\(\s*\[data-muxui-color-scheme=(['"]?)dark\1\]\s*\)\s*to\s*\(\s*\[data-muxui-color-scheme\]\s*\)$/;
+
+/**
+ * What a brand pack's compiled theme (packages/ui/src/brand/<id>/theme.css) holds that it may not, as it is sent:
+ * Mux's token layer of rules for the pack's own `theme`, some inside Mux's dark scope or the theme's own responsive
+ * type scope, and nothing else, so no other theme's rules ride with it (the guard's css-theme-sheet checks that the source is Mux UI's output). `preludes`
+ * lists nested rules as well, so a rule inside the scope must still be the pack's own.
+ */
+export function themeSheetProblems(css: string, theme: string): string[] {
+  const name = `\\[data-muxui-theme=(['"]?)${theme}\\1\\]`;
+  const own = new RegExp(`^(?::where\\(:scope\\))?${name}`);
+  // Mux's responsive type block for the theme's own sizes (theme line heights, Mux #643): `@scope (<the theme>)`.
+  const ownScope = new RegExp(`^@scope\\s*\\(\\s*${name}\\s*\\)$`);
+  return preludes(css)
+    .filter((prelude) => prelude !== '@layer muxui.tokens' && !darkScope.test(prelude) && !ownScope.test(prelude) && !own.test(prelude))
+    .map((prelude) => `a rule for ${prelude}`);
+}
 
 /**
  * What a brand pack's stylesheet (packages/ui/src/brand) holds that it may not, as it is sent: it overrides tokens
@@ -160,9 +186,10 @@ export const hasThemeRules = (css: string) => css.includes('data-muxui-theme');
  * and never carries themes.css rules.
  */
 export function packSheetProblems(css: string): string[] {
-  const preludes = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]+)\{/g)].map(([, prelude]) => prelude!.trim());
   return [
     ...(hasThemeRules(css) ? ['themes.css rules'] : []),
-    ...preludes.filter((prelude) => !['@layer app', ':root', '@font-face'].includes(prelude)).map((prelude) => `a rule for ${prelude}`),
+    ...preludes(css)
+      .filter((prelude) => !['@layer app', ':root', '@font-face'].includes(prelude))
+      .map((prelude) => `a rule for ${prelude}`),
   ];
 }

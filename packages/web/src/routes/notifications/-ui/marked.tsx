@@ -6,7 +6,7 @@ import { useTranslate } from '../../../i18n/use-translate.ts';
 import { inboxAction, type InboxSearch } from '../-search.ts';
 
 // What Mark all read leaves on the page: "Marked 3 as read." with an Undo, then, once undone, how
-// many are unread again. The vendored Mux UI has no toast with an action, so this is the mock's
+// many are unread again. Mux UI has no toast with an action, so this is the mock's
 // in-page fallback: a status row under the title. It reads the page's address (`marked`, `batch`,
 // `restored`, which -form.ts's answer puts there), so it is the same with scripts and without. An
 // Undo that found nothing left says so: by `restored=0` without scripts, by `none` from the inbox with them.

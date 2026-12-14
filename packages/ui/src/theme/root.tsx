@@ -1,6 +1,9 @@
 // Attributes for <html>. Mux UI reads its scheme from data-muxui-color-scheme (light or dark);
 // data-scheme says what the person chose, including 'system'. themes.css (the preset themes) is
-// not offered, so there is no data-muxui-theme.
+// not offered; data-muxui-theme names the site's brand pack theme, whose compiled sheet the root
+// route links (packages/web/src/shell/brand-head.ts), and is absent without a pack.
+import type { SiteBrand } from '@peblish/schema/site-settings';
+import { brandPack } from '../brand/packs.ts';
 
 export const schemes = ['system', 'light', 'dark'] as const;
 /** What the person chose; 'system' follows the operating system. */
@@ -17,9 +20,18 @@ export function muxScheme(scheme: Scheme): 'light' | 'dark' {
   return scheme === 'dark' ? 'dark' : 'light';
 }
 
-export function rootThemeAttributes(stored: StoredScheme) {
+/**
+ * <html>'s scheme attributes for a stored choice, and the brand pack's theme for `site.brand`. Mux copies
+ * data-muxui-theme onto Tooltip and scoped Popover content, so they paint the pack's theme too.
+ */
+export function rootThemeAttributes(stored: StoredScheme, brand: SiteBrand) {
   const scheme = toScheme(stored);
-  return { 'data-muxui-color-scheme': muxScheme(scheme), 'data-scheme': scheme } as const;
+  const theme = brandPack(brand)?.theme;
+  return {
+    'data-muxui-color-scheme': muxScheme(scheme),
+    'data-scheme': scheme,
+    ...(theme === undefined ? {} : { 'data-muxui-theme': theme }),
+  } as const;
 }
 
 /**
@@ -29,7 +41,7 @@ export function rootThemeAttributes(stored: StoredScheme) {
  */
 export const systemSchemeScript = `if(matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.setAttribute('data-muxui-color-scheme','dark')`;
 
-/** Applies a choice to <html> from the client, including 'system' (the OS setting at this moment). */
+/** Applies a choice to <html> from the client, including 'system' (the OS setting at this moment); data-muxui-theme stays. */
 export function applyScheme(scheme: Scheme): void {
   const root = document.documentElement;
   const dark = scheme === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : muxScheme(scheme) === 'dark';

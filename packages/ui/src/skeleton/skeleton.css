@@ -26,10 +26,10 @@
   }
 
   /* The shapes are Mux UI's Skeleton (shape.tsx). A line is one line of the text around it, so each role
-     sets the type its line stands in for; the leading matches the body's, as the text it gives way to. */
+     sets the type its line stands in for; the leading is Mux's content text's (Text/M), as the text it gives way to. */
   .pb-skel-line {
-    font-size: var(--muxui-semantic-typography-body-size);
-    line-height: var(--muxui-semantic-typography-body-line-height);
+    font-size: var(--muxui-semantic-typography-text-m-font-size);
+    line-height: var(--muxui-semantic-typography-text-m-line-height);
   }
 
   .pb-skel-line[data-kind='title'] {

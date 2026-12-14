@@ -83,5 +83,12 @@
     "rule": "raw-element",
     "match": "<svg>",
     "reason": "The two-factor QR code is generated data drawn as an svg, not an icon; Mux has no QR component, and it must stay dark on light to scan."
+  },
+  {
+    "file": "packages/ui/src/brand/feddit/pack.css",
+    "rule": "css-brand-pack",
+    "match": "--muxui-semantic-focus-neutral-ring:",
+    "anchor": ":root",
+    "reason": "The one Mux token the pack still sets beside its compiled theme, an accessibility override: Mux UI's neutral focus ring is under 3:1 on these neutrals, so it takes brand step 60. It goes when Mux UI's own ring meets 3:1."
   }
 ]

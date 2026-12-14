@@ -6,7 +6,7 @@ import { build, type Plugin, type Rolldown } from 'vite';
 import { splitDeclarations, splitMuxDeclarations, splitMuxSubstrate } from '../vite.config.ts';
 
 // The client build's split of Mux UI's overlays.js by declaration (vite.config.ts), on the
-// vendored package. Two entries, as two routes would be: one with the Tooltip alone (what the
+// installed package. Two entries, as two routes would be: one with the Tooltip alone (what the
 // Sidebar needs on every page), one with the drop zone and the toasts. The Tooltip entry must not
 // load React Aria's DropZone or Toast; with substrate.js split alone (the control) it does.
 const dir = mkdtempSync(join(tmpdir(), 'peblish-mux-overlays-'));

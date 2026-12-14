@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type BrowserContextOptions } from '@playwright/test';
 import { freshTotp, landed, signIn } from '../auth/support.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
-import { budget, gzipSize, hasThemeRules, packSheetProblems, scriptLimit, scriptOver, vendorKind } from './budget.ts';
+import { budget, gzipSize, hasThemeRules, packSheetProblems, scriptLimit, scriptOver, themeSheetProblems, vendorKind } from './budget.ts';
 import { fixtures } from './fixtures.ts';
 import type { PayloadRoute } from './routes.ts';
 
@@ -67,8 +67,12 @@ export async function firstVisit(
     if (shows) await expect(page.getByText(shows).first(), `the page shows ${shows}`).toBeVisible();
     await page.waitForLoadState('networkidle');
     const muxHref = await page.locator('link#pb-mux-css').getAttribute('href');
-    const packHref = await page.evaluate(() => document.querySelector('link#pb-brand-css')?.getAttribute('href') ?? null);
-    return { all: (await Promise.all(transfers)).filter((transfer) => transfer !== null), muxHref, packHref };
+    const { packHref, themeHref, theme } = await page.evaluate(() => ({
+      packHref: document.querySelector('link#pb-brand-css')?.getAttribute('href') ?? null,
+      themeHref: document.querySelector('link#pb-brand-theme-css')?.getAttribute('href') ?? null,
+      theme: document.documentElement.getAttribute('data-muxui-theme'),
+    }));
+    return { all: (await Promise.all(transfers)).filter((transfer) => transfer !== null), muxHref, packHref, themeHref, theme };
   } finally {
     await context.close();
   }
@@ -101,7 +105,7 @@ export async function checkFirstVisit(route: PayloadRoute, browser: Browser, bas
   test.skip(remote && Boolean(route.target ?? route.admin), 'needs the lane database for its seed (DATABASE_URL)');
   const origin = new URL(baseURL).origin;
   const path = (await route.target?.(origin)) ?? route.path;
-  const { all, muxHref, packHref } = await firstVisit(browser, origin, path, 'en-US', {
+  const { all, muxHref, packHref, themeHref, theme } = await firstVisit(browser, origin, path, 'en-US', {
     storageState: route.admin ? await adminSession(browser, origin) : undefined,
     shows: remote ? undefined : await route.shows?.(origin),
   });
@@ -127,13 +131,19 @@ export async function checkFirstVisit(route: PayloadRoute, browser: Browser, bas
   expect(mux, 'the Mux UI stylesheet loads').toBeDefined();
   reportOver(`${route.path}: Mux UI CSS`, mux!.bytes, budget.css);
   expect(hasThemeRules(mux!.text ?? ''), 'themes.css rules are in the Mux UI stylesheet').toBe(false);
+  // A brand pack's compiled theme carries its own theme's rules, and only those (checked below).
+  const sent = (href: string | null) => (href ? all.find(({ path }) => path === new URL(href, 'http://x').pathname) : undefined);
+  const themeSheet = sent(themeHref);
   expect(
-    all.filter(({ text }) => hasThemeRules(text ?? '')).map(({ path }) => path),
+    all.filter((transfer) => transfer !== themeSheet && hasThemeRules(transfer.text ?? '')).map(({ path }) => path),
     'no stylesheet carries themes.css rules',
   ).toEqual([]);
-  // A brand pack's sheet, when site.brand names one: token overrides only (budget.ts), its size in the log.
-  const packSheet = packHref ? all.find(({ path }) => path === new URL(packHref, 'http://x').pathname) : undefined;
+  // A brand pack's sheets, when site.brand names one: its theme's rules and the wordmark only (budget.ts), their size in the log.
+  const packSheet = sent(packHref);
   if (pack) {
+    expect(themeSheet, "the brand pack's theme stylesheet loads").toBeDefined();
+    expect(theme, "<html> names the brand pack's theme").toBeTruthy();
+    expect(themeSheetProblems(themeSheet!.text ?? '', theme!), "the brand pack's theme stylesheet").toEqual([]);
     expect(packSheet, 'the brand pack stylesheet loads').toBeDefined();
     expect(packSheetProblems(packSheet!.text ?? ''), 'the brand pack stylesheet').toEqual([]);
     // So the wordmark's face is in the font figure below (it loads only where the wordmark shows).
@@ -151,7 +161,7 @@ export async function checkFirstVisit(route: PayloadRoute, browser: Browser, bas
   ).toEqual([]);
   expect(sum(fonts), `fonts ${kB(sum(fonts))}`).toBeLessThanOrEqual(budget.fonts);
   console.log(
-    `payload ${route.path}${pack ? ' (brand pack)' : ''}: js ${figures(vendor)} of ${kB(scriptLimit(route.js))}, css ${kB(mux!.bytes)} of ${kB(budget.css)}, fonts ${figures(fonts)} of ${kB(budget.fonts)}${packSheet ? `, pack css ${kB(packSheet.bytes)}` : ''}${editor.length ? `, editor ${figures(editor)}` : ''}`,
+    `payload ${route.path}${pack ? ' (brand pack)' : ''}: js ${figures(vendor)} of ${kB(scriptLimit(route.js))}, css ${kB(mux!.bytes)} of ${kB(budget.css)}, fonts ${figures(fonts)} of ${kB(budget.fonts)}${packSheet ? `, pack css ${kB(packSheet.bytes)}` : ''}${themeSheet ? `, theme css ${kB(themeSheet.bytes)}` : ''}${editor.length ? `, editor ${figures(editor)}` : ''}`,
   );
   // Chunk by chunk, largest first: where a shell or vendor change lands.
   const byChunk = (list: Transfer[]) =>

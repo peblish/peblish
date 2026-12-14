@@ -24,10 +24,11 @@ for (const [composition, states] of Object.entries(compositions)) {
     expect(checks).toHaveLength(states.length * 2 * 4);
     const problems = stateProblems(checks, { target: 44 });
     // ComboBox's field is drawn by the control around its input, which takes the focus colour as its edge: the helper
-    // looks for it on the input, so it is measured below instead.
-    expect(composition === 'community-field' ? problems.filter((problem) => !problem.endsWith('focus ring missing')) : problems).toEqual(
-      [],
-    );
+    // looks for it on the input, so it is measured below instead. The finder is Mux's CommandPalette as it ships
+    // (Andrew, 2026-12-12): its field draws no focus mark (Andrew's call for Mux, #486), and its rows are 40px on a
+    // phone, under 44px (Mux #629; packages/ui/MUX.md). Every other check holds, reduced motion included since 0.0.2.
+    const muxGap = composition === 'community-field' ? /focus ring missing$/ : /focus ring missing$|phone \w+: target \d+×40 px$/;
+    expect(problems.filter((problem) => !muxGap.test(problem))).toEqual([]);
   });
 }
 

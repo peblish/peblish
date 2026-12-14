@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join, matchesGlob } from 'node:path';
 import { expect, test } from 'vitest';
@@ -8,8 +9,9 @@ import {
   cssContextFor,
   cssGlob,
   isPackSheet,
-  muxDefaults,
-  muxTarball,
+  isThemeSheet,
+  muxBuild,
+  muxPackage,
   muxTokens,
   parseExceptions,
   pureAliases,
@@ -17,9 +19,8 @@ import {
   scanCss,
   scanScript,
   scriptGlob,
-  tarFile,
+  themeSheetProblems,
   type CssContext,
-  vendoredTarball,
   type Violation,
   walked,
 } from './mux-guard.ts';
@@ -672,29 +673,28 @@ test('a real Mux token or tokens.css alias may be set to tokens (theming) but no
   expect(css(sheet, themed)).toEqual(['css-token-value:5', 'css-token-value:6', 'css-token-value:7', 'css-token-value:8', 'css-spacing:9']);
 });
 
-// A pack's context: a reference token with its Mux default, a semantic token and the alias that reads a pack property.
+// A pack's context: a reference token, a semantic token and the alias that reads a pack property.
 const packed: CssContext = {
   ...themed,
   mux: {
     has: (name) =>
-      themed.mux.has(name) || name === '--muxui-reference-color-brand-60' || name === '--muxui-semantic-typography-label-weight',
+      themed.mux.has(name) || name === '--muxui-reference-color-brand-60' || name === '--muxui-semantic-typography-strong-font-weight',
   },
-  defaults: new Map([['--muxui-reference-color-brand-60', '#025768']]),
 };
 const pack = 'packages/ui/src/brand/acme/pack.css';
 
-test('a brand pack sets reference tokens to values, Mux tokens to tokens and its --pb-brand-* properties on :root, and adds faces', () => {
+test('a brand pack sets only its --pb-brand-* properties on :root and adds faces; its Mux tokens are its compiled theme', () => {
   expect(
     ['packages/ui/src/brand/acme/pack.css', 'packages/ui/src/brand/pack.css', 'packages/web/src/brand/acme/pack.css'].map(isPackSheet),
   ).toEqual([true, false, false]);
   const sheet = lines(
     '@layer app {', // 1
     '  :root {', // 2
-    '    --muxui-reference-color-brand-60: #007BA7;', // 3: a value, legal
-    '    --muxui-semantic-typography-label-weight: var(--muxui-semantic-layout-group-gap);', // 4: tokens, legal
+    '    --muxui-reference-color-brand-60: #007BA7;', // 3: a Mux token, theme.json's
+    '    --muxui-semantic-typography-strong-font-weight: var(--muxui-semantic-layout-group-gap);', // 4: a Mux token, even to tokens
     "    --pb-brand-wordmark-font: 'Acme', var(--pb-gap); --pb-brand-colour: #f00;", // 5: the wordmark's face, legal; any other, not
-    '    --muxui-semantic-layout-group-gap: 13px;', // 6: not a reference token
-    '    --muxui-reference-color-brand-60: #025768;', // 7: Mux's default
+    '    --muxui-semantic-layout-group-gap: 13px;', // 6: a Mux token
+    '    --muxui-reference-color-brand-60: #025768;', // 7: a Mux token
     '    --muxui-reference-color-brand-61: #fff;', // 8: unknown
     '    color: #fff;', // 9: not a token
     '    --pb-gap: 1rem !important;', // 10: not a pack property, and !important
@@ -713,6 +713,8 @@ test('a brand pack sets reference tokens to values, Mux tokens to tokens and its
     'css-brand-pack:17',
     'css-brand-pack:18',
     'css-brand-pack:18',
+    'css-brand-pack:3',
+    'css-brand-pack:4',
     'css-brand-pack:5',
     'css-brand-pack:6',
     'css-brand-pack:7',
@@ -729,18 +731,94 @@ test('a brand pack sets reference tokens to values, Mux tokens to tokens and its
   expect(css(':root { --muxui-reference-color-brand-60: #007ba7; }', packed)).toEqual(['css-colour:1']);
 });
 
-test('the feddit pack passes, setting 44 reference tokens that differ from Mux UI; the app reads its brand properties as tokens', () => {
-  const defaults = muxDefaults();
-  expect(defaults.get('--muxui-reference-color-brand-60')).toBe('#025768');
-  const feddit = readFileSync(join(import.meta.dirname, '../packages/ui/src/brand/feddit/pack.css'), 'utf8');
-  const context: CssContext = { aliases: new Set(), defined: muxTokens(), mux: muxTokens(), defaults };
-  expect(scanCss('packages/ui/src/brand/feddit/pack.css', feddit, context).violations).toEqual([]);
-  const references = [...feddit.matchAll(/(--muxui-reference-[\w-]+):/g)].map((match) => match[1]);
-  expect(references).toHaveLength(44);
+test('the feddit pack passes with only its focus ring excepted; the app reads its brand properties as tokens', () => {
+  const file = 'packages/ui/src/brand/feddit/pack.css';
+  const feddit = readFileSync(join(import.meta.dirname, '..', file), 'utf8');
+  const context: CssContext = { aliases: new Set(), defined: muxTokens(), mux: muxTokens() };
+  const { violations } = scanCss(file, feddit, context);
+  // The focus ring is caught as a Mux token in a pack, and only the exceptions file lets it through.
+  expect(violations.map(({ rule, detail }) => `${rule} ${detail.split(':')[0]}`)).toEqual([
+    'css-brand-pack --muxui-semantic-focus-neutral-ring',
+  ]);
+  const exceptions = parseExceptions(readFileSync(join(import.meta.dirname, 'mux-guard.exceptions.json'), 'utf8'));
+  expect(applyExceptions(violations, exceptions).kept).toEqual([]);
+  expect([...feddit.matchAll(/(--muxui-[\w-]+):/g)].map((match) => match[1])).toEqual(['--muxui-semantic-focus-neutral-ring']);
   const brand = lines('.x {', '  font-family: var(--pb-brand-wordmark-font, var(--muxui-semantic-typography-title-font-family));', '}');
   const read = (aliases: ReadonlySet<string>) => css(brand, { aliases, defined: new Set([...muxTokens(), ...aliases]), mux: muxTokens() });
   expect(read(new Set())).toEqual(['css-font-family:2', 'css-unknown-token:2']);
   expect(read(new Set(['--pb-brand-wordmark-font']))).toEqual([]);
+});
+
+// Any Mux token beside the themed context's spacing and radius tokens.
+const anyToken: CssContext = { ...packed, defined: anyMux, mux: anyMux };
+
+const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+/** A theme sheet as Mux's theme:css writes it, for `id`, over `body`, with these header fields. */
+const themeFile = (id: string, body: string, fields: { source: string; document: string; commit: string }) => {
+  const rest = [
+    ' * token-contract: 9.0.0',
+    ` * token-source-sha256: ${fields.source}`,
+    ` * document-sha256: ${fields.document}`,
+    ` * muxui-commit: ${fields.commit}`,
+    ' * Do not edit: regenerate from the document on every Mux UI upgrade.',
+    ' */',
+    body,
+  ].join('\n');
+  return `/* @generated-from: muxui:theme:${id}\n * @generated-content-sha256: sha256:${sha(rest)}\n${rest}`;
+};
+
+test("a pack's theme sheet skips the CSS rules only while its header vouches for it", () => {
+  expect(
+    ['packages/ui/src/brand/acme/theme.css', 'packages/ui/src/brand/theme.css', 'packages/web/src/brand/acme/theme.css'].map(isThemeSheet),
+  ).toEqual([true, false, false]);
+  const file = 'packages/ui/src/brand/acme/theme.css';
+  const document = '{"id":"muxui:theme:acme"}\n';
+  const build = { tokenSource: 'a'.repeat(64), commit: 'c'.repeat(40) };
+  const context: CssContext = { ...anyToken, build, document: () => document };
+  const body = "@layer muxui.tokens {\n[data-muxui-theme='acme'] {\n  --muxui-semantic-surface-raised: #f2f4f5;\n}\n}\n";
+  const fields = { source: build.tokenSource, document: sha(document), commit: build.commit };
+  const good = themeFile('acme', body, fields);
+  expect(css(good, context, file)).toEqual([]);
+  const problems = (sheet: string, with_ = context) => themeSheetProblems(file, sheet, with_);
+  // A hand edit below the content hash, the header's own fields included.
+  expect(problems(good.replace('#f2f4f5', '#f2f4f6'))).toEqual([expect.stringMatching(/^edited by hand/)]);
+  expect(css(good.replace('#f2f4f5', '#f2f4f6'), context, file)).toEqual(['css-theme-sheet:1', 'css-colour:11']);
+  // Regenerated against another token source, at another commit, from another document, or for another pack.
+  expect(problems(themeFile('acme', body, { ...fields, source: 'b'.repeat(64) }))).toEqual([
+    expect.stringMatching(/another Mux UI token source/),
+  ]);
+  expect(problems(themeFile('acme', body, { ...fields, commit: `${build.commit}+dirty` }))).toEqual([
+    expect.stringMatching(/^compiled at Mux UI/),
+  ]);
+  expect(problems(themeFile('acme', body, { ...fields, document: sha('{}') }))).toEqual([expect.stringMatching(/another theme\.json/)]);
+  expect(problems(themeFile('other', body, fields))).toEqual([expect.stringMatching(/muxui:theme:other, not/)]);
+  // A package that records no commit (a plain pack) leaves the commit as information.
+  expect(
+    problems(themeFile('acme', body, { ...fields, commit: 'unknown' }), { ...context, build: { tokenSource: build.tokenSource } }),
+  ).toEqual([]);
+  expect(problems(body)).toEqual([expect.stringMatching(/^no Mux UI header/)]);
+  expect(problems(good.replaceAll('\n', '\r\n'))).toEqual([expect.stringMatching(/^no Mux UI header/)]);
+});
+
+test("the feddit theme sheet is Mux UI's output for its theme.json at the installed release", () => {
+  const build = muxBuild();
+  // 0.0.5 records the commit it was built from (Mux UI's main); its token source is the one theme:css hashed.
+  expect(build).toEqual({
+    tokenSource: '098d05f1c0b07ccf418cca3d137bbb567a4f99a0e31bddc206c298b317962a4b',
+    commit: '7a346e24c3ace0c5f06b5141ddf2df4a69473162',
+  });
+  const file = 'packages/ui/src/brand/feddit/theme.css';
+  const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
+  const sheet = read(file);
+  const context: CssContext = {
+    aliases: new Set(),
+    defined: muxTokens(),
+    mux: muxTokens(),
+    build,
+    document: () => read('packages/ui/src/brand/feddit/theme.json'),
+  };
+  expect(themeSheetProblems(file, sheet, context)).toEqual([]);
+  expect(scanCss(file, sheet, context).violations).toEqual([]);
 });
 
 test("@property may not register a --muxui-* name; another registration's initial-value is checked as its definition", () => {
@@ -834,25 +912,25 @@ test('an alias counts as a token only when every definition is purely Mux tokens
   expect([...pureAliases(tokens)]).toEqual(['--pb-fg', '--pb-font']);
 });
 
-test("the vendored tarball is the one packages/ui's file: dependency names", () => {
-  const dependency = (spec: string) => JSON.stringify({ dependencies: { '@muxui/react': spec } });
-  expect(vendoredTarball(dependency('file:../../vendor/muxui/muxui-react-9.tgz'))).toBe(
-    join(import.meta.dirname, '../vendor/muxui/muxui-react-9.tgz'),
-  );
-  expect(() => vendoredTarball(dependency('0.1.0'))).toThrow(/file: tarball/);
-  expect(readFileSync(muxTarball).length).toBeGreaterThan(0);
+test('the guard reads the Mux UI release packages/ui pins, as installed', () => {
+  const read = (path: string) =>
+    JSON.parse(readFileSync(path, 'utf8')) as { name: string; version: string; dependencies: Record<string, string> };
+  const installed = read(join(muxPackage, 'package.json'));
+  expect(installed.name).toBe('@muxui/react');
+  expect(installed.version).toBe(read(join(import.meta.dirname, '../packages/ui/package.json')).dependencies['@muxui/react']);
 });
 
-test('the Mux token list comes from the vendored tarball', () => {
-  const tarball = muxTarball;
+test('the Mux token list comes from the installed package', () => {
   const tokens = muxTokens();
-  // Candidate c3 has 1237: c1's 1228 and none removed, plus the sidebar's open width and the colours Badge and Banner
-  // declare for their tones (c1 added the button, checkbox tick, command palette and grouped toggle divider sizes).
-  expect(tokens.size).toBe(1237);
+  // 0.0.2 has 1317: 0.0.1's 1274 less the eleven tokens contract 10 removed (shared line heights, `radius-s`), plus its
+  // per-size line heights, the Banner edges and CommandPalette's phone panel properties. 0.0.3 has 1318: Button's
+  // `--muxui-button-narrow-size` for `iconOnly="narrow"`; 0.0.5 adds none (it renames that property `--muxui-button-square-size`, which
+  // `iconOnly="square"` shares, and `trailingIcon` adds none).
+  // Count again whenever the Mux UI release changes.
+  expect(tokens.size).toBe(1318);
   expect(tokens.has('--muxui-semantic-content-default')).toBe(true);
   expect(tokens.has('--muxui-semantic-content-danger')).toBe(false);
   expect(muxTokens()).toBe(tokens);
-  expect(tarFile(readFileSync(tarball), 'package/missing.css')).toBeUndefined();
 });
 
 test('an exception hides exactly its count of violations; a stale or too broad one is a problem', () => {

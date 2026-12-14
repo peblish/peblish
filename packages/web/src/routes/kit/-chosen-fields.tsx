@@ -12,7 +12,7 @@ import { useState, type FormEvent } from 'react';
  */
 export function ChosenFields() {
   const [marked, setMarked] = useState(false);
-  const [kind, setKind] = useState('plain');
+  const [kind, setKind] = useState<'plain' | 'linked'>('plain');
   const [sent, setSent] = useState('');
   const send = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -23,7 +23,7 @@ export function ChosenFields() {
       <Checkbox name="marked" value="yes" checked={marked} onChange={setMarked}>
         Marked
       </Checkbox>
-      <RadioGroup
+      <RadioGroup<'plain' | 'linked'>
         label="Kind"
         name="kind"
         orientation="horizontal"

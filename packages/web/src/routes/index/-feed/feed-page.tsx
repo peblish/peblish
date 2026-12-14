@@ -190,6 +190,7 @@ function FeedHeader({ path, feed, search: address }: { path: string; feed: FeedN
                 trigger: t('feeds', 'header.sortView', { sort: sortProps.labels.trigger, view: densityLabels[prefs.density] }),
               }}
               viewSection={{ title: densityLabels.group, views: viewChoices, view: prefs.density, onChange: setDensity }}
+              iconOnly
               className="feed-menus__narrow"
             />
           </span>

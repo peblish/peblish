@@ -12,10 +12,12 @@
 // anywhere under packages/* and tools/*, except node_modules, build output, generated *.gen.ts files,
 // tests, fixtures and pure wrapper modules (a file whose only statements re-export @muxui/react).
 // packages/ui/src/styles.css, which imports Mux's own stylesheet, may hold only @import and @layer. A brand pack's
-// sheet (packages/ui/src/brand/<id>/pack.css) is checked by its own rule, css-brand-pack (see packViolations).
-import { globSync, readFileSync, writeFileSync } from 'node:fs';
+// sheet (packages/ui/src/brand/<id>/pack.css) is checked by its own rule, css-brand-pack (see packViolations). A
+// pack's theme (packages/ui/src/brand/<id>/theme.css) is Mux UI's compiler output: css-theme-sheet checks its header
+// against the installed Mux UI, and only a sheet that passes skips the other CSS rules (see themeSheetProblems).
+import { createHash } from 'node:crypto';
+import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { gunzipSync } from 'node:zlib';
 import ts from 'typescript';
 
 export const scriptRules = [
@@ -48,6 +50,7 @@ export const cssRules = [
   'css-import',
   'css-mux-stylesheet',
   'css-brand-pack',
+  'css-theme-sheet',
 ] as const;
 export const rules = [...scriptRules, ...cssRules] as const;
 export type Rule = (typeof rules)[number];
@@ -55,8 +58,8 @@ export type Rule = (typeof rules)[number];
 const root = join(import.meta.dirname, '..');
 const baselinePath = join(import.meta.dirname, 'mux-guard.baseline.json');
 const exceptionsPath = join(import.meta.dirname, 'mux-guard.exceptions.json');
-/** The vendored Mux UI tarball, read from packages/ui's `file:` dependency so a swap needs no edit here. */
-export const muxTarball = vendoredTarball(readFileSync(join(root, 'packages/ui/package.json'), 'utf8'));
+/** The Mux UI package packages/ui installs (`@muxui/react`, pinned there), so a version bump needs no edit here. */
+export const muxPackage = join(root, 'packages/ui/node_modules/@muxui/react');
 const tokensFile = 'packages/ui/src/tokens/tokens.css';
 // The Commons frame's sheet: the custom properties it defines (the phone's 44px target, what docks at the
 // window's foot) are the app's to read, so the app's own sheets may use them without defining their own.
@@ -67,6 +70,9 @@ const muxStylesheet = 'packages/ui/src/styles.css';
 const timeModule = 'packages/ui/src/components/time.tsx';
 /** A brand pack's stylesheet (packages/ui/src/brand/pack.ts describes a pack). */
 export const isPackSheet = (file: string) => /^packages\/ui\/src\/brand\/[a-z0-9-]+\/pack\.css$/.test(file);
+/** A brand pack's Mux-compiled theme, generated from theme.json beside it; its folder names the pack. */
+const themeSheet = /^packages\/ui\/src\/brand\/([a-z0-9-]+)\/theme\.css$/;
+export const isThemeSheet = (file: string) => themeSheet.test(file);
 const iconsModule = 'packages/ui/src/components/icons.tsx';
 
 /**
@@ -1006,65 +1012,50 @@ export function definedProperties(css: string): Set<string> {
   return names;
 }
 
-/** The contents of one file in a .tgz (a plain ustar archive, as npm packs it). */
-export function tarFile(tgz: Uint8Array, name: string): string | undefined {
-  const tar = gunzipSync(tgz);
-  const field = (header: Buffer, start: number, length: number) =>
-    header
-      .subarray(start, start + length)
-      .toString('utf8')
-      .replace(/\0[\s\S]*$/, '');
-  for (let offset = 0; offset + 512 <= tar.length;) {
-    const header = tar.subarray(offset, offset + 512);
-    if (header.every((byte) => byte === 0)) break;
-    const prefix = field(header, 345, 155);
-    const entry = (prefix ? `${prefix}/` : '') + field(header, 0, 100);
-    const size = parseInt(field(header, 124, 12).trim() || '0', 8);
-    const type = field(header, 156, 1);
-    offset += 512;
-    if (entry === name && (type === '0' || type === '')) return tar.subarray(offset, offset + size).toString('utf8');
-    offset += Math.ceil(size / 512) * 512;
-  }
-  return undefined;
-}
-
-/** The tarball path a package.json gives `@muxui/react` as `file:`, resolved from packages/ui. */
-export function vendoredTarball(packageJson: string): string {
-  const spec = (JSON.parse(packageJson) as { dependencies?: Record<string, string> }).dependencies?.['@muxui/react'];
-  if (!spec?.startsWith('file:') || !spec.endsWith('.tgz')) {
-    throw new Error(`mux-guard: packages/ui/package.json must take @muxui/react from a file: tarball, not ${spec}`);
-  }
-  return join(root, 'packages/ui', spec.slice('file:'.length));
-}
+/** One file of an installed Mux UI package, as text. */
+const muxFile = (dir: string, name: string) => readFileSync(join(dir, name), 'utf8');
 
 let muxTokenCache: Set<string> | undefined;
 
-/** The custom properties Mux UI's stylesheet defines, read once per run from the vendored tarball. */
-export function muxTokens(tarball = muxTarball): Set<string> {
-  if (muxTokenCache && tarball === muxTarball) return muxTokenCache;
-  const css = tarFile(readFileSync(tarball), 'package/generated/styles.css');
-  if (css === undefined) throw new Error(`mux-guard: no package/generated/styles.css in ${tarball}`);
+/** The custom properties Mux UI's stylesheet defines, read once per run from the installed package. */
+export function muxTokens(dir = muxPackage): Set<string> {
+  if (muxTokenCache && dir === muxPackage) return muxTokenCache;
+  const css = muxFile(dir, 'generated/styles.css');
   const tokens = new Set(
     [...css.matchAll(/(--muxui-[\w-]+)\s*:/g), ...css.matchAll(/@property\s+(--muxui-[\w-]+)/g)].map((match) => match[1]!),
   );
-  if (tarball === muxTarball) muxTokenCache = tokens;
+  if (dir === muxPackage) muxTokenCache = tokens;
   return tokens;
 }
 
-/** Mux UI's default value of each reference token, as its stylesheet writes it, read from the vendored tarball. */
-export function muxDefaults(tarball = muxTarball): Map<string, string> {
-  const css = tarFile(readFileSync(tarball), 'package/generated/styles.css') ?? '';
-  return new Map(
-    [...css.matchAll(/(--muxui-reference-[\w-]+)\s*:\s*([^;}]+)/g)].map((match) => [match[1]!, match[2]!.trim().toLowerCase()]),
-  );
+/**
+ * What a compiled theme must have been compiled against, read from the installed package: the token source's sha256
+ * its compatibility module records, and the Mux UI commit its package.json records as `gitHead`, if it records one
+ * (a registry release does; a plain `pnpm pack` does not).
+ */
+export type MuxBuild = { tokenSource: string; commit?: string };
+
+export function muxBuild(dir = muxPackage): MuxBuild {
+  const compatibility = muxFile(dir, 'generated/compatibility.mjs');
+  const tokenSource = /"tokenSource":\{[^}]*"sha256":"([0-9a-f]{64})"/.exec(compatibility)?.[1];
+  if (!tokenSource) throw new Error(`mux-guard: no tokenSource sha256 in ${dir}/generated/compatibility.mjs`);
+  const { gitHead } = JSON.parse(muxFile(dir, 'package.json')) as { gitHead?: string };
+  return gitHead ? { tokenSource, commit: gitHead } : { tokenSource };
 }
 
 /**
  * What a stylesheet is checked against: tokens.css's pure aliases and the brand properties packs set, every name
  * Mux, tokens.css and the packs define, Mux's own tokens alone (`mux`), which tell a real Mux token from a
- * --muxui-* name the app made up, and (for pack sheets) Mux's reference token `defaults`.
+ * --muxui-* name the app made up, and (for a pack's theme sheet) the
+ * installed Mux UI `build` and the theme `document` beside the sheet, as text.
  */
-export type CssContext = { aliases: ReadonlySet<string>; defined: Names; mux: Names; defaults?: ReadonlyMap<string, string> };
+export type CssContext = {
+  aliases: ReadonlySet<string>;
+  defined: Names;
+  mux: Names;
+  build?: MuxBuild;
+  document?: (sheet: string) => string | undefined;
+};
 
 /**
  * Whether a custom property's value is built from tokens: var()s of Mux tokens or `aliases` with nothing
@@ -1194,6 +1185,12 @@ export function scanCss(
     out.push({ file, line, rule, detail: detail.replace(/\s+/g, ' '), anchor });
   const { items, layoutComments } = cssItems(css);
   if (isPackSheet(file)) return { violations: packViolations(file, css, items, context), layout: { comments: layoutComments, used: 0 } };
+  // Mux UI's compiler output is Mux's to write; only a header that vouches for it lets it skip the rules below.
+  if (isThemeSheet(file)) {
+    const problems = themeSheetProblems(file, css, context);
+    if (!problems.length) return { violations: [], layout: { comments: 0, used: 0 } };
+    for (const problem of problems) add(1, 'css-theme-sheet', problem, []);
+  }
   let layoutUsed = 0;
   for (const { kind, line, text, anchor } of items) {
     const specifier = kind === 'statement' ? /^@import\s+(?:url\(\s*)?(['"]?)([^'"()\s]+)\1/i.exec(text)?.[2] : undefined;
@@ -1304,18 +1301,17 @@ function packProblem(
   }
   if (where !== '@layer app > :root') return 'outside :root in @layer app';
   if (brandProperties.has(property)) return undefined;
-  if (!property.startsWith('--muxui-')) return `a pack sets only Mux tokens and ${[...brandProperties].join(', ')}`;
-  if (!context.mux.has(property)) return undefined; // css-unknown-token
-  if (!property.startsWith('--muxui-reference-'))
-    return fromTokens(value, context.aliases) ? undefined : 'a pack sets reference tokens to values and other Mux tokens to tokens';
-  return context.defaults?.get(property) === value.toLowerCase() ? "Mux UI's default value: leave it out" : undefined;
+  if (property.startsWith('--muxui-') && !context.mux.has(property)) return undefined; // css-unknown-token
+  return property.startsWith('--muxui-')
+    ? 'a pack sets no Mux token: its colours, radii and weights are its theme.json, which Mux UI compiles'
+    : `a pack sets only ${[...brandProperties].join(', ')}`;
 }
 
 /**
- * A brand pack's sheet is an instance's theme over Mux UI's default one, and holds nothing else: on `:root` in
- * `@layer app` it sets Mux reference tokens to values (only where they differ from Mux's default), other Mux tokens
- * to tokens, and the `brandProperties` (which the app's stylesheets may read as tokens); at the top level,
- * @font-face rules for its faces, each a file beside it. Anything else is css-brand-pack.
+ * A brand pack's sheet holds what its Mux-compiled theme (theme.css) cannot: on `:root` in `@layer app`, the
+ * `brandProperties` (which the app's stylesheets may read as tokens); at the top level, @font-face rules for its
+ * faces, each a file beside it. Anything else, a Mux token included, is css-brand-pack: one that must stay until
+ * Mux UI carries it is listed in mux-guard.exceptions.json.
  */
 function packViolations(file: string, css: string, items: CssItem[], context: CssContext): Violation[] {
   const out: Violation[] = [];
@@ -1340,6 +1336,37 @@ function packViolations(file: string, css: string, items: CssItem[], context: Cs
     }
   }
   return out;
+}
+
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+
+/**
+ * Why a pack's theme sheet is not Mux UI's untouched output for its theme.json and the installed Mux UI, or none.
+ * Mux's `theme:css` writes the header (packages/ui/MUX.md, "Moving Mux UI"): line 1 names the document, line 2 is
+ * the sha256 of every byte after it, and the lines below record the token source's sha256 (which must be the
+ * installed package's), the document's sha256 (which must be theme.json's beside it) and the Mux UI commit (which
+ * must be the installed package's `gitHead` when it records one).
+ */
+export function themeSheetProblems(file: string, css: string, context: CssContext): string[] {
+  const pack = themeSheet.exec(file)?.[1];
+  const [first = '', second = ''] = css.split('\n', 2);
+  const id = /^\/\* @generated-from: muxui:theme:([a-z0-9-]+)$/.exec(first)?.[1];
+  const content = /^ \* @generated-content-sha256: sha256:([0-9a-f]{64})$/.exec(second)?.[1];
+  if (id === undefined || content === undefined) return ["no Mux UI header: regenerate it with Mux UI's theme:css"];
+  const rest = css.slice(first.length + second.length + 2);
+  const field = (name: string) => new RegExp(`^ \\* ${name}: (\\S+)$`, 'm').exec(rest.slice(0, rest.indexOf('*/')))?.[1];
+  const problems: string[] = [];
+  if (id !== pack) problems.push(`it is compiled from muxui:theme:${id}, not this pack's muxui:theme:${pack}`);
+  if (sha256(rest) !== content) problems.push('edited by hand: its content no longer matches its header; regenerate it');
+  const { build, document } = context;
+  if (build && field('token-source-sha256') !== build.tokenSource)
+    problems.push(`compiled against another Mux UI token source than the installed one (${build.tokenSource.slice(0, 12)}); regenerate it`);
+  if (build?.commit !== undefined && field('muxui-commit') !== build.commit)
+    problems.push(`compiled at Mux UI ${field('muxui-commit')}, not the installed ${build.commit}; regenerate it there`);
+  const source = document?.(file);
+  if (document && (source === undefined || field('document-sha256') !== sha256(source)))
+    problems.push('compiled from another theme.json than the one beside it; regenerate it');
+  return problems;
 }
 
 export function count(violations: Violation[]): Counts {
@@ -1504,7 +1531,11 @@ export function scanRepository() {
     aliases: new Set([...pureAliases(tokensCss), ...brandProperties]),
     defined: new Set([...muxTokens(), ...definedProperties(tokensCss), ...brandProperties]),
     mux: muxTokens(),
-    defaults: muxDefaults(),
+    build: muxBuild(),
+    document: (sheet) => {
+      const path = join(root, sheet.replace(/theme\.css$/, 'theme.json'));
+      return existsSync(path) ? readFileSync(path, 'utf8') : undefined;
+    },
   };
   const layout = { comments: 0, used: 0 };
   const violations = [

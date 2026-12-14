@@ -13,7 +13,8 @@ test('a named icon is not hidden, and props win over the defaults', () => {
   const html = renderToStaticMarkup(<HouseIcon aria-label="Home" className="pb-nav-icon" strokeWidth={1.5} />);
   expect(html).not.toContain('aria-hidden');
   expect(html).toContain('aria-label="Home"');
-  expect(html).toContain('class="lucide lucide-house pb-nav-icon"');
+  // Lucide's own classes (the glyph's, and its aliases' since 1.89), then the caller's.
+  expect(html).toMatch(/class="lucide lucide-house[\w -]* pb-nav-icon"/);
   expect(html).toContain('stroke-width="1.5"');
 });
 
