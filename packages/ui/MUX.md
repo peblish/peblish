@@ -4,7 +4,7 @@ One page for the lanes that move the app onto Mux UI. How each component is mean
 
 ## The import rule
 
-- Mux UI comes from npm: `@muxui/react` 0.0.4 (built from Mux UI's `main` at de947aa8, its `gitHead`), pinned exactly in `packages/ui/package.json`, a dependency of `packages/ui` alone. Root moves it (Moving Mux UI, below).
+- Mux UI comes from npm: `@muxui/react` 0.0.4 (built from Mux UI's `main` at 7a346e24, its `gitHead`), pinned exactly in `packages/ui/package.json`, a dependency of `packages/ui` alone. Root moves it (Moving Mux UI, below).
 - Only `packages/ui` imports `@muxui/react`. Routes and the shell import one module per component: `import { Card } from '@peblish/ui/components/card'` (no extension, no barrel). One module per component keeps tree-shaking working: a route that imports `separator` does not load `sidebar`.
 - A wrapper re-exports the component, its parts and its prop types and nothing else. If one you need is missing, add `packages/ui/src/components/<kebab-name>.tsx` the same way and say so in your notes.
 - The app's own composed components (`PostCard`, `CommentThread`, `VoteControl`, `ReplyBar`, `Prose`, `Handle`, `Time`, `Badge`, the form fields) keep their public props.

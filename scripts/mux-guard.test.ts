@@ -805,7 +805,7 @@ test("the feddit theme sheet is Mux UI's output for its theme.json at the instal
   // 0.0.4 records the commit it was built from (Mux UI's main); its token source is the one theme:css hashed.
   expect(build).toEqual({
     tokenSource: '098d05f1c0b07ccf418cca3d137bbb567a4f99a0e31bddc206c298b317962a4b',
-    commit: 'de947aa8a3b581b3e4347476cb80689a467de9e4',
+    commit: '7a346e24c3ace0c5f06b5141ddf2df4a69473162',
   });
   const file = 'packages/ui/src/brand/feddit/theme.css';
   const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
