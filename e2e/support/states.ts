@@ -29,8 +29,9 @@ export interface StateCheck {
   icon?: number;
   /**
    * Focus only: the ring around the target (an outline outside it, or a solid box-shadow ring); for a field without
-   * one, its edge, which Mux's fields draw in the focus colour instead. A ring or an edge focus leaves as it was at
-   * rest is no indicator, and counts as none (0).
+   * one, its edge, which Mux's fields draw in the focus colour instead; for a button of a ToggleButtonGroup, the ring
+   * Mux draws on the group's focus overlay over it. A ring or an edge focus leaves as it was at rest is no indicator,
+   * and counts as none (0).
    */
   ring?: number;
   /** Reduced motion only: animations still running once the state is reached, as `name duration`. */
@@ -84,6 +85,23 @@ const running = (page: Page) =>
 const changed = (rest: Pair | undefined, focused: Pair | undefined) =>
   focused !== undefined && (rest === undefined || focused.fore.some((channel, index) => channel !== rest.fore[index]));
 
+/**
+ * For a button of a Mux ToggleButtonGroup, the ring the group draws keyboard focus with: an inset ring on an overlay
+ * cropped to the focused button, which Mux marks focus-visible while it shows (0 while it is unmarked or unpainted).
+ * Undefined for any other target.
+ */
+async function groupRing(target: Locator): Promise<number | undefined> {
+  const overlay = target
+    .locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " muxui-toggle-button-group ")][1]')
+    .locator(':scope > .muxui-toggle-button-group__focus');
+  if (!(await overlay.count())) return undefined;
+  const shown = await overlay.evaluate(
+    (node) =>
+      node.hasAttribute('data-muxui-toggle-focus-visible') && node.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+  );
+  return shown ? ((await colours(overlay)).border?.ratio ?? 0) : 0;
+}
+
 const smallest = (sample: Locator, selector = controls) =>
   sample.locator(selector).evaluateAll(
     (nodes) =>
@@ -128,6 +146,7 @@ async function check(page: Page, state: KitState, condition: Condition): Promise
   const painted = await colours(sample);
   const own = (await target.count()) ? await colours(target) : {};
   const field = state === 'focus' && (await target.evaluate((node) => node.matches('input, textarea, select')));
+  const grouped = state === 'focus' && (await target.count()) ? await groupRing(target) : undefined;
   const result = {
     state,
     axe: axe.violations.flatMap(({ id, nodes }) => nodes.map(({ target }) => `${id}: ${target.join(' ')}`)),
@@ -135,7 +154,8 @@ async function check(page: Page, state: KitState, condition: Condition): Promise
     icon: own.icon?.ratio,
     ring:
       state === 'focus'
-        ? ((changed(rest?.outline, own.outline) ? own.outline?.ratio : undefined) ??
+        ? (grouped ??
+          (changed(rest?.outline, own.outline) ? own.outline?.ratio : undefined) ??
           (field && changed(rest?.border, own.border) ? own.border?.ratio : undefined) ??
           0)
         : undefined,

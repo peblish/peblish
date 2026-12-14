@@ -47,7 +47,7 @@ type Painted = [Rgb, Rgb][];
  * Runs in the page. Each colour is composited in a 1 px canvas over what the element's ancestors paint, from
  * white, so alpha and any CSS colour syntax resolve as the browser paints them; an element with opacity below 1
  * paints itself and what it holds as one group at that opacity (a disabled control). Only ancestors are seen, and
- * the one layer Mux paints beside them (a ToggleButtonGroup's chosen fill, under its label copies): a background
+ * the layers Mux paints beside them (a ToggleButtonGroup's chosen fill, under its label copies and its focus ring): a background
  * image, or any other element positioned over another that is not its ancestor, is not.
  */
 function paintedColours(element: Element) {
@@ -68,6 +68,16 @@ function paintedColours(element: Element) {
     const copies = node.closest('.muxui-toggle-button-group__motion-foreground');
     const fill = copies?.parentElement?.querySelector(':scope > .muxui-toggle-button-group__motion-indicator');
     if (copies && fill) chain.splice(chain.indexOf(copies), 0, fill);
+    // Its keyboard focus is an overlay beside the buttons too, cropped to the focused one: behind its ring is the chosen
+    // fill when that button is the chosen one and the fill shows (forced colours hide it), else the focused button.
+    const focus = node.closest('.muxui-toggle-button-group__focus');
+    const group = focus?.parentElement;
+    const chosen = focus?.hasAttribute('data-muxui-toggle-focus-selected')
+      ? group?.querySelector(':scope > .muxui-toggle-button-group__motion-indicator')
+      : null;
+    const focused = document.activeElement && group?.contains(document.activeElement) ? document.activeElement : null;
+    const under = chosen?.checkVisibility() ? chosen : focused;
+    if (focus && under) chain.splice(chain.indexOf(focus), 0, under);
     return chain;
   };
   // The backgrounds of chain[0..to), then `top`.
@@ -113,11 +123,12 @@ function paintedColours(element: Element) {
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;
-    if (!node.textContent?.trim() || !parent?.checkVisibility({ visibilityProperty: true })) continue;
+    // Text at opacity 0 paints nothing: a folded sidebar's labels, kept for its tooltips and assistive technology.
+    if (!node.textContent?.trim() || !parent?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
     text.push(over(parent, getComputedStyle(parent).color, true));
   }
   const icon = [...(element instanceof SVGSVGElement ? [element] : element.querySelectorAll('svg'))]
-    .filter((svg) => svg.checkVisibility({ visibilityProperty: true }))
+    .filter((svg) => svg.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
     .map((svg) => {
       const style = getComputedStyle(svg.querySelector('path, circle, rect, line, polyline, polygon') ?? svg);
       return over(svg, style.stroke !== 'none' ? style.stroke : style.fill !== 'none' ? style.fill : style.color, true);
