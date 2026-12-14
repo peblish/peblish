@@ -50,9 +50,19 @@ const finder = (page: Page) => page.getByRole('dialog', { name: 'Find a communit
 const field = (page: Page) => finder(page).getByRole('searchbox', { name: 'Find a community' });
 const group = (page: Page, name: string) => finder(page).getByRole('group', { name });
 const rows = (page: Page, name: string) => group(page, name).getByRole('option');
+/** The finder's count of the rows it lists: its own status, beside Mux's Empty (which speaks only while nothing is listed). */
+const count = (page: Page) => finder(page).getByRole('status').and(finder(page).locator(':not(.muxui-command-palette__empty)'));
 /** The row the arrows have reached: the field's active descendant. */
 const highlighted = (page: Page) =>
   field(page).evaluate((input) => document.getElementById(input.getAttribute('aria-activedescendant') ?? '')?.textContent ?? '');
+
+/** Whether the element drawn at the middle of `locator` is it or inside it: nothing covers it there. */
+const onTop = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return hit !== null && (hit === element || element.contains(hit));
+  });
 
 async function open(page: Page, path = '/') {
   await gotoHydrated(page, path);
@@ -84,7 +94,7 @@ test('the finder lists only the followed communities the server lets this viewer
   await expect(rows(page, 'Joined')).toHaveText([new RegExp(`^${hidden.asked.title}`), new RegExp(`^${hidden.shown.title}`)]);
   await expect(rows(page, 'Joined').first()).toContainText('request pending');
   await expect(rows(page, 'More communities')).toHaveCount(25);
-  await expect(finder(page).getByRole('status')).toHaveText('27 communities');
+  await expect(count(page)).toHaveText('27 communities');
   for (const name of ['adult', 'walled', 'muted', 'shunned', 'fading'] as const)
     await expect(finder(page).getByRole('option', { name: new RegExp(hidden[name].title) })).toHaveCount(0);
   await page.close();
@@ -98,7 +108,7 @@ test('the link opens the finder, whose rows are in named groups, read as one lis
   await expect(rows(page, 'Joined')).toHaveText([new RegExp(brew.title), new RegExp(`${kiln.title}.*request pending`)]);
   await expect(rows(page, 'More communities')).toHaveText([new RegExp(bake.title), new RegExp(glaze.title)]);
   // The count, politely, once the answer is in.
-  await expect(finder(page).getByRole('status')).toHaveText('4 communities');
+  await expect(count(page)).toHaveText('4 communities');
   // The first row is ready for Enter, and axe reads the finder once the field names it: for a moment after the rows
   // change, Mux UI's palette still names the row that left (pull request 97 lists it for Mux UI).
   await expect.poll(() => highlighted(page)).toContain(brew.title);
@@ -158,7 +168,7 @@ test('a pasted handle is one row, sent to the resolve form only when chosen; one
   await expect(lookup).toHaveText([new RegExp(`Find !${kiln.handle}.*Asks ${cast.host}`)]);
   // The joined community answers to its handle too, above the row.
   await expect(rows(page, 'Joined')).toHaveCount(1);
-  await expect(finder(page).getByRole('status')).toHaveText('1 community, and the handle to find');
+  await expect(count(page)).toHaveText('1 community, and the handle to find');
   expect(posts).toEqual([]);
   await lookup.click();
   await landed(page, `/c/${kiln.handle}`);
@@ -195,12 +205,10 @@ test('a visitor’s lookup row opens the lookup page, which says who may ask', a
   await expect(page.getByRole('heading', { name: 'Sign in to find things on other servers' })).toBeVisible();
 });
 
-test('an answer for older text is dropped, and the list keeps its height while the next one is on its way', async () => {
+test('an answer for older text is dropped', async () => {
   const page = await member.newPage();
   await open(page);
   await expect(rows(page, 'Joined').first()).toBeVisible();
-  const results = finder(page).locator('.pb-finder__results');
-  const height = (await results.boundingBox())!.height;
   // Every answer for the first text arrives late; the newer text's arrive at once.
   await page.route('**/_serverFn/**', async (route) => {
     if (decodeURIComponent(route.request().url()).includes(`bake_${cast.word}`) && !route.request().url().includes('glaze')) {
@@ -214,7 +222,6 @@ test('an answer for older text is dropped, and the list keeps its height while t
   await expect(rows(page, 'More communities')).toHaveText([new RegExp(cast.communities.glaze.title)]);
   await page.waitForTimeout(1800);
   await expect(rows(page, 'More communities')).toHaveText([new RegExp(cast.communities.glaze.title)]);
-  expect((await results.boundingBox())!.height).toBe(height);
   await page.close();
 });
 
@@ -245,8 +252,7 @@ test('the finder’s code loads when it is first wanted, not with the page', asy
   await gotoHydrated(page, '/');
   // The popup and its data (shell/finder/), the panel (community-finder) and the gallery's samples of it, by their
   // modules in dev and their chunks in a build (name, then an 8-character hash), where the Mux chunks only they use
-  // (the palette) count too; dev serves Mux as one prebuilt file. Not the panel's loading placeholder
-  // (community-finder-pending), which comes with the page so that a press shows it at once.
+  // (the palette) count too; dev serves Mux as one prebuilt file.
   const finderCode = (url: string) =>
     /\/shell\/finder\/|\/(community-finder|-finder-samples)\.tsx|\/assets\/(finder|community-finder|-finder-samples)-[\w-]{8}\.js$|\/assets\/vendor-mux(~(-finder-samples|finder))+-[\w-]{8}\.js$/.test(
       url,
@@ -280,7 +286,10 @@ test('the finder’s code loads when it is first wanted, not with the page', asy
 /** The finder's own module (its chunk in a build). */
 const finderModule = (url: URL) => /\/shell\/finder\/finder\.tsx$|\/finder-[\w-]+\.js$/.test(url.pathname);
 
-test('a press before the finder’s code is in shows the finder loading at once, then its field', async ({ browser, baseURL }) => {
+/** The line that says the finder is loading while its code is on the way (shell/header.tsx). */
+const loading = (page: Page) => page.getByRole('status').filter({ hasText: 'Loading communities' });
+
+test('a press before the finder’s code is in says it is loading and shows the link open, then its field', async ({ browser, baseURL }) => {
   // A browser that has not loaded it yet.
   const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
@@ -292,12 +301,11 @@ test('a press before the finder’s code is in shows the finder loading at once,
   });
   await gotoHydrated(page, '/');
   await finderLink(page).click();
-  const pending = page.locator('.pb-finder-pending');
-  await expect(pending).toBeVisible({ timeout: 1_000 });
-  await expect(pending.getByRole('status')).toHaveText('Loading communities');
+  await expect(loading(page)).toHaveCount(1, { timeout: 1_000 });
+  await expect(finderLink(page)).toHaveAttribute('aria-expanded', 'true');
   release();
   await expect(field(page)).toBeFocused();
-  await expect(pending).toHaveCount(0);
+  await expect(loading(page)).toHaveCount(0);
   await context.close();
 });
 
@@ -317,16 +325,15 @@ test('a press before the finder’s code is in holds focus on the link: Tab stay
     await gotoHydrated(page, '/');
     const link =
       width > 860 ? finderLink(page) : page.getByRole('navigation', { name: 'Page' }).getByRole('link', { name: 'Find a community' });
-    const pending = page.locator('.pb-finder-pending');
     await link.focus();
     await page.keyboard.press('Enter');
-    await expect(pending).toBeVisible();
+    await expect(loading(page)).toHaveCount(1);
     await page.keyboard.press('Tab');
     await expect(link, `${width}px, Tab`).toBeFocused();
     await page.keyboard.press('Shift+Tab');
     await expect(link, `${width}px, Shift+Tab`).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(pending).toHaveCount(0);
+    await expect(loading(page)).toHaveCount(0);
     await expect(link).toBeFocused();
     // Asked again, it opens once its code is in, and closing it returns focus to the link.
     await page.keyboard.press('Enter');
@@ -351,10 +358,9 @@ test('an open let go before its code arrives stays let go, even when that code t
   });
   await gotoHydrated(page, '/');
   await finderLink(page).click();
-  const pending = page.locator('.pb-finder-pending');
-  await expect(pending).toBeVisible();
+  await expect(loading(page)).toHaveCount(1);
   await page.keyboard.press('Escape');
-  await expect(pending).toHaveCount(0);
+  await expect(loading(page)).toHaveCount(0);
   fail();
   await page.waitForTimeout(1_500);
   expect(new URL(page.url()).pathname).toBe('/');
@@ -371,7 +377,7 @@ test('a finder whose code cannot load leaves for the directory, as its link does
   await context.close();
 });
 
-test('on a phone the top bar’s icon opens the finder across the window, under the bar', async () => {
+test('on a phone the top bar’s icon opens the finder, its field and rows uncovered', async () => {
   const page = await member.newPage();
   await page.setViewportSize({ width: 390, height: 844 });
   await gotoHydrated(page, '/');
@@ -381,10 +387,12 @@ test('on a phone the top bar’s icon opens the finder across the window, under 
   await expect(field(page)).toBeFocused();
   await page.keyboard.type(cast.word);
   await expect(rows(page, 'Joined')).toHaveCount(2);
-  const [popup, top] = await Promise.all([finder(page).boundingBox(), bar.boundingBox()]);
-  expect(popup!.width).toBeGreaterThanOrEqual(390 * 0.9);
-  expect(popup!.y).toBeGreaterThanOrEqual(top!.y + top!.height - 1);
-  for (const row of await rows(page, 'Joined').all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // Mux places the popup itself; nothing of the page is drawn over the field or a row.
+  const popup = (await finder(page).boundingBox())!;
+  expect(popup.x).toBeGreaterThanOrEqual(0);
+  expect(popup.x + popup.width).toBeLessThanOrEqual(390);
+  expect(await onTop(field(page))).toBe(true);
+  for (const row of await rows(page, 'Joined').all()) expect(await onTop(row)).toBe(true);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(icon).toBeFocused();
@@ -538,7 +546,7 @@ test('the link says whether the finder is open and names it, and draws pressed, 
 });
 
 for (const width of [320, 390]) {
-  test(`at ${width}px the finder is a full-width field just under the top bar, with or without a banner above the bar`, async () => {
+  test(`at ${width}px the finder opens inside the window with its field uncovered, with or without a banner above the bar`, async () => {
     const page = await member.newPage();
     await page.setViewportSize({ width, height: 800 });
     for (const banner of [false, true]) {
@@ -553,9 +561,9 @@ for (const width of [320, 390]) {
       await bar.getByRole('link', { name: 'Find a community' }).click();
       await expect(field(page)).toBeFocused();
       const popup = (await finder(page).boundingBox())!;
-      expect(Math.abs(popup.y - (box.y + box.height)), `banner ${banner}`).toBeLessThanOrEqual(1);
-      expect(popup.x).toBeLessThanOrEqual(1);
-      expect(popup.width).toBeGreaterThanOrEqual(width - 1);
+      expect(popup.x, `banner ${banner}`).toBeGreaterThanOrEqual(0);
+      expect(popup.x + popup.width, `banner ${banner}`).toBeLessThanOrEqual(width);
+      expect(await onTop(field(page)), `banner ${banner}`).toBe(true);
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
     }

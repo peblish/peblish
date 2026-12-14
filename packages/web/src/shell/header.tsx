@@ -1,7 +1,6 @@
 import { unreadCap } from '@peblish/core/notifications/view';
 import type { SessionView } from '@peblish/schema/session';
 import type { BrandPack } from '@peblish/ui/brand/pack.ts';
-import { FinderPending } from '@peblish/ui/components/community-finder-pending';
 import { CountBadge } from '@peblish/ui/components/count-badge';
 import { HeaderNav } from '@peblish/ui/components/header-nav';
 import { InboxIcon, SearchIcon } from '@peblish/ui/components/icons';
@@ -28,17 +27,16 @@ const root = getRouteApi('__root__');
 /**
  * Find a community. A link to the directory, whose search is the community search, so with scripts off (or a
  * modified click: a new tab) it is that page. Otherwise a press opens the finder over the page (finder/finder.tsx),
- * which returns focus here when it closes; until its code is in, a press shows it loading (FinderPending), and code
- * that cannot load leaves for the directory, as the link would. In the header it reads as a search field with its name in it, a visible
- * label, not a placeholder; on the phone's top bar (`compact`) it is the search icon alone, named for assistive tech.
+ * which returns focus here when it closes; until its code is in, a press holds focus here and says it is loading,
+ * and code that cannot load leaves for the directory, as the link would. In the header it reads as a search field
+ * with its name in it, a visible label, not a placeholder; on the phone's top bar (`compact`) it is the search icon
+ * alone, named for assistive tech.
  */
 export function FindLink({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslate();
   const label = t('shell', 'find');
   const [open, setOpen] = useState(false);
   const popup = useId();
-  // On the phone's top bar, where the bar ends as the finder opens: it starts there (a banner above moves the bar).
-  const [top, setTop] = useState<number | undefined>(undefined);
   // The finder's code, once loaded.
   const [Finder, setFinder] = useState<FinderView | null>(null);
   const load = () => loadFinder().then(({ default: loaded }) => setFinder(() => loaded));
@@ -67,7 +65,6 @@ export function FindLink({ compact = false }: { compact?: boolean }) {
       const modified = event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
       if (modified || event.defaultPrevented) return;
       event.preventDefault();
-      setTop(event.currentTarget.closest('.pb-frame-vh')?.getBoundingClientRect().bottom);
       setOpen(true);
       const press = ++request.current;
       load().catch(() => {
@@ -76,7 +73,7 @@ export function FindLink({ compact = false }: { compact?: boolean }) {
         window.location.assign(directoryPaths.browse);
       });
     },
-    // While the finder loads, focus is held here, as the finder will hold it (its loading panel takes none): Tab
+    // While the finder loads, focus is held here, as the finder will hold it: Tab
     // stays, and Escape, or focus taken elsewhere by a press outside, lets it go.
     onKeyDown: (event: KeyboardEvent<HTMLAnchorElement>) => {
       if (!waiting) return;
@@ -101,9 +98,12 @@ export function FindLink({ compact = false }: { compact?: boolean }) {
       )}
       {open &&
         (Finder ? (
-          <Finder key={viewer} id={popup} top={top} onClose={() => setOpen(false)} />
+          <Finder key={viewer} id={popup} onClose={() => setOpen(false)} />
         ) : (
-          <FinderPending label={t('finder', 'placeholder')} loading={t('finder', 'loading')} top={top} />
+          // Mux's palette cannot draw before its code is in: until then the link shows it open, and this says it is loading.
+          <Text role="status" className="pb-sr">
+            {t('finder', 'loading')}
+          </Text>
         ))}
     </>
   );
