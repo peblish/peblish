@@ -90,14 +90,19 @@ describe('rewriteSubstrateImports', () => {
   ])('rejects %s', (_, code, error) => expect(rewrite(code)).toThrow(error));
 });
 
-// The vendored files pass every check. Candidate c1 adds four to overlays.js (the Tooltip's content scope:
-// SCOPE_ATTRIBUTES, readContentScope, useContentScope, CONTENT_SCOPE_STYLE), none exported.
-describe('the vendored Mux UI files', () => {
+// The installed files pass every check. Candidate c1 adds four to overlays.js (the Tooltip's content scope:
+// SCOPE_ATTRIBUTES, readContentScope, useContentScope, CONTENT_SCOPE_STYLE), none exported. By 0.0.4 it has 70, none
+// of the new ones exported: the Popover's and Tooltip's shared colour scope (readColorScope, sameScope,
+// useColorScope) in place of the preset scope, the Dialog sheet (normalizeDialogPresentation), the focus reveal
+// (revealFocusInScrollPadding), PreviewTrigger's open state and registry (previewRegistry, PREVIEW_COOLDOWN,
+// relatedPreviews, coolPreviews, PreviewAncestorsContext, usePreviewTriggerState, INSTANT_TRANSITION), and scroll
+// containment and tab stops for overlay content (canScroll, containWheel, useScrollTabStop and their helpers).
+describe('the installed Mux UI files', () => {
   const generated = join(import.meta.dirname, '../../ui/node_modules/@muxui/react/generated');
   test('substrate.js splits into 81 wrappers', () => expect(splitSubstrate(join(generated, 'substrate.js')).wrappers.size).toBe(81));
-  test('overlays.js splits into 52 declarations, 9 of them exported', () => {
+  test('overlays.js splits into 70 declarations, 9 of them exported', () => {
     const { declarations } = splitDeclarations(join(generated, 'overlays.js'));
-    expect(declarations.size).toBe(52);
+    expect(declarations.size).toBe(70);
     expect([...declarations.values()].filter(({ exported }) => exported)).toHaveLength(9);
   });
 });

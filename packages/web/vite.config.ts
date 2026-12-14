@@ -532,7 +532,7 @@ export function rewriteSubstrateImports(id: string, code: string) {
  * vendor-mux chunk every route loads. A scratch build that imports only Button does not show it, because there the
  * other wrappers are shaken out. Here each `import { AriaX } from './substrate.js'` in Mux's files points at a module
  * that holds only `AriaX`, which imports substrate's helpers from one shared module, so each family's React Aria code
- * follows the routes that use it. The vendored tarball is untouched, and the rewrite throws when substrate.js changes
+ * follows the routes that use it. The installed package is untouched, and the rewrite throws when substrate.js changes
  * shape, so a Mux update cannot quietly undo it.
  */
 export function splitMuxSubstrate(): Plugin {
