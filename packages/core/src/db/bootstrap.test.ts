@@ -49,6 +49,7 @@ test('the settings policies lock get their default rows, and stored values are k
       ['uploads.enabled', false],
       ['posting.enabled', true],
       ['delivery.enabled', true],
+      ['api.enabled', false],
       ['registration.cap', 3],
     ]),
   );

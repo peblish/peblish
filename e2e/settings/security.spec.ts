@@ -169,6 +169,30 @@ for (const scripts of [true, false]) {
   });
 }
 
+test('a member with a password sees Sign-in methods: the email always on, the password set, and no Google while the instance has none', async ({
+  browser,
+}) => {
+  const person = seed('e2e-person', unique('e1_methods')) as Person;
+  const page = await signedIn(browser, person, { javaScriptEnabled: true, ip: '192.0.2.64' });
+  await open(page, true);
+  const methods = page.getByRole('region', { name: 'Sign-in methods' });
+  await expect(methods.getByTestId('method-email')).toContainText(`${person.email} · a code or a link, whenever you ask`);
+  await expect(methods.getByTestId('method-email')).toContainText('Always on');
+  await expect(methods.getByTestId('method-password')).toContainText('Set');
+  await expect(methods.getByRole('link', { name: 'Change', exact: true })).toHaveAttribute('href', '#sec-password');
+  // The e2e server has no Google client: no Google row, no Continue with Google, and ?link=google opens nothing.
+  await expect(methods.getByTestId('method-google')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toHaveCount(0);
+  await gotoHydrated(page, '/settings/security?link=google');
+  await expect(page.getByRole('form', { name: 'Link Google' })).toHaveCount(0);
+  // The password still confirms everything here; no emailed code is offered.
+  await expect(page.getByRole('region', { name: 'Password' }).getByRole('button', { name: 'Change password' })).toBeVisible();
+  await expect(page.getByRole('form', { name: 'Turn on' }).getByLabel('Confirm your password to start')).toBeVisible();
+  await expect(page.getByLabel('Code from your email')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Add a password' })).toHaveCount(0);
+  await page.context().close();
+});
+
 test('the recovery code download holds exactly the codes on the page, and its object URL is revoked', async ({ browser }) => {
   test.setTimeout(90_000);
   const person = seed('e2e-person', unique('codes')) as Person;

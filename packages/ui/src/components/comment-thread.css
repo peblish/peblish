@@ -103,9 +103,21 @@
     font-style: italic;
   }
 
+  /* A removal's shield before its words, as the "in reply to" arrow sits. */
+  .pb-comment__tombstone:has(.pb-comment__shield) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--muxui-semantic-layout-dense-gap);
+  }
+
+  .pb-comment__shield {
+    flex: none;
+  }
+
   .pb-comment__text,
   .pb-comment__note,
-  .pb-comment__actions {
+  .pb-comment__actions,
+  .pb-comment__editor {
     margin-inline-start: calc(var(--pb-comment-rail) + var(--muxui-semantic-layout-tight-gap));
   }
 
@@ -225,10 +237,16 @@
     }
 
     .pb-comment__fold,
-    .pb-comment__reply,
-    .pb-comment__menu {
+    .pb-comment__reply {
       min-inline-size: var(--pb-comment-rail);
       min-block-size: var(--pb-comment-rail);
+    }
+
+    /* Outside a thread too (CommentMoreMenu, in a profile's comments), the same 44px. */
+    .pb-comment__menu {
+      --pb-comment-touch: var(--pb-comment-rail, calc(var(--muxui-semantic-control-size-lg) + 2 * var(--muxui-semantic-layout-dense-gap)));
+      min-inline-size: var(--pb-comment-touch);
+      min-block-size: var(--pb-comment-touch);
     }
 
     .pb-comment__continue {
@@ -244,7 +262,8 @@
 
     .pb-comment__text,
     .pb-comment__note,
-    .pb-comment__actions {
+    .pb-comment__actions,
+    .pb-comment__editor {
       margin-inline-start: calc(var(--pb-comment-rail) / 2 + var(--muxui-semantic-layout-tight-gap));
     }
 

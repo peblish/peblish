@@ -1,5 +1,5 @@
 /* The You page (Commons' You tab, the mock's .a-phero on the viewer's own page): the viewer, then lists
-   of pages as 44px rows, Appearance and Sign out, on one ground with hairlines between the parts.
+   of pages as 44px rows and Sign out, on one ground with hairlines between the parts.
    Layout only, on Mux UI tokens. */
 @layer app {
   .you-body {
@@ -62,12 +62,5 @@
 
   .you-end {
     display: flex;
-  }
-
-  /* Without scripts the choice cannot be made here (the stored scheme still renders). */
-  @media (scripting: none) {
-    .you-appearance {
-      display: none;
-    }
   }
 }

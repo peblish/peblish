@@ -13,6 +13,8 @@ import { Hidden } from '../auth/-ui/form.tsx';
 import { authHead } from '../auth/-route.ts';
 import { AuthPage, FormActions, useDate } from '../auth/-ui/page.tsx';
 import { input } from '../../server/input.ts';
+import { takesOnce } from '../../shell/kept-pages.ts';
+import { ownHeader } from '../../shell/view-header.tsx';
 
 const loadInvite = createServerFn({ method: 'GET' })
   .validator(input(type({ code: 'string' })))
@@ -27,8 +29,11 @@ const loadInvite = createServerFn({ method: 'GET' })
   });
 
 export const Route = createFileRoute('/invite/$code')({
+  // Never fetched ahead or kept: a code that matches no invite spends this client's lookup budget (shell/kept-pages.ts).
+  ...takesOnce,
   loader: ({ params }) => loadInvite({ data: { code: params.code } }),
   head: authHead,
+  staticData: ownHeader,
   component: InviteLanding,
 });
 

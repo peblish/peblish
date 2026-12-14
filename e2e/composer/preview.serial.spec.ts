@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { gotoHydrated } from '../support/route-marker.ts';
-import { choose, seed, type Seed, signedIn } from './support.ts';
+import { choose, chooseType, composeIn, seed, type Seed, signedIn } from './support.ts';
 
 // Preview against what is published, byte for byte, for the Markdown corpus. A remote image in
 // the text renders through the proxy only while remote_media.enabled is on, so these cases run
@@ -65,7 +67,7 @@ const corpus: Record<string, string> = {
 for (const [name, text] of Object.entries(corpus)) {
   test(`what Preview shows is what is published: ${name}`, async () => {
     const page = await poster.newPage();
-    await gotoHydrated(page, '/submit');
+    await gotoHydrated(page, composeIn(world.communities.open.handle));
     await choose(page, world.communities.open.handle);
     await page.getByLabel('Title').fill(`Preview ${name}`);
     const { previewed, published } = await previewThenPublish(page, text);
@@ -74,3 +76,21 @@ for (const [name, text] of Object.entries(corpus)) {
     await page.close();
   });
 }
+
+/** Flips remote_media.enabled on the lane database, the switch that also turns link previews off. */
+const remoteMedia = (state: 'on' | 'off') =>
+  execFileSync('node', ['packages/core/src/testing/seed-safe.ts', 'remote-media', state], { cwd: join(import.meta.dirname, '../..') });
+
+test('with remote media paused, the address field of a link post says link previews are off', async () => {
+  const page = await poster.newPage();
+  remoteMedia('off');
+  try {
+    await gotoHydrated(page, composeIn(world.communities.open.handle));
+    await choose(page, world.communities.open.handle);
+    await chooseType(page, 'Link');
+    await expect(page.getByLabel('URL')).toHaveAccessibleDescription('Link previews are switched off for now.');
+  } finally {
+    remoteMedia('on');
+    await page.close();
+  }
+});

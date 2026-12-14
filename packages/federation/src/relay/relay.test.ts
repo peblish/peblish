@@ -16,6 +16,8 @@ import type { OutboxEvent } from '@peblish/schema/events';
 import { processRow } from '../inbound/pipeline.ts';
 import { resetKeyFetchBudget } from '../inbound/throttle.ts';
 import { activityId, addressedToCommunity, hosts, PUBLIC } from '../inbound/test-support.ts';
+import { remove, undoDelete } from '../delivery/activities.ts';
+import { activityToWire } from '../mapping/activity.ts';
 import { consumer } from './consumer.ts';
 
 type Json = Record<string, unknown>;
@@ -189,6 +191,37 @@ describe('a moderation action taken here is federated through the community', ()
     const undo = ((await queued()).at(-1)!.json.object as Json) ?? {};
     expect(undo).toMatchObject({ type: 'Undo' });
     expect((undo.object as Json).id).toBe(del.id);
+  });
+
+  test('a removal and restoration with no reason, or a reason kept private here, carry an empty summary', async () => {
+    const w = await outbound();
+    const privateLog = (await seedModlog(w.moderator, w.bob, { public: false })).id;
+    const cases = [
+      { modlogId: w.log, reason: null },
+      { modlogId: privateLog, reason: 'kept here' },
+    ];
+    for (const { modlogId, reason } of cases) {
+      const ref = { kind: 'post', id: uuidv7() } as const;
+      const event = { type: 'mod.remove', ...mod(w), modlogId, target: ref, targetApId: target, reason } as const;
+      // One delivery at a time, so the one queued is the one just sent.
+      await writer().delete(deliveries);
+      await run({ ...event, removed: true } as OutboxEvent);
+      const [removed] = await queued();
+      const del = (removed?.json.object as Json) ?? {};
+      expect(del, String(reason)).toMatchObject({ type: 'Delete', object: target, summary: '' });
+      await writer().delete(deliveries);
+      await run({ ...event, removed: false } as OutboxEvent);
+      const [restored] = await queued();
+      const undo = (restored?.json.object as Json) ?? {};
+      expect(undo, String(reason)).toMatchObject({ type: 'Undo', object: { type: 'Delete', object: target, summary: '' } });
+    }
+  });
+
+  test('an author’s own delete, and its Undo, still carry no summary', () => {
+    const base = { id: 'https://fed-a.test/activities/delete/1', actorApId: 'https://fed-a.test/u/alice', communityApId: null };
+    expect(activityToWire(remove(base, target))).not.toHaveProperty('summary');
+    const undone = activityToWire(undoDelete({ ...base, id: 'https://fed-a.test/activities/undo/1' }, base.id, target));
+    expect(undone.object).not.toHaveProperty('summary');
   });
 
   test('lock and unlock, pin and unpin, ban and unban, and a moderator added', async () => {

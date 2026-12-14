@@ -6,6 +6,8 @@ import {
   ChevronDown as LucideChevronDown,
   ChevronLeft as LucideChevronLeft,
   ChevronRight as LucideChevronRight,
+  CircleAlert,
+  CircleCheck,
   CircleHelp,
   ClipboardList,
   Code,
@@ -28,6 +30,7 @@ import {
   ListOrdered,
   Lock,
   MessageSquare,
+  Moon,
   LogIn,
   MapPin,
   Menu,
@@ -42,6 +45,7 @@ import {
   ShieldCheck,
   SquarePen,
   Strikethrough,
+  Sun,
   Text,
   TextQuote,
   UserPlus,
@@ -59,6 +63,8 @@ import {
 import type { BrandPack } from '../brand/pack.ts';
 // The feed lane's sort and view menus and its row actions (feed-menus, feed-row-actions).
 import { History, LayoutList, Link2, Rows3, Sparkles, StretchHorizontal, Trophy } from 'lucide-react';
+// The signed-out welcome's reasons (web routes/index/-welcome).
+import { BookOpen, MessagesSquare, Sprout, Waypoints } from 'lucide-react';
 
 // Icons from Lucide, the set Mux UI draws its own with, imported by name so the bundle keeps
 // only these. Drawn as SVG rather than typed as characters: a glyph outside the Latin font
@@ -108,8 +114,7 @@ export const LogInIcon = icon(LogIn);
 export const UserPlusIcon = icon(UserPlus);
 
 // The Commons frame (packages/web/src/shell): Create post, Back, the sidebar's fold, the moderation
-// queue, the site's own pages, the account's pages in the phone drawer and the current appearance in
-// the account menu.
+// queue, the site's own pages and the account's pages in the phone drawer.
 export const SquarePenIcon = icon(SquarePen);
 export const UserRoundIcon = icon(UserRound);
 export const SettingsIcon = icon(Settings);
@@ -126,6 +131,13 @@ export const CircleHelpIcon = icon(CircleHelp);
 /** A row's own actions (a sidebar row's options). */
 export const EllipsisIcon = icon(Ellipsis);
 export const CheckIcon = icon(Check);
+/** A visitor's light and dark switch (shell/theme-toggle.tsx): the scheme shown, light or dark. */
+export const SunIcon = icon(Sun);
+export const MoonIcon = icon(Moon);
+
+// Notice's tone icons (notice.tsx); its warning icon is AlertIcon.
+export const CircleAlertIcon = icon(CircleAlert);
+export const CircleCheckIcon = icon(CircleCheck);
 
 // The Markdown editor's formatting toolbar (composer/markdown-editor.tsx); its links reuse LinkIcon.
 export const BoldIcon = icon(Bold);
@@ -162,12 +174,22 @@ export const UserXIcon = icon(UserX);
 export const UserCheckIcon = icon(UserCheck);
 /** Mark all read. */
 export const CheckCheckIcon = icon(CheckCheck);
+// The signed-out welcome's reasons: talk in communities, one account on many servers, and starting a community
+// or reading along (web routes/index/-welcome).
+export const MessagesSquareIcon = icon(MessagesSquare);
+export const WaypointsIcon = icon(Waypoints);
+export const SproutIcon = icon(Sprout);
+export const BookOpenIcon = icon(BookOpen);
 
-/** A brand pack's mark (brand/pack.ts): its one path in currentColor, always hidden (the link around it is named). */
+/**
+ * A brand pack's mark (brand/pack.ts): its one path in currentColor, and its shadow file over it filling the same
+ * box when it has one, always hidden (the link around it is named).
+ */
 export function MarkIcon({ mark, className }: { mark: BrandPack['mark']; className?: string }) {
   return (
     <svg className={className} viewBox={mark.viewBox} aria-hidden="true" focusable="false">
       <path d={mark.d} transform={mark.transform} fill="currentColor" />
+      {mark.shadow && <image href={mark.shadow} width="100%" height="100%" preserveAspectRatio="none" />}
     </svg>
   );
 }
@@ -184,3 +206,5 @@ export { AlertIcon, CalendarIcon, MegaphoneIcon, SparklesIcon, WrenchIcon } from
 export { ChevronUpIcon, PinIcon } from './icons-pins.tsx';
 // Following a thread (lane f-notify): the post's bell, off and on.
 export { BellIcon, BellRingIcon } from './icons-watches.tsx';
+// The hover cards' menus (name-card-body.tsx): Report, Block community and Ban.
+export { BanIcon, FlagIcon, ShieldBanIcon } from './icons-cards.tsx';

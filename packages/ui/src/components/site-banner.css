@@ -78,26 +78,4 @@
       color: CanvasText;
     }
   }
-
-  .pb-width-preview {
-    padding-block: var(--muxui-semantic-layout-inset-small);
-  }
-
-  .pb-width-preview__page {
-    display: flex;
-    gap: var(--muxui-semantic-layout-tight-gap);
-    margin-inline: auto;
-    block-size: 2.5rem;
-  }
-
-  .pb-width-preview__centre,
-  .pb-width-preview__rail {
-    flex-basis: 0;
-    border: 1px solid var(--muxui-semantic-border-default);
-    border-radius: var(--muxui-semantic-control-radius);
-  }
-
-  .pb-width-preview__centre {
-    background: var(--muxui-semantic-action-neutral-background);
-  }
 }

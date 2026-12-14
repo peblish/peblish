@@ -1,3 +1,4 @@
+import { storable } from '@peblish/core/storable';
 import type { RefusalReason } from '@peblish/schema/refusal';
 import { type } from 'arktype';
 
@@ -7,7 +8,8 @@ import { type } from 'arktype';
 // once hydrated the form posts by fetch with Accept: application/json and reads { ok } or { error }.
 
 export const Body = type({
-  intent: "'remove' | 'restore' | 'ban' | 'unban' | 'site_ban' | 'site_unban'",
+  intent:
+    "'remove' | 'restore' | 'ban' | 'unban' | 'site_ban' | 'site_unban' | 'pin' | 'unpin' | 'site_pin' | 'site_unpin' | 'lock' | 'unlock'",
   'kind?': "'post' | 'comment'",
   'id?': 'string.uuid',
   'community?': 'string.uuid',
@@ -23,8 +25,8 @@ export const Body = type({
 });
 export type Body = typeof Body.infer;
 
-/** Codes only the web layer raises. */
-export type ActError = RefusalReason | 'form.invalid' | 'reason.required';
+/** Core's refusals (reason.required among them) and the form's own. */
+export type ActError = RefusalReason | 'form.invalid';
 
 export type Outcome = { ok: true } | { ok: false; reason: ActError };
 
@@ -45,14 +47,23 @@ export function banEnd(body: Pick<Body, 'duration' | 'until'>, now = Date.now())
   return new Date(now + Number(duration) * DAY).toISOString();
 }
 
-/** The reason as the form gave it: trimmed, null when empty; undefined when over the limit. */
+/** The reason as the form gave it: trimmed, null when empty; undefined when over the limit or not storable (a NUL, core's storable). */
 export function readReason(raw: string | undefined): string | null | undefined {
   const reason = raw?.trim() ?? '';
-  if (reason.length > 10_000) return undefined;
+  if (reason.length > 10_000 || !storable.allows(reason)) return undefined;
   return reason === '' ? null : reason;
 }
 
-export const needsReason = (intent: Body['intent']) => intent === 'remove' || intent === 'ban' || intent === 'site_ban';
+/**
+ * The panel a form's answer opens again (`?modFor`). Remove and restore share one, as do a pin and its removal and a
+ * lock and its removal: after a stale click the page comes back showing the other one, and the message belongs there.
+ */
+export function panelOf({ intent, id, person }: Pick<Body, 'intent' | 'id' | 'person'>): string {
+  if (intent === 'lock' || intent === 'unlock') return `lock:${id ?? ''}`;
+  if (intent === 'pin' || intent === 'unpin') return `pin:${id ?? ''}`;
+  if (intent === 'site_pin' || intent === 'site_unpin') return `site_pin:${id ?? ''}`;
+  return id ? `content:${id}` : `${intent}:${person ?? ''}`;
+}
 
 /** The page to go back to, with the form's error (or none) in its query: modFor names the panel to open again. */
 export function backTo(back: string, outcome: Outcome, panel: string): string {

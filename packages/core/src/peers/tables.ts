@@ -8,10 +8,11 @@ import { instances } from '../db/tables/instances.ts';
 const mediaValues = ['quarantined', 'approved', 'denied'] as const;
 
 /**
- * What this server does about one peer. A peer with no row is new: its text is taken, its media
- * is quarantined (the same as `media = 'quarantined'`). `denied` is a purge: the media stays off
- * and purged_at says when. No authz policy reads this table, so the gates in peers/gate.ts read
- * it plain.
+ * What this server does about one peer. A peer with no row is new: its text is taken and its media
+ * shown (the same as `media = 'approved'`), until an admin quarantines it. `denied` is a purge,
+ * no longer offered: the media stays off and purged_at says when, until an admin approves or
+ * quarantines it. No authz policy reads this table, so the
+ * gates in peers/gate.ts read it plain.
  */
 export const peerControls = pgTable(
   'peer_controls',
@@ -19,7 +20,7 @@ export const peerControls = pgTable(
     instanceId: uuid('instance_id')
       .primaryKey()
       .references(() => instances.id, { onDelete: 'cascade' }),
-    media: text('media', { enum: mediaValues }).notNull().default('quarantined'),
+    media: text('media', { enum: mediaValues }).notNull().default('approved'),
     /** The inbox answers 503 so the peer retries; nothing is lost. */
     inboxPaused: boolean('inbox_paused').notNull().default(false),
     /** Intake, delivery, media and feeds all stop for the peer. */

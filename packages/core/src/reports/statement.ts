@@ -1,3 +1,5 @@
+import { storable } from '../storable.ts';
+
 // Lane REP. The statement of reasons (DSA Art 17) for a removal that came from a report. It
 // fills the fields of tns/dsa/statement-of-reasons-template.md. Pure, and it takes nothing
 // about the reporters: Art 17 does not require disclosing them and the template says not to.
@@ -33,10 +35,15 @@ export type Statement = { ok: true; text: string } | { ok: false; reason: 'repor
 
 const rulePattern = /^[1-7]$/;
 
-/** The statement text for the modlog's reason, or `report.reason_required` when the explanation or the rule is missing. */
+/** The statement text for the modlog's reason, or `report.reason_required` when the explanation or the rule is missing, or the explanation cannot be stored (storable.ts). */
 export function removalStatement(input: StatementInput): Statement {
   const explanation = input.explanation.trim();
-  if (explanation === '' || explanation.length > explanationLimit || !rulePattern.test(String(input.rule))) {
+  if (
+    explanation === '' ||
+    explanation.length > explanationLimit ||
+    !storable.allows(explanation) ||
+    !rulePattern.test(String(input.rule))
+  ) {
     return { ok: false, reason: 'report.reason_required' };
   }
   const rule = communityRules[input.rule - 1];

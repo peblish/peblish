@@ -1,12 +1,8 @@
 import { Text } from '@peblish/ui/components/text';
-import { getRouteApi } from '@tanstack/react-router';
 import { useTranslate } from '../../../i18n/use-translate.ts';
 import { FeedPending } from '../../../shell/pending.tsx';
 import { ViewHeader } from '../../../shell/view-header.tsx';
-import { feedTitleKeys, routeFeed } from './names.ts';
-import type { FeedRoute } from './route.ts';
-
-const root = getRouteApi('__root__');
+import { feedTitleKeys, type FeedRoute } from './names.ts';
 
 /**
  * A feed's loading host: the feed's own view header with its name, as its page draws it but for the glyph
@@ -16,10 +12,9 @@ const root = getRouteApi('__root__');
 export function feedPending(route: FeedRoute) {
   return function FeedPagePending() {
     const { t } = useTranslate();
-    const { session } = root.useLoaderData();
     const title = (
       <Text as="h1" variant="label" truncate className="pb-frame-vh__title">
-        {t('shell', feedTitleKeys[routeFeed(route, session !== null)])}
+        {t('shell', feedTitleKeys[route])}
       </Text>
     );
     return <FeedPending header={<ViewHeader root title={title} />} />;

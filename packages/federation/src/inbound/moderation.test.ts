@@ -158,6 +158,11 @@ describe('sent straight to the spike’s community by a moderator appointed ther
     expect(await process(one.undo)).toEqual(applied);
     expect(await ban(spike, lemmyuser)).toBeUndefined();
 
+    // A NUL in the reason, which the database cannot store, is left out rather than failing the ban.
+    const unstorable = as(lemmyadmin, lemmyuser, 'ban-nul');
+    expect(await process({ ...unstorable.inner, summary: 'sp\u0000am' })).toEqual(applied);
+    expect((await ban(spike, lemmyuser))?.reason).toBe('spam');
+
     const protectedOne = as(lemmyadmin, 'https://piefed.lab.test/u/pfuser', 'ban-2');
     expect((await process(protectedOne.inner))?.error).toBe('target.protected');
     expect(await ban(spike, 'https://piefed.lab.test/u/pfuser')).toBeUndefined();

@@ -15,7 +15,7 @@ import { communityRemovals } from '../moderation/tables.ts';
 import { sanitizeRemoteHtml } from '../markdown/sanitize.ts';
 import { adminOnly, reportCategories, type ReportAudience, type ReportCategory } from './categories.ts';
 import { moderatesAny, targetKey, visibleRows, type QueueTab, type ReportViewer } from './scope.ts';
-import type { ReportTarget } from './types.ts';
+import type { ReportGroupKey, ReportTarget } from './types.ts';
 
 // The queue's read model (lane REP): groups of reports, one per reported target and audience,
 // each with its totals, its newest reports and a summary of the target. Only staff call it.
@@ -80,7 +80,18 @@ export type QueueGroup = {
 
 export type QueuePage = { groups: QueueGroup[]; next: string | null };
 
-type Request = { tab: QueueTab; communityId?: Uuid; sort: QueueSort; cursor?: string | null };
+type Request = {
+  tab: QueueTab;
+  communityId?: Uuid;
+  /** One target's group under this audience (readReportGroup). */
+  group?: ReportGroupKey;
+  sort: QueueSort;
+  cursor?: string | null;
+  /** Groups per page, queuePageSize when absent. */
+  limit?: number;
+};
+
+const targetColumn = { post: reports.targetPostId, comment: reports.targetCommentId, actor: reports.targetActorId } as const;
 
 const orderings = {
   oldest: [min(reports.createdAt)],
@@ -98,9 +109,14 @@ const asCategory = (value: string): ReportCategory => (reportCategories.find((ke
 export async function readQueue(viewer: ReportViewer, request: Request, q: Queryable = db()): Promise<Result<QueuePage>> {
   const admin = viewer.siteRole === 'admin';
   if (!admin && !(await moderatesAny(viewer, q))) return { ok: false, reason: 'mod.moderator_required' };
-  const rows = visibleRows(viewer, request.tab, request.communityId, q);
-  if (!rows) return { ok: false, reason: 'auth.admin_required' };
-  const offset = Math.max(0, Number.parseInt(request.cursor ?? '0', 10) || 0);
+  const visible = visibleRows(viewer, request.tab, request.communityId, q);
+  if (!visible) return { ok: false, reason: 'auth.admin_required' };
+  const { group } = request;
+  const rows = group ? and(visible, eq(targetColumn[group.target.kind], group.target.id), eq(reports.audience, group.audience)) : visible;
+  const limit = request.limit ?? queuePageSize;
+  // A position the database cannot take (beyond a safe integer) starts again, as any other bad one does.
+  const parsed = Number.parseInt(request.cursor ?? '0', 10);
+  const offset = Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
   const heads = await q
     .select({
       audience: reports.audience,
@@ -124,9 +140,9 @@ export async function readQueue(viewer: ReportViewer, request: Request, q: Query
     .where(rows)
     .groupBy(reports.audience, targetKey)
     .orderBy(...orderings[request.sort])
-    .limit(queuePageSize + 1)
+    .limit(limit + 1)
     .offset(offset);
-  const page = heads.slice(0, queuePageSize);
+  const page = heads.slice(0, limit);
   if (page.length === 0) return { ok: true, groups: [], next: null };
 
   // At most groupReportLimit reports per group, the newest, so a page is bounded however many
@@ -215,7 +231,22 @@ export async function readQueue(viewer: ReportViewer, request: Request, q: Query
     };
     return [group];
   });
-  return { ok: true, groups, next: heads.length > queuePageSize ? String(offset + queuePageSize) : null };
+  return { ok: true, groups, next: heads.length > limit ? String(offset + limit) : null };
+}
+
+/**
+ * One target's group under a tab and audience, as the queue would show it to this viewer;
+ * target.not_found when the viewer's queue holds no such group (none, or not theirs to see).
+ */
+export async function readReportGroup(
+  viewer: ReportViewer,
+  request: { tab: QueueTab; group: ReportGroupKey },
+  q: Queryable = db(),
+): Promise<Result<{ group: QueueGroup }>> {
+  const page = await readQueue(viewer, { ...request, sort: 'oldest' }, q);
+  if (!page.ok) return page;
+  const [group] = page.groups;
+  return group ? { ok: true, group } : { ok: false, reason: 'target.not_found' };
 }
 
 /** The communities the queue's community filter offers: an admin's with any report, a moderator's own. */

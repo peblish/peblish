@@ -3,8 +3,25 @@
    sidebar and the right rail stick under it and scroll on their own, and the view header sticks under
    the header. Colours, radii and type come from Mux tokens; sizes and grids are the frame's. */
 @layer app {
+  /* The app's width (what the header spans), as a length the frame inherits: set on the page, where `100cqi`
+     reads the app's box (shell.tsx's `.pb-app`, the nearest container above the page). Registered, it is
+     computed there, so the frame gets the length rather than `100cqi` to read again against the page. */
+  @property --pb-app-w {
+    syntax: '<length>';
+    inherits: true;
+    initial-value: 0px;
+  }
+
+  /* The centre column's width on this page (.pb-frame, below), registered for the same reason: its `100cqi` reads
+     the page, and the frame's own rules get the length. */
+  @property --pb-centre-w {
+    syntax: '<length>';
+    inherits: true;
+    initial-value: 0px;
+  }
+
   /* The frame's bands, on the root, where the document's scroll padding and the portals (the drawer,
-     Appearance's choices) see them too. */
+     the menus) see them too. */
   :root {
     /* 44px phone targets, from tokens: Mux's control sizes stop at 40. */
     --pb-touch: calc(var(--muxui-semantic-control-size-lg) + 2 * var(--muxui-semantic-layout-dense-gap));
@@ -20,11 +37,12 @@
 
   .pb-app {
     --pb-rule: var(--muxui-semantic-border-faint);
-    /* Column widths, the Default width preset (Mux has no content-width scale): a 40rem centre beside a
-       19.5rem rail. The admin's other presets move the centre (`data-width`, below). */
-    --pb-centre-w: 40rem;
+    /* Column widths (Mux has no content-width scale): the centre and the rail together at most 80rem (1280px),
+       a 60.5rem centre beside a 19.5rem rail, the page's gutters outside them. In a narrower page the centre gives
+       way first, down to 42.5rem where the rail goes (.pb-frame, below). */
+    --pb-centre-max: 60.5rem;
     --pb-rail-w: 19.5rem;
-    --pb-page-max: calc(var(--pb-centre-w) + var(--pb-rail-w));
+    --pb-page-max: calc(var(--pb-centre-max) + var(--pb-rail-w));
     --pb-gutter: var(--muxui-semantic-layout-inset-large);
     display: grid;
     grid-template-areas:
@@ -35,23 +53,15 @@
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     min-block-size: 100dvh;
+    /* The window's centre line is the app's middle: the header spans the app, and the page reads its width
+       (--pb-app-w) to put the centre column on the same line. */
+    container: app / inline-size;
   }
 
-  /* The admin's width preset (site.width, shell.tsx): the centre beside the rail's own 19.5rem, 35rem at
-     Narrow and 50rem at Wide (872 and 1112px with the rail, Default's 952 between them). A staff table's
-     wide centre (data-centre, below) wins at every preset, and a phone's frame is edge to edge at all. */
-  .pb-app[data-width='narrow'] {
-    --pb-centre-w: 35rem;
-  }
-
-  .pb-app[data-width='wide'] {
-    --pb-centre-w: 50rem;
-  }
-
-  /* At Wide, post and comment text, a card's excerpt and the full-page composer keep Default's measure (its
-     centre less the gutters, 600px); media and rows take the width. */
-  .pb-app[data-width='wide'] .pb-frame:not([data-centre='wide']) :is(.pb-prose, .pb-post__excerpt, .cmp--page) {
-    max-inline-size: calc(40rem - 2 * var(--pb-gutter));
+  /* Post and comment text fills the column, as media and rows do: Prose's own 75ch (prose.css) would stop it short
+     of a wide centre. Outside the frame (the composer sheet's preview) it keeps that measure. */
+  .pb-frame .pb-prose {
+    max-inline-size: none;
   }
 
   /* The site banner (banner.tsx): on a computer full width under the header, above the sidebar and the page,
@@ -63,17 +73,6 @@
   .pb-app__banner--view {
     grid-area: auto;
     display: none;
-  }
-
-  /* The frame's focus ring: Mux's ring colour is brand step 60, under 3:1 on the dark page with some
-     brand packs (2.60:1 under feddit's). The action colour stays the brand and keeps 3:1 against the
-     page in both schemes, with a pack or without. The drawer is a portal, outside the frame. */
-  .pb-top,
-  .pb-app__side,
-  .pb-frame-vh,
-  .pb-app__tabs,
-  .muxui-sidebar__mobile-overlay {
-    --muxui-semantic-focus-ring: var(--muxui-semantic-action-background);
   }
 
   .pb-skip {
@@ -122,7 +121,8 @@
 
   /* The site name shrinks to what the header leaves; its Text (truncate) ends it in an ellipsis. */
   .pb-brand,
-  .pb-bar-brand {
+  .pb-bar-brand,
+  .pb-drawer-brand {
     min-inline-size: 0;
     color: var(--muxui-semantic-content-strong);
   }
@@ -146,7 +146,8 @@
   }
 
   /* The finder's trigger: reads as a search field with its name in it (a visible label, never a
-     placeholder), on Mux's subtle surface with a control's edge. */
+     placeholder), with a control's edge, on Mux's neutral action fills: translucent tints of the neutral, so the
+     header (or any surface) shows through, as Mux's neutral buttons do. */
   .pb-find {
     display: flex;
     flex: 1;
@@ -156,27 +157,22 @@
     padding-inline: var(--muxui-semantic-layout-inset-small);
     border: 1px solid var(--muxui-semantic-border-default);
     border-radius: var(--muxui-semantic-shape-pill-radius);
-    background: var(--muxui-semantic-surface-subtle);
+    background: var(--muxui-semantic-action-neutral-background);
     color: var(--muxui-semantic-content-muted);
     font-size: var(--muxui-semantic-typography-small-size);
   }
 
-  .pb-find:is(:hover, [data-muxui-state-hovered]) {
+  /* Hover and open (the finder over the page) take the neutral's hover tint, pressed its pressed tint. */
+  .pb-find:is(:hover, [data-muxui-state-hovered], [aria-expanded='true']) {
     border-color: var(--muxui-semantic-border-strong);
+    background: var(--muxui-semantic-action-neutral-background-hover);
     color: var(--muxui-semantic-content-default);
     text-decoration: none;
   }
 
-  /* Pressed, a step darker; open (the finder over the page), the hover's edge and text on the hover surface. */
   .pb-find[data-muxui-state-pressed] {
     border-color: var(--muxui-semantic-border-strong);
-    background: var(--muxui-semantic-surface-pressed);
-    color: var(--muxui-semantic-content-default);
-  }
-
-  .pb-find[aria-expanded='true']:not([data-muxui-state-pressed]) {
-    border-color: var(--muxui-semantic-border-strong);
-    background: var(--muxui-semantic-surface-hover);
+    background: var(--muxui-semantic-action-neutral-background-pressed);
     color: var(--muxui-semantic-content-default);
   }
 
@@ -221,17 +217,14 @@
     border-color: transparent;
   }
 
-  /* The actions: Create post, Inbox, the account; a visitor's Appearance, Sign in and Sign up. */
+  /* The actions: Create post, Inbox, the account; a visitor's light and dark switch, Sign in and Sign up,
+     all three at Mux's medium control size. */
   .pb-account {
     display: flex;
     flex: none;
     align-items: center;
     gap: var(--muxui-semantic-layout-control-gap);
     white-space: nowrap;
-  }
-
-  .pb-sign-in {
-    justify-content: center;
   }
 
   /* The signed-out links show their icons only once their labels give way. */
@@ -256,24 +249,6 @@
     background: color-mix(in srgb, var(--muxui-semantic-color-neutral-100) 8%, transparent);
   }
 
-  /* Appearance in the account menu: the current choice is ticked (and called so, hidden). */
-  .pb-account__choice {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--muxui-semantic-layout-action-gap);
-  }
-
-  .pb-account__choice-label {
-    color: inherit;
-    font: inherit;
-  }
-
-  .pb-account__check {
-    flex: none;
-  }
-
   /* Sidebar (Mux Sidebar): flush left under the header, as tall as the window below it, scrolling on
      its own. The column follows the sidebar's own width, which Mux animates as it folds. */
   .pb-app__side {
@@ -289,7 +264,7 @@
      neutral-10 (neutral-14 dark) with a neutral-20 edge. Mux reads a hook for each colour but declares
      neither, so the guard knows them as no token: the colours are set on the parts. */
   .pb-side,
-  .pb-side > .pb-side__foot {
+  .pb-side > :is(.pb-side__foot, .pb-side__theme) {
     background: var(--muxui-semantic-surface-background);
   }
 
@@ -312,7 +287,12 @@
   }
 
   /* Folded, the site's section gives way to the foot's menu; with scripts off the menu cannot open, so
-     the rail keeps the section's icons and has no foot. */
+     the rail keeps the section's icons and has no foot. The foot is always rendered beside the column's
+     list (sidebar.tsx) and is shown only in the rail. */
+  .pb-side:not([data-muxui-collapsed]) > .pb-side__foot {
+    display: none;
+  }
+
   @media (scripting: enabled) {
     .pb-side[data-muxui-collapsed] .pb-nav__site {
       display: none;
@@ -323,6 +303,114 @@
     .pb-side__foot {
       display: none;
     }
+  }
+
+  /* On Mux's fold clock (--muxui-component-sidebar-fold-*, zero under reduced motion), as Mux's own parts
+     fold: the site's section fades as its heading and rows close up, and is hidden once it has faded; the
+     foot fades in over the list's last rows as it takes its room in the column, and fades out over them
+     again as it gives the room back. Without discrete transitions both swap at once, as above. */
+  @supports (transition-behavior: allow-discrete) {
+    @media (scripting: enabled) {
+      /* The section's heading (Mux closes it) and its rows, the second row of a grid that closes to nothing.
+         As a flex item of the list the grid has a set height, so its rows start at the top rather than
+         share the height the closing row leaves, which would push the rows down from the heading. */
+      .pb-side[data-muxui-foldable] .pb-nav__site {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        align-content: start;
+        transition:
+          margin var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing),
+          grid-template-rows var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing),
+          opacity var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing),
+          visibility var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing),
+          overflow 0s var(--muxui-component-sidebar-fold-transition-duration);
+        transition-behavior: allow-discrete;
+      }
+
+      /* Hidden, its rows take no focus and leave the accessibility tree. */
+      .pb-side[data-muxui-collapsed] .pb-nav__site {
+        display: grid;
+        grid-template-rows: auto minmax(0, 0fr);
+        overflow: clip;
+        opacity: 0;
+        visibility: hidden;
+        transition:
+          margin var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing),
+          grid-template-rows var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing),
+          opacity var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing),
+          visibility var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing);
+      }
+
+      /* The rail's divider is for a section the rail keeps. */
+      .pb-side[data-muxui-foldable] .pb-nav__site::before {
+        display: none;
+      }
+
+      /* The foot's height (Mux's Footer padding around the site menu's trigger): pulled up by it, the foot
+         lies over the list's last rows and takes no room in the column. Its room opens and closes on the clock,
+         so a list scrolled to its end glides rather than jumps as it gains or loses the room. */
+      .pb-side > .pb-side__foot {
+        --pb-side-foot-h: calc(var(--muxui-control-size-md) + 2 * var(--muxui-semantic-layout-inset-medium));
+      }
+
+      /* Folded, it fades in over the list's last rows as it takes its room below the list. */
+      .pb-side[data-muxui-collapsed] > .pb-side__foot {
+        transition:
+          padding var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing),
+          margin var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing),
+          opacity var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing),
+          visibility var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing);
+      }
+
+      /* Open, it gives up its room and fades over the list's foot, then is hidden: it takes no focus or
+         pointer, and leaves the accessibility tree. It stays rendered, so a page loaded folded shows it at once. */
+      .pb-side:not([data-muxui-collapsed]) > .pb-side__foot {
+        display: block;
+        margin-block-start: calc(-1 * var(--pb-side-foot-h));
+        opacity: 0;
+        visibility: hidden;
+        transition:
+          padding var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing),
+          margin var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing),
+          opacity var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing),
+          visibility var(--muxui-component-sidebar-fold-transition-duration) var(--muxui-component-sidebar-fold-transition-easing);
+      }
+    }
+  }
+
+  /* A visitor's light and dark switch (theme-toggle.tsx) at the sidebar's foot, below the rail's site menu
+     when folded, and at the phone drawer's foot: its glyph is a nav icon, on a quiet hover. Its centre sits on
+     the nav icons' column, as the site menu's trigger does: a row's
+     inline padding and half its 1.25rem icon, past the foot's padding, which follows the list's through the fold. */
+  .pb-theme {
+    border-radius: var(--muxui-semantic-shape-navigation-radius);
+  }
+
+  .pb-theme:hover {
+    background-color: color-mix(in srgb, var(--muxui-semantic-color-neutral-100) 4%, transparent);
+  }
+
+  .pb-theme:hover .muxui-sidebar__nav-icon {
+    color: var(--muxui-semantic-content-default);
+  }
+
+  .pb-theme:focus-visible {
+    outline: 2px solid var(--muxui-semantic-focus-ring);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  :is(.pb-side__theme, .pb-app__drawer-foot) > .pb-theme {
+    margin-inline-start: calc(var(--muxui-semantic-layout-inset-small) + 0.625rem - var(--muxui-control-size-md) / 2); /* layout */
+  }
+
+  .pb-side > .pb-side__theme {
+    display: flex;
+  }
+
+  /* In the rail the site menu's foot above already holds them apart. */
+  .pb-side[data-muxui-collapsed] > .pb-side__theme {
+    padding-block-start: 0;
   }
 
   /* Folded, the rail's list starts below the round toggle on the edge, so no row passes under it. */
@@ -351,37 +439,41 @@
   }
 
   /* The page beside the sidebar, the rail's query box. The frame (#pb-main) is the centre column, and
-     beside a rail (a route's <aside class="pb-rail">) the centre and the rail, centred in the space. */
+     beside a rail (a route's <aside class="pb-rail">) the centre and the rail hanging to its right. */
   .pb-app__page {
     grid-area: page;
     min-inline-size: 0;
     padding-inline: var(--pb-gutter);
     container: page / inline-size;
+    --pb-app-w: 100cqi;
   }
 
+  /* The centre column sits on the window's centre line, under the header's finder, whether the sidebar is open
+     or folded (narrower than a rail's breakpoint, in the middle of the page instead: below). The frame moves in
+     the page, the page (the rail's query box) keeps its width. --pb-frame-w is the frame's width at its widest,
+     a rail's included. The column draws no side rules: the page's ground runs up to it.
+     While the rail is shown the centre leaves it its room on every page, a rail's or not, so the column is one
+     width throughout: its 60.5rem, or what the page leaves beside a rail. The frame sets the page's width too,
+     past tokens.css's 940px page column. */
   .pb-frame {
-    box-sizing: content-box;
+    --pb-centre-w: min(var(--pb-centre-max), 100cqi - var(--pb-rail-w));
+    --pb-frame-w: var(--pb-centre-w);
+    --pb-page-width: none;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     min-block-size: 100%;
     max-inline-size: var(--pb-centre-w);
-    margin-inline: auto;
-    border-inline: 1px solid var(--pb-rule);
+    /* Its start: the page's own start (100% and the gutter, where the sidebar's width cancels out) to the app's
+       middle, less half the column. Where the window cannot centre it, it slides only as far as it must, from
+       the page's start gutter (never under the sidebar) to its end one. */
+    margin-inline: clamp(0px, 100% + var(--pb-gutter) - var(--pb-app-w) / 2 - var(--pb-centre-w) / 2, 100% - var(--pb-frame-w)) auto; /* layout */
   }
 
   .pb-frame:has(> .pb-rail) {
+    --pb-frame-w: var(--pb-page-max);
     grid-template-columns: minmax(0, 1fr) var(--pb-rail-w);
     max-inline-size: var(--pb-page-max);
-    border-inline-end: 0;
-  }
-
-  /* A page that holds a staff table (staticData `centre: 'wide'`, shell.tsx): a centre as wide as the tables'
-     52rem in their outlined card (its small padding and hairlines) in the page's padding, so a table sits
-     whole on a computer rather than scrolling sideways. */
-  .pb-frame[data-centre='wide'] {
-    --pb-centre-w: calc(52rem + 2 * (var(--muxui-semantic-layout-inset-medium) + 1px + var(--muxui-semantic-layout-inset-large)));
-    --pb-page-max: calc(var(--pb-centre-w) + var(--pb-rail-w));
   }
 
   /* A route's <main> keeps its own height: stretched to the frame's, a grid or flex main would spread
@@ -417,6 +509,12 @@
     margin-inline: calc(-1 * var(--muxui-semantic-layout-inset-large));
   }
 
+  /* A page that opens with its bar (PageHeader, view-header.tsx) keeps .pb-page's own top padding, whatever
+     more its layout gives a page without one (the auth and settings pages), so the bar meets the frame's top. */
+  .pb-page:has(> .pb-frame-vh:first-child) {
+    padding-block-start: var(--muxui-semantic-layout-inset-small);
+  }
+
   .pb-frame-vh__home,
   .pb-frame-vh__menu {
     display: none;
@@ -440,38 +538,97 @@
     max-block-size: calc(100dvh - var(--pb-top-h));
     padding: var(--muxui-semantic-layout-inset-medium);
     overflow-y: auto;
-    border-inline: 1px solid var(--pb-rule);
     scrollbar-width: thin;
   }
 
-  /* Too narrow for the centre and the rail side by side: the rail gives way, before the phone layout
-     does, and the centre keeps the width it had beside it. */
+  /* Beside the rail a page's info button is not drawn (below). */
+  .pb-rail-info {
+    display: none;
+  }
+
+  /* What stands in for the rail where it gives way (a page's Mod tools, modlog/-ui/mod-tools.tsx): a wrapper drawn
+     only then, by the rail's two queries below (the page container under 62rem, the window under WIDE_AT). */
+  .pb-without-rail {
+    display: none;
+  }
+
+  /* Too narrow for the centre and the rail side by side (the centre would go under 42.5rem, 680px): the rail
+     gives way, before the phone layout does, and the centre takes the page's width up to its 60.5rem. Every
+     page's column, a rail's or not, then sits in the middle of the page beside the sidebar rather than on the
+     window's centre line, so a navigation between them never moves it. It gives way where the page is
+     narrower than 62rem, and in a window narrower than the open sidebar's (the media block below), so folding
+     the sidebar there never brings it back. The routes that fill in for the rail there (community, modlog,
+     submit and profile CSS) repeat both queries, or take .pb-without-rail (above). */
   @container page (width < 62rem) {
+    .pb-frame {
+      --pb-centre-w: var(--pb-centre-max);
+      margin-inline: auto;
+    }
+
     .pb-frame:has(> .pb-rail) {
       grid-template-columns: minmax(0, 1fr);
       max-inline-size: var(--pb-centre-w);
-      border-inline-end: 1px solid var(--pb-rule);
     }
 
     .pb-rail {
       display: none;
     }
+
+    /* Where it gives way, the view header's info button (rail-info.tsx) opens its panels. */
+    .pb-rail-info,
+    .pb-without-rail {
+      display: contents;
+    }
   }
 
-  /* Beside the wide centre the rail gives way sooner, where the two no longer fit (on a computer: the
-     phone's frame is edge to edge, and its rail gone, by the rules above and below). */
-  @media (min-width: 860px) {
-    @container page (width < 76rem) {
-      .pb-frame[data-centre='wide']:has(> .pb-rail) {
-        grid-template-columns: minmax(0, 1fr);
-        max-inline-size: var(--pb-centre-w);
-        border-inline-end: 1px solid var(--pb-rule);
-      }
-
-      .pb-frame[data-centre='wide'] > .pb-rail {
-        display: none;
-      }
+  /* The same rules below WIDE_AT (side-state.ts, 1289px), where the sidebar folds by default: keep the two equal. */
+  @media (width < 1289px) {
+    .pb-frame {
+      --pb-centre-w: var(--pb-centre-max);
+      margin-inline: auto;
     }
+
+    .pb-frame:has(> .pb-rail) {
+      grid-template-columns: minmax(0, 1fr);
+      max-inline-size: var(--pb-centre-w);
+    }
+
+    .pb-rail {
+      display: none;
+    }
+
+    .pb-rail-info,
+    .pb-without-rail {
+      display: contents;
+    }
+  }
+
+  /* A phone's top bar keeps the page's name whole: the info button gives way below 360px, and below 540px
+     where the bar shows the site's name rather than a mark (the name takes up to 45% of the window). */
+  @media (max-width: 359.98px) {
+    .pb-rail-info {
+      display: none;
+    }
+  }
+
+  @media (max-width: 539.98px) {
+    .pb-vh:has(.pb-bar-brand > .muxui-text) .pb-rail-info {
+      display: none;
+    }
+  }
+
+  /* In the info button's popover or sheet the rail's panels are the same tiles as in the rail, the rail's gap apart. */
+  .pb-rail-info__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--muxui-semantic-layout-action-gap);
+  }
+
+  /* The popover is one width whatever it holds (a thread's three facts too), within Mux's 20rem. */
+  .muxui-popover .pb-rail-info__body {
+    box-sizing: border-box;
+    inline-size: 19rem;
+    padding: var(--muxui-semantic-layout-inset-small);
   }
 
   .pb-app__tabs {
@@ -493,6 +650,37 @@
     inline-size: 1.5rem;
     block-size: 1.5rem;
     font-size: var(--muxui-semantic-typography-badge-size);
+  }
+
+  /* The drawer's header: the brand at the start of Mux's close row, the X at its end. Mux puts the row
+     first in its dialog and the drawer's children after it, so a grid on the dialog sets the brand beside
+     the row; the navigation takes the rest and scrolls in it, and the foot stays at the bottom. The
+     dialog is a portal, outside .pb-app: only this drawer holds the brand. */
+  .muxui-sidebar__mobile-dialog:has(> .pb-drawer-brand) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .muxui-sidebar__mobile-dialog:has(> .pb-drawer-brand) > * {
+    grid-column: 1 / -1;
+  }
+
+  .muxui-sidebar__mobile-dialog > .muxui-sidebar__mobile-close-row:has(~ .pb-drawer-brand) {
+    grid-area: 1 / 2;
+  }
+
+  /* A 44px target, as tall as the close button, so the row keeps its height. */
+  .muxui-sidebar__mobile-dialog > .pb-drawer-brand {
+    display: inline-flex;
+    grid-area: 1 / 1;
+    align-items: center;
+    align-self: center;
+    justify-self: start;
+    /* In line with the navigation's rows; a margin, so the focus ring hugs the brand. */
+    margin-inline-start: var(--muxui-semantic-layout-inset-large);
+    max-inline-size: calc(100% - var(--muxui-semantic-layout-inset-large));
+    min-block-size: var(--pb-touch);
   }
 
   .pb-app__drawer-foot {
@@ -525,7 +713,7 @@
     }
 
     /* The phone's targets: Mux's fields and buttons, small or medium, are 44px (its control sizes
-       stop at 40), on every page and in every portal (the drawer, menus, Appearance's choices), where Mux
+       stop at 40), on every page and in every portal (the drawer, the menus), where Mux
        sets its sizes again. An avatar is drawn at a control size too, but it is no target: Mux's own. */
     :root,
     [data-muxui-color-scheme],
@@ -571,11 +759,11 @@
       padding-inline: 0;
     }
 
-    /* Edge to edge, a rail's page too (the rail has given way, and its frame keeps no hairline). */
+    /* Edge to edge, a rail's page too (the rail has given way). */
     .pb-frame,
     .pb-frame:has(> .pb-rail) {
       max-inline-size: none;
-      border-inline: 0;
+      margin-inline: 0;
     }
 
     /* A phone's gutter is the rows' (inset medium), on every page. */
@@ -637,10 +825,12 @@
   }
 
   @media (scripting: none) {
-    /* Appearance and the fold need scripts. */
+    /* The light and dark switch (with its foot in the sidebar), the fold and a page's info button need scripts. */
     .pb-account__trigger:not(.pb-account__no-script),
     .pb-theme,
-    .pb-app__fold {
+    .pb-side > .pb-side__theme,
+    .pb-app__fold,
+    .pb-rail-info {
       display: none;
     }
 

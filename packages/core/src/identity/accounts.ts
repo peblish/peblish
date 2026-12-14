@@ -6,14 +6,17 @@ import { actorKeys, actors } from '../db/tables/actors.ts';
 import { authAccount, authUser } from '../db/tables/auth.ts';
 import type { WriteTx } from '../db/write.ts';
 import { Refused } from '../tx/refused.ts';
+import { linkGoogle } from './google-links.ts';
 import { ageDeclarations } from './tables.ts';
 
 export type NewAccount = {
   name: string;
   /** Lowercased, as better-auth stores and looks up emails. */
   email: string;
-  /** From better-auth's own hasher (register.ts), so its sign-in verifies it. */
-  passwordHash: string;
+  /** From better-auth's own hasher (register.ts), so its sign-in verifies it; null for an account without a password (signed up with an emailed code or Google). */
+  passwordHash: string | null;
+  /** The Google account that proved the address, linked to the new account (google-links.ts). */
+  google?: { sub: string; idToken: string } | null;
   keys: { publicKeyPem: string; privateKeyPem: string };
   role: 'user' | 'admin';
   emailVerified: boolean;
@@ -29,7 +32,8 @@ export function uniqueViolation(error: unknown): string | undefined {
 
 /**
  * Writes one local account inside a mutation's transaction: the better-auth user and its
- * credential account (the rows better-auth's own sign-up would write), the Person actor with
+ * credential account when it has a password (the rows better-auth's own sign-up would write) or
+ * its Google link, the Person actor with
  * its endpoints and RSA-2048 key, and the 16+ declaration. A name or email that a concurrent
  * registration took first is refused with its reason, not a raw unique violation.
  */
@@ -68,7 +72,9 @@ export async function insertAccount(db: WriteTx, action: string, account: NewAcc
     if (constraint === 'actors_local_name_unique' || constraint === 'actors_ap_id_unique') throw new Refused(action, 'name.taken');
     throw error;
   }
-  await db.insert(authAccount).values({ accountId: userId, providerId: 'credential', userId, password: account.passwordHash });
+  if (account.passwordHash !== null)
+    await db.insert(authAccount).values({ accountId: userId, providerId: 'credential', userId, password: account.passwordHash });
+  if (account.google) await linkGoogle(db, userId, account.google);
   await db.insert(actorKeys).values({ actorId, keyId: urls.keyId, algorithm: 'rsa', ...account.keys });
   await db.insert(ageDeclarations).values({ actorId, declaredAt: now });
   return { userId, actorId };

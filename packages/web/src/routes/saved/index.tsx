@@ -1,6 +1,10 @@
+import { Text } from '@peblish/ui/components/text';
 import { createFileRoute } from '@tanstack/react-router';
+import { useTranslate } from '../../i18n/use-translate.ts';
 import { privateResponses } from '../../server/auth.ts';
+import { FeedPending } from '../../shell/pending.tsx';
 import { headTitle } from '../../shell/title.ts';
+import { ViewHeader } from '../../shell/view-header.tsx';
 import feedCss from '../index/-feed/feed.css?url';
 import { loadSaved } from './-load.ts';
 import { handleSavePost } from './-post.ts';
@@ -27,6 +31,7 @@ export const Route = createFileRoute('/saved/')({
   head: (context) => ({ meta: headTitle(context, 'saves', 'title'), links: [{ rel: 'stylesheet', href: feedCss }] }),
   // The page draws its own view header, with its name as the h1.
   staticData: { viewHeader: 'own' },
+  pendingComponent: SavedPending,
   component: SavedRoute,
   server: { middleware: [privateResponses], handlers: { POST: ({ request }) => handleSavePost(request) } },
 });
@@ -35,4 +40,23 @@ function SavedRoute() {
   const data = Route.useLoaderData();
   const { cursor, error } = Route.useSearch();
   return <SavedPage data={data} cursor={cursor} error={error} />;
+}
+
+/** The page's loading host: its own bar with its name, then a feed's rows in the viewer's density and the rail. */
+function SavedPending() {
+  const { t } = useTranslate();
+  return (
+    <FeedPending
+      header={
+        <ViewHeader
+          root
+          title={
+            <Text as="h1" variant="label" className="pb-frame-vh__title">
+              {t('saves', 'title')}
+            </Text>
+          }
+        />
+      }
+    />
+  );
 }

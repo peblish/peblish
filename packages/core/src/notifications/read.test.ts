@@ -58,8 +58,8 @@ describe('readInbox filters', () => {
     expect(unread.items).toHaveLength(notificationKinds.length);
     expect(unread.items.every((item) => !item.read)).toBe(true);
     expect(everything.unread).toBe(notificationKinds.length);
-    // thread_reply counts with the replies, follow_accept with the account notices.
-    expect(everything.unreadByGroup).toEqual({ replies: 2, mentions: 1, content: 2, account: 3 });
+    // thread_reply counts with the replies, follow_accept and the admin role with the account notices.
+    expect(everything.unreadByGroup).toEqual({ replies: 2, mentions: 1, content: 2, account: 5 });
   });
 
   test('pages by the last id: a notice that arrives between pages does not move them', async () => {

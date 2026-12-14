@@ -8,12 +8,27 @@ import type { Browser, Locator, Page } from '@playwright/test';
 export async function shot(part: Locator, margin = 5): Promise<Buffer> {
   // The clip is in viewport coordinates.
   await part.scrollIntoViewIfNeeded();
-  const box = await part.boundingBox();
-  if (!box) throw new Error('the part is not drawn');
-  const size = Math.ceil(Math.max(box.width, box.height)) + 2 * margin;
-  const x = Math.round(box.x + box.width / 2 - size / 2);
-  const y = Math.round(box.y + box.height / 2 - size / 2);
-  return part.page().screenshot({ animations: 'disabled', clip: { x, y, width: size, height: size } });
+  const square = async () => {
+    const box = await part.boundingBox();
+    if (!box) throw new Error('the part is not drawn');
+    const size = Math.ceil(Math.max(box.width, box.height)) + 2 * margin;
+    return { x: Math.round(box.x + box.width / 2 - size / 2), y: Math.round(box.y + box.height / 2 - size / 2), width: size, height: size };
+  };
+  let clip = await square();
+  // A part on the window's top or bottom edge: the screenshot would cut its square short, so what scrolls it moves
+  // by whole pixels until the square fits, which keeps the part where it was on the pixel grid.
+  const height = part.page().viewportSize()?.height ?? Infinity;
+  const by = clip.y < 0 ? clip.y : Math.max(0, clip.y + clip.height - height);
+  if (by !== 0) {
+    await part.evaluate((element, by) => {
+      let scroller = element.parentElement;
+      while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY)))
+        scroller = scroller.parentElement;
+      (scroller ?? document.scrollingElement)?.scrollBy(0, by);
+    }, by);
+    clip = await square();
+  }
+  return part.page().screenshot({ animations: 'disabled', clip });
 }
 
 /**

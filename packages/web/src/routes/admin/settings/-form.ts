@@ -1,6 +1,6 @@
 import type { SettingsPatch } from '@peblish/core/settings/write';
 import { customBannerContrast, customBannerMinimum, defaultBanner, SiteBanner, type BannerAction } from '@peblish/schema/banner';
-import { killSwitches, SiteWidth } from '@peblish/schema/site-settings';
+import { killSwitches } from '@peblish/schema/site-settings';
 import { type } from 'arktype';
 
 // The admin settings forms as patches for updateSettingsAs. Nothing is checked here: the
@@ -18,7 +18,7 @@ const text = (value: string | undefined) => (value ?? '').replaceAll('\r\n', '\n
 /** A number field's whole number; NaN for anything but digits, which the contract refuses. */
 const whole = (value: string | undefined) => (value !== undefined && /^\d{1,9}$/.test(value) ? Number(value) : NaN);
 
-/** The Save form: identity, operator, cap, the post limit and the federation fields. A checkbox that is off is not in the form. */
+/** The Save form: identity, operator, the registration fields, the post limit and the federation fields. A checkbox that is off is not in the form. */
 export function savePatch(form: Record<string, string>): SettingsPatch {
   return {
     'site.name': text(form['site.name']),
@@ -28,6 +28,7 @@ export function savePatch(form: Record<string, string>): SettingsPatch {
     'operator.jurisdiction': text(form['operator.jurisdiction']),
     'contact.email': text(form['contact.email']),
     'registration.cap': whole(form['registration.cap']),
+    'communities.member_create': form['communities.member_create'] === 'on',
     'posting.per_hour': whole(form['posting.per_hour']),
     'posting.wait_minutes': whole(form['posting.wait_minutes']),
     'remote_nsfw.accepted': form['remote_nsfw.accepted'] === 'on',
@@ -124,10 +125,4 @@ export function bannerPatch(form: Record<string, string>): { patch: SettingsPatc
     return { field: isBannerField(field) ? field : 'banner.message' };
   }
   return { patch: { 'site.banner': checked } };
-}
-
-/** The width form's preset, else null. */
-export function widthPatch(form: Record<string, string>): SettingsPatch | null {
-  const width = SiteWidth(form['site.width']);
-  return width instanceof type.errors ? null : { 'site.width': width };
 }

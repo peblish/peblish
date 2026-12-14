@@ -84,7 +84,7 @@ function RowForm({ saved = false }: { saved?: boolean }) {
 function Empty() {
   const { t } = useTranslate();
   return (
-    <EmptyState title={t('saves', 'empty.title')} action={<Link href="/all">{t('saves', 'empty.all')}</Link>}>
+    <EmptyState title={t('saves', 'empty.title')} action={<Link href="/">{t('saves', 'empty.home')}</Link>}>
       {t('saves', 'empty.body')}
     </EmptyState>
   );

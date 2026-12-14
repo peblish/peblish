@@ -48,7 +48,7 @@ export type ThreadComment = {
   view: CommentView;
   /** Null when the comment has no text or the viewer is not shown it (deleted, removed, or by someone the viewer blocks). */
   body: CommentBody | null;
-  /** Set for a moderator looking at a removed comment: why, from the modlog (null when none was given or it is withheld). */
+  /** Set for a removed comment when the viewer moderates here or wrote it (who is told the reason): why, from the modlog (null when none was given or it is withheld). */
   removal: { reason: string | null } | null;
 };
 
@@ -175,7 +175,7 @@ async function loadContext(q: Queryable, postId: Uuid, communityId: Uuid, rows: 
           .innerJoin(comments, eq(comments.id, votes.commentId))
           .where(and(eq(votes.voterId, viewer.actorId), eq(comments.postId, postId)))
       : [],
-    viewer && viewer.siteRole !== 'admin'
+    viewer && viewer.siteRole !== 'admin' && !viewer.asMember
       ? q
           .select({ moderatorId: communityModerators.moderatorId })
           .from(communityModerators)
@@ -190,7 +190,7 @@ async function loadContext(q: Queryable, postId: Uuid, communityId: Uuid, rows: 
     admins: new Set(admins.map(({ id }) => id)),
     moderators: new Set(moderators.map(({ moderatorId }) => moderatorId)),
     mine: new Map(mine.flatMap(({ commentId, value }) => (commentId ? [[commentId, value === 1 ? 1 : -1] as const] : []))),
-    moderator: viewer?.siteRole === 'admin' || viewerRole.length > 0,
+    moderator: !viewer?.asMember && (viewer?.siteRole === 'admin' || viewerRole.length > 0),
   };
 }
 
@@ -248,8 +248,10 @@ export async function readThread(
   // replies kept, so the parent's reply count still points at something. A permalink's own
   // comment is read on purpose.
   const hidden = (row: Row) => row.deletedAt === null && row.removedAt === null && blocked.has(row.authorId) && row.id !== focus?.id;
-  const removed = new Set(shown.filter((row) => row.removedAt !== null).map((row) => row.id));
-  const reasons = context.moderator && removed.size > 0 ? await removalReasons(q, post.communityId, removed) : new Map();
+  // Why a comment was removed goes to the moderators and to its author, whom the removal's notice tells too.
+  const told = (row: Row) => row.removedAt !== null && (context.moderator || row.authorId === viewer?.actorId);
+  const removed = new Set(shown.filter(told).map((row) => row.id));
+  const reasons = removed.size > 0 ? await removalReasons(q, post.communityId, removed) : new Map();
   const live = (row: Row) => row.deletedAt === null && row.removedAt === null;
   const visit = await threadVisit(
     viewer?.actorId ?? null,
@@ -283,7 +285,7 @@ export async function readThread(
         isNew: visit.newIds.has(row.id),
       },
       body: hidden(row) ? null : (texts.get(row.id) ?? null),
-      removal: removed.has(row.id) && context.moderator ? { reason: reasons.get(row.id) ?? null } : null,
+      removal: removed.has(row.id) ? { reason: reasons.get(row.id) ?? null } : null,
     };
   });
   return {

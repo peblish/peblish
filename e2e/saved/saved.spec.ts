@@ -31,7 +31,8 @@ test.beforeAll(() => {
 
 const title = (n: number) => `Saved ${seed.suffix} ${String(n).padStart(2, '0')}`;
 const rows = (page: Page) => page.locator('.saved-list > li');
-const titles = (page: Page) => page.locator('.saved-list .pb-post__title a').allTextContents();
+const titleLinks = (page: Page) => page.locator('.saved-list .pb-post__title a');
+const titles = (page: Page) => titleLinks(page).allTextContents();
 
 async function signedIn(page: Page, name: string) {
   await gotoHydrated(page, '/auth/sign-in');
@@ -63,7 +64,8 @@ test('the Saved page: newest save first, a removed post left out, two pages, no 
   await landed(page, '/saved');
   await expect(page.getByRole('heading', { level: 1, name: 'Saved' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Saved', exact: true }).first()).toHaveAttribute('aria-current', 'page');
-  expect(await titles(page)).toEqual(Array.from({ length: 20 }, (_, i) => title(21 - i)));
+  // The loading view shows the same h1 after 150 ms, so wait on the loaded rows rather than the heading.
+  await expect(titleLinks(page)).toHaveText(Array.from({ length: 20 }, (_, i) => title(21 - i)));
   await expect(page.getByText(title(22))).toHaveCount(0);
   expect(await page.content()).not.toContain(seed.posts.removed);
   await expectAccessible(page);
@@ -145,7 +147,7 @@ test('Save on the post page: pending, then Unsave, and the post is first on the 
 test('Save in a feed row’s menu, then Unsave from the same menu', async ({ page }) => {
   await signedIn(page, seed.owner);
   // The Subscribed feed holds only the seeded community, so the post is on its first page.
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   const row = page.locator('.feed-list > li').filter({ hasText: title(24) });
   await row.getByRole('button', { name: `More actions for ${title(24)}` }).click();
   await page.getByRole('menuitem', { name: 'Save' }).click();
@@ -159,7 +161,7 @@ test('a second account sees none of the first account’s saves and cannot remov
   const { context, page } = await contextFor(browser, baseURL!, seed.other);
   await gotoHydrated(page, '/saved');
   await expect(page.getByRole('heading', { name: 'Nothing saved yet' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Browse All', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Go to Home', exact: true })).toBeVisible();
   await expectAccessible(page);
   // The post page reads this account's own state: Save, not Unsave.
   await gotoHydrated(page, `/post/${seed.posts.saved[0]}`);
@@ -184,7 +186,7 @@ test('a second account sees none of the first account’s saves and cannot remov
   expect(await titles(page)).toEqual([title(3)]);
   await page.getByRole('button', { name: `Unsave ${title(3)}` }).click();
   await expect(page.getByRole('heading', { name: 'Nothing saved yet' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Browse All', exact: true })).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Go to Home', exact: true })).toBeFocused();
   await expect(page.locator('.saved-posts > [role="status"]')).toHaveText('Removed from Saved.');
   await context.close();
 
@@ -253,7 +255,7 @@ test('a feed row’s own Save is the account’s: a second press waits, and anot
   const stale = await context.newPage();
   await signedIn(stale, seed.owner);
   // The Subscribed feed holds only the seeded community, so the post is on its first page.
-  await gotoHydrated(stale, '/?sort=new');
+  await gotoHydrated(stale, '/subscribed?sort=new');
   const row = stale.locator('.feed-list > li').filter({ hasText: title(25) });
   const more = row.getByRole('button', { name: `More actions for ${title(25)}` });
 
@@ -312,7 +314,7 @@ test('emptying a later page points to the newest saves, not to an empty account'
   await expect(rows(page)).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Newest saves' })).toBeFocused();
   await expect(page.getByRole('heading', { name: 'Nothing saved yet' })).toHaveCount(0);
-  await expect(page.locator('.saved-posts').getByRole('link', { name: 'Browse All' })).toHaveCount(0);
+  await expect(page.locator('.saved-posts').getByRole('link', { name: 'Go to Home' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'No more saves on this page' })).toBeVisible();
   // As the server draws it, too.
   await page.reload();
@@ -356,11 +358,11 @@ test('with scripts off, a feed row’s Save is a plain form that comes back to t
     await expect(page).toHaveURL(address);
     await expect(control(name)).toHaveAccessibleName(before.startsWith('Save') ? `Unsave ${name}` : `Save ${name}`);
   };
-  await turn('/?sort=new', title(25));
-  await turn('/?sort=new', title(25));
+  await turn('/subscribed?sort=new', title(25));
+  await turn('/subscribed?sort=new', title(25));
 
   // A later page of the feed, its cursor and all.
-  await page.goto('/?sort=new');
+  await page.goto('/subscribed?sort=new');
   await page.getByRole('link', { name: 'Next page' }).click();
   const later = page.url().slice(baseURL!.length);
   expect(later).toContain('cursor=');
@@ -371,13 +373,13 @@ test('with scripts off, a feed row’s Save is a plain form that comes back to t
 
   // With scripts, once hydrated, the menu is the one way to Save.
   const { context: live, page: hydrated } = await contextFor(browser, baseURL!, seed.owner);
-  await gotoHydrated(hydrated, '/?sort=new');
+  await gotoHydrated(hydrated, '/subscribed?sort=new');
   const row = hydrated.locator('.feed-list > li').filter({ hasText: title(25) });
   await expect(row.getByRole('button', { name: new RegExp(`^(Save|Unsave) ${title(25)}$`) })).toHaveCount(0);
   await expect(row.getByRole('button', { name: `More actions for ${title(25)}` })).toBeEnabled();
 
   // A feed's address can be long (a remote community's handle and host, a cursor): the form still comes back to it.
-  const long = `/?sort=new&cursor=${'a'.repeat(400)}&from=${'b'.repeat(200)}`;
+  const long = `/subscribed?sort=new&cursor=${'a'.repeat(400)}&from=${'b'.repeat(200)}`;
   await Promise.all([
     hydrated.waitForURL((url) => url.searchParams.get('cursor')?.length === 400 && !url.searchParams.has('error')),
     hydrated.evaluate(

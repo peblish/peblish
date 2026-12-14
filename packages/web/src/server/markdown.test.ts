@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { proxyUrlBuilder, verifyProxyPath } from '@peblish/core/media/proxy-url';
 import { createMarkdownRenderer } from './markdown.ts';
 
 const site = { origin: 'https://feddit.example', remoteMedia: true };
@@ -35,4 +36,16 @@ test('an image on a peer whose media is denied shows as a link, like remote medi
   expect(md.image('https://notquarantined.example/a.png')).toBe('/media/proxy?url=https%3A%2F%2Fnotquarantined.example%2Fa.png');
   expect(md.image('https://feddit.example/media/a.png')).toBe('/media/a.png');
   expect(md.render('![x](https://quarantined.example/a.png)').html).toContain('<a href="https://quarantined.example/a.png"');
+});
+
+test('image() signs the avatar mark only when asked to, and a body image is never marked', async () => {
+  const key = Buffer.from('m'.repeat(32));
+  const md = await createMarkdownRenderer({ ...site, proxy: proxyUrlBuilder(key) });
+  const person = { kind: 'actor', id: '0195f0a0-0000-7000-8000-00000000000a', apId: 'https://lemmy.example/u/a' } as const;
+  const verify = (path: string | null | undefined) => verifyProxyPath(key, ...(path!.split('/').slice(3) as [string, string]));
+  expect(verify(md.image('https://img.example/b.png', person, { avatar: true }))).toMatchObject({ avatar: true });
+  expect(verify(md.image('https://img.example/b.png', person))?.avatar).toBeUndefined();
+  const src = /src="([^"]+)"/.exec(md.render('![x](https://img.example/b.png)', { content: person }).html)?.[1];
+  expect(verify(src)).toMatchObject({ url: 'https://img.example/b.png' });
+  expect(verify(src)?.avatar).toBeUndefined();
 });

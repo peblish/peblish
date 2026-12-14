@@ -66,7 +66,6 @@ describe.skipIf(!process.env.PEBLISH_FEED_PERF)('feed performance', () => {
     cases.push(
       { who: 'signed out', viewer: null, feed: 'all' },
       { who: 'signed out', viewer: null, feed: 'local' },
-      { who: 'signed out', viewer: null, feed: 'popular' },
       { who: 'follows 130', viewer: user(heavy), feed: 'subscribed' },
       { who: 'follows 130', viewer: user(heavy), feed: 'all' },
       { who: 'follows 3 quiet', viewer: user(sparse), feed: 'subscribed' },
@@ -77,7 +76,6 @@ describe.skipIf(!process.env.PEBLISH_FEED_PERF)('feed performance', () => {
     );
     peerCases.push(
       { who: '25 peers blocked, signed out', viewer: null, feed: 'all' },
-      { who: '25 peers blocked, signed out', viewer: null, feed: 'popular' },
       { who: '25 peers blocked, follows 130', viewer: user(heavy), feed: 'subscribed' },
       { who: '25 peers blocked, follows 130', viewer: user(heavy), feed: 'all' },
       { who: '25 peers blocked, blocks 100/50/20', viewer: user(blocker), feed: 'all' },

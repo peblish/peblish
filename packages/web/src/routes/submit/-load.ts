@@ -12,6 +12,7 @@ import { getRequest } from '@tanstack/react-start/server';
 import { type } from 'arktype';
 import { pageSession, sameOrigin } from '../../server/auth.ts';
 import { createMarkdownRenderer, type MarkdownRenderer } from '../../server/markdown.ts';
+import { readsOnly } from '../../shell/kept-pages.ts';
 import { communityPath } from '../../shell/paths.ts';
 import { readFlash } from './-flash.ts';
 import { composerViewer, pickerFor } from './-picker.ts';
@@ -103,9 +104,10 @@ export const loadComposer = createServerFn({ method: 'GET' })
       edit: target ? target.community : null,
       wanted: [kept?.community, data.community],
     });
-    const [handles, uploads, panel] = await Promise.all([
+    const [handles, uploads, previews, panel] = await Promise.all([
       localHandles(),
       readSetting('uploads.enabled'),
+      readSetting('remote_media.enabled'),
       selected ? panelFor(selected, view, renderer) : null,
     ]);
     return {
@@ -117,6 +119,7 @@ export const loadComposer = createServerFn({ method: 'GET' })
       selected,
       panel,
       uploads,
+      previews,
       edit: target,
       kept,
     };
@@ -140,6 +143,7 @@ export const loadCommunityPanel = createServerFn({ method: 'GET' })
  * id the published page gives them; a new post has none yet. A signed-out or cross-site call answers null.
  */
 export const previewBody = createServerFn({ method: 'POST' })
+  .middleware([readsOnly])
   .validator(input(type({ source: `string <= ${markdownMaxLength}`, 'postId?': Uuid })))
   .handler(async ({ data }): Promise<{ html: string } | null> => {
     const session = sameOrigin(getRequest()) ? await pageSession() : null;

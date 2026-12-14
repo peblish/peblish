@@ -34,7 +34,7 @@
     min-inline-size: 0;
   }
 
-  /* Handle keeps itself on one line elsewhere; here a long remote one breaks anywhere, host included. */
+  /* A long remote handle breaks at its @ first (post-row.css), then anywhere, host included; so does a long value. */
   .prof-hero .pb-handle,
   .prof-hero dd {
     white-space: normal;
@@ -59,10 +59,13 @@
     gap: var(--muxui-semantic-layout-micro-gap);
   }
 
-  /* Beside the rail the rail holds the person's home; where the rail gives way (shell.css) it is here. */
-  @container page (width >= 62rem) {
-    .prof-hero__home {
-      display: none;
+  /* Beside the rail the rail holds the person's home; where the rail gives way (shell.css: below WIDE_AT,
+     side-state.ts's 1289px, or 62rem of page) it is here. */
+  @media (width >= 1289px) {
+    @container page (width >= 62rem) {
+      .prof-hero__home {
+        display: none;
+      }
     }
   }
 

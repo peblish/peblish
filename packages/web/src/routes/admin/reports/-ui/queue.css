@@ -1,4 +1,4 @@
-/* The report queue (lane REP): tabs, the filter, the table of groups in an outlined card. Layout only; the look is Mux UI's. */
+/* The report queue (lane REP): tabs, the filter, the groups as two-line rows (../../-rows.tsx). Layout only; the look is Mux UI's. */
 @layer app {
   .rq-page {
     display: flex;
@@ -18,21 +18,9 @@
   .rq-filter > :not(button) {
     inline-size: 14rem;
   }
-  /* Mux Table has no breakpoint: on a narrow screen the table scrolls inside its card (TableCard). */
-  .rq-table .muxui-table {
-    inline-size: 100%;
-    min-inline-size: 52rem;
-    table-layout: fixed;
-  }
-  .rq-table .muxui-table__cell {
-    vertical-align: top;
+  /* A row's words, reports and details wrap anywhere: a long handle or word never widens the column. */
+  .rq-list .adm-row__main > * {
     overflow-wrap: anywhere;
-  }
-  .rq-table .muxui-table__column:nth-child(1) {
-    inline-size: 40%;
-  }
-  .rq-table .muxui-table__column:nth-child(3) {
-    inline-size: 4.5rem;
   }
   .rq-content,
   .rq-reports,
@@ -45,6 +33,13 @@
   }
   .rq-actions {
     gap: var(--muxui-semantic-layout-control-gap);
+  }
+  /* Under a row, the note runs the row's width, its buttons under it. */
+  .rq-list .rq-actions {
+    align-items: stretch;
+  }
+  .rq-list .rq-actions > form:not(.rq-act) {
+    align-self: flex-start;
   }
   .rq-act {
     align-items: stretch;
@@ -101,7 +96,7 @@
   }
 }
 
-/* The queue by community (branch 5, groups.tsx): one section per community, its heading line over its table. */
+/* The queue by community (branch 5, groups.tsx): one section per community, its heading line over its list. */
 @layer app {
   .rq-groups {
     display: flex;

@@ -3,7 +3,8 @@
 /**
  * What a notice is about: a reply or mention, a moderator's removal or restore of the person's
  * content, a ban or unban; `follow_accept`, a remote community accepted the person's request,
- * and `thread_reply`, a new comment in a thread they follow (branch 5; nothing writes either yet).
+ * and `thread_reply`, a new comment in a thread they follow (branch 5; nothing writes either yet);
+ * `admin_grant` and `admin_revoke`, another admin made the person a site admin or removed them (admins/).
  */
 export const notificationKinds = [
   'reply',
@@ -14,6 +15,8 @@ export const notificationKinds = [
   'unban',
   'follow_accept',
   'thread_reply',
+  'admin_grant',
+  'admin_revoke',
 ] as const;
 export type NotificationKind = (typeof notificationKinds)[number];
 
@@ -37,7 +40,7 @@ export const filterKinds = {
   replies: ['reply', 'thread_reply'],
   mentions: ['mention'],
   content: ['mod_remove', 'mod_restore'],
-  account: ['ban', 'unban', 'follow_accept'],
+  account: ['ban', 'unban', 'follow_accept', 'admin_grant', 'admin_revoke'],
 } as const satisfies Record<InboxFilter, readonly NotificationKind[]>;
 
 /** Why a notice shows a word instead of the text: sensitive content for every viewer, or a comment removed or deleted since. */

@@ -1,9 +1,12 @@
+import type { ActingPrincipal } from '@peblish/schema/authz';
 import { siteSettings as contract } from '@peblish/schema/site-settings';
 import { and, count, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { adminReader } from '../authz/admin-read.ts';
 import { forShare } from '../authz/policy.ts';
 import { db, type Queryable } from '../db/read.ts';
 import { actors } from '../db/tables/actors.ts';
 import { siteSettings } from '../db/tables/site.ts';
+import type { Result } from '../identity/result.ts';
 
 /** The beta cap on accounts (decision 2026-11-08: default 25, the admin raises it through ADM). */
 export const REGISTRATION_CAP_KEY = 'registration.cap';
@@ -40,8 +43,17 @@ export async function accountCount(q: Queryable): Promise<number> {
   return row?.n ?? 0;
 }
 
-/** The admin invites page's header: the kill switch, the cap and how many accounts count toward it. */
-export async function registrationOverview(): Promise<{ enabled: boolean; cap: number; accounts: number }> {
+export type RegistrationOverview = { enabled: boolean; cap: number; accounts: number };
+
+/** The kill switch, the cap and how many accounts count toward it: what the signed-out welcome reads to say whether sign-up is open. */
+export async function registrationOverview(): Promise<RegistrationOverview> {
   const [settings, accounts] = await Promise.all([registrationSettings(db()), accountCount(db())]);
   return { ...settings, accounts };
+}
+
+/** The same for the admin invites page's header; for an admin only (adminReader). */
+export async function adminRegistrationOverview(viewer: ActingPrincipal | null): Promise<Result<RegistrationOverview>> {
+  const allowed = await adminReader(viewer);
+  if (!allowed.ok) return allowed;
+  return { ok: true, ...(await registrationOverview()) };
 }

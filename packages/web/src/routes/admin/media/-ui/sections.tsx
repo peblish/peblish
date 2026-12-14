@@ -11,7 +11,6 @@ import { LinkedDisclosure } from '@peblish/ui/components/linked-disclosure';
 import { LinkTabs } from '@peblish/ui/components/link-tabs';
 import { Notice } from '@peblish/ui/components/notice';
 import { Select } from '@peblish/ui/components/select';
-import { Table } from '@peblish/ui/components/table';
 import { Tabs } from '@peblish/ui/components/tabs';
 import { Text } from '@peblish/ui/components/text';
 import { TextField } from '@peblish/ui/components/text-field';
@@ -19,10 +18,11 @@ import { useState } from 'react';
 import { translatePlural } from '../../../../i18n/translate.ts';
 import { useTranslate } from '../../../../i18n/use-translate.ts';
 import { adminPaths } from '../../../../shell/paths.ts';
+import { rich } from '../../../auth/-ui/form.tsx';
 import { useDate } from '../../../auth/-ui/page.tsx';
 import { CheckedInput } from '../../-checked-input.tsx';
 import { NoEnterSubmit } from '../../-no-enter-submit.tsx';
-import { TableCard } from '../../-table-card.tsx';
+import { AdminRow, AdminRows } from '../../-rows.tsx';
 
 // The sections of the Media tab (R2b media-split). Every form is a plain POST, so the decisions
 // work without JavaScript; the decision panels open and close with it. No image is rendered or
@@ -59,8 +59,8 @@ function Who({ person }: { person: { handle: string } | null }) {
 }
 
 /** A hash or other machine value: mono, wrapping anywhere. */
-const Hex = ({ children, title, testId }: { children: string; title?: string; testId?: string }) => (
-  <Text variant="mono" size="sm" className="media-hex" title={title} data-testid={testId}>
+const Hex = ({ children, title, 'aria-hidden': hidden }: { children: string; title?: string; 'aria-hidden'?: boolean }) => (
+  <Text variant="mono" size="sm" className="media-hex" title={title} aria-hidden={hidden || undefined}>
     {children}
   </Text>
 );
@@ -407,26 +407,19 @@ export function Failed({ rows }: { rows: FailedRow[] }) {
       {rows.length === 0 ? (
         <EmptyState title={t('mediascan', 'media.failed.empty')} />
       ) : (
-        <TableCard label={t('mediascan', 'media.nav.failed')} className="media-table">
-          <Table
-            aria-label={t('mediascan', 'media.nav.failed')}
-            columns={[
-              { id: 'upload', label: t('mediascan', 'media.failed.upload'), isRowHeader: true },
-              { id: 'uploader', label: t('mediascan', 'media.failed.uploader') },
-              { id: 'time', label: t('mediascan', 'media.failed.time') },
-              { id: 'reason', label: t('mediascan', 'media.failed.reason') },
-            ]}
-            rows={rows.map((row) => ({
-              id: row.mediaId,
-              values: {
-                upload: <Hex>{row.mediaId.slice(-8)}</Hex>,
-                uploader: <Who person={row.uploader} />,
-                time: stamp(row.at),
-                reason: row.reason,
-              },
-            }))}
-          />
-        </TableCard>
+        <AdminRows label={t('mediascan', 'media.nav.failed')} className="media-list">
+          {rows.map((row) => (
+            <AdminRow
+              key={row.mediaId}
+              title={<Hex>{row.mediaId.slice(-8)}</Hex>}
+              details={[<Who key="who" person={row.uploader} />, stamp(row.at)]}
+            >
+              <Text as="p" size="sm">
+                {row.reason}
+              </Text>
+            </AdminRow>
+          ))}
+        </AdminRows>
       )}
       <Text as="p" size="sm" color="muted">
         {t('mediascan', 'media.failed.help')}
@@ -470,44 +463,40 @@ export function Hashes({ rows, value }: { rows: HashRow[]; value: string | undef
       {rows.length === 0 ? (
         <EmptyState title={t('mediascan', 'media.hash.empty')} />
       ) : (
-        <TableCard label={t('mediascan', 'media.nav.hashes')} className="media-table">
-          <Table
-            aria-label={t('mediascan', 'media.nav.hashes')}
-            columns={[
-              { id: 'hash', label: t('mediascan', 'media.hash.colHash'), isRowHeader: true },
-              { id: 'category', label: t('mediascan', 'media.hash.colCategory') },
-              { id: 'reason', label: t('mediascan', 'media.hash.colReason') },
-              { id: 'added', label: t('mediascan', 'media.hash.colAdded') },
-              { id: 'remove', label: t('mediascan', 'media.hash.remove') },
-            ]}
-            rows={rows.map((row) => ({
-              id: row.id,
-              values: {
-                // The test id marks the listed hash (a Mux Table row takes no attributes).
-                hash: (
-                  <Hex title={row.sha256} testId="hash-row">
-                    {shortHash(row.sha256)}
-                  </Hex>
-                ),
-                category: t('mediascan', `media.category.${row.category as (typeof blockCategories)[number]}`),
-                reason: row.reason,
-                added: (
-                  <>
-                    {stamp(row.addedAt).slice(0, 10)} <Who person={row.addedBy} />
-                  </>
-                ),
-                remove: (
-                  <form method="post" action={adminPaths.media}>
-                    {hidden('entry', row.id)}
-                    <Button type="submit" name="intent" value="remove-hash" variant="neutral" size="sm">
-                      {t('mediascan', 'media.hash.remove')}
-                    </Button>
-                  </form>
-                ),
-              },
-            }))}
-          />
-        </TableCard>
+        <AdminRows label={t('mediascan', 'media.nav.hashes')} className="media-list">
+          {rows.map((row) => (
+            <AdminRow
+              key={row.id}
+              // The test id marks the listed hash. On screen its ends; a screen reader hears it whole.
+              title={
+                <span data-testid="hash-row" title={row.sha256}>
+                  <Hex aria-hidden>{shortHash(row.sha256)}</Hex>
+                  <span className="pb-sr">{row.sha256}</span>
+                </span>
+              }
+              details={[
+                t('mediascan', `media.category.${row.category as (typeof blockCategories)[number]}`),
+                <span key="added">
+                  {rich(t('mediascan', 'media.hash.addedBy'), { date: stamp(row.addedAt).slice(0, 10), who: <Who person={row.addedBy} /> })}
+                </span>,
+              ]}
+              end={
+                <form method="post" action={adminPaths.media}>
+                  {hidden('entry', row.id)}
+                  <Button type="submit" name="intent" value="remove-hash" variant="neutral" size="sm">
+                    {t('mediascan', 'media.hash.remove')}
+                  </Button>
+                </form>
+              }
+            >
+              {row.reason && (
+                <Text as="p" size="sm">
+                  {row.reason}
+                </Text>
+              )}
+            </AdminRow>
+          ))}
+        </AdminRows>
       )}
       <Text as="p" size="sm" color="muted">
         {t('mediascan', 'media.hash.help')}

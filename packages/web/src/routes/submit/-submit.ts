@@ -7,6 +7,7 @@ import { uploadImage } from '@peblish/core/media/upload';
 import { createPostAs, updatePostAs } from '@peblish/core/posts/actions';
 import { countPost } from '@peblish/core/posts/limit';
 import { NewPost, normalizeTitle, PostEdit } from '@peblish/core/posts/input';
+import { storable } from '@peblish/core/storable';
 import { showNsfw } from '@peblish/core/communities/gate';
 import { readPost, type Viewer } from '@peblish/core/posts/read';
 import { readSetting } from '@peblish/core/settings/read';
@@ -75,6 +76,12 @@ export function parseSubmission(raw: Record<string, string>, image: Uint8Array |
     nsfw: fields.nsfw !== undefined,
     image,
   };
+  // The image is uploaded and the link's preview fetched before core's NewPost or PostEdit judges
+  // the post, so text the database cannot store (a NUL, core's storable) is refused here, before
+  // anything is stored, fetched or counted, with its own message. Every field, whatever the form's
+  // type: an edit takes its kind from the saved post.
+  const texts = [submission.title, submission.url, submission.body, submission.alt];
+  if (!texts.every((text) => storable.allows(text))) return 'text.nul';
   return firstProblem({ ...submission, creating: editing === null, hasImage: image !== null && image.byteLength > 0 }) ?? submission;
 }
 
@@ -214,7 +221,8 @@ async function made(who: Who, communityId: Uuid, input: Submission, deps: Deps):
   }
   if (input.type === 'image' && input.image) {
     const saved = await deps.upload(principal, { bytes: input.image, altText: input.alt || null });
-    if (!saved.ok) return refused(saved.reason);
+    // The precheck passed, so posting is on: an upload's site.disabled is the uploads switch.
+    if (!saved.ok) return saved.reason === 'site.disabled' ? { ok: false, error: 'upload.disabled' } : refused(saved.reason);
     image = { url: `${await deps.origin()}/media/${saved.id}`, contentType: saved.mimeType };
   }
 

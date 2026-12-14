@@ -22,7 +22,6 @@
 @import '@peblish/ui/components/prose.css';
 @import './shell/shell.css';
 @import '@peblish/ui/components/badge.css';
-@import '@peblish/ui/components/notice.css';
 @import '@peblish/ui/components/quote.css';
 @import '@peblish/ui/components/link-tabs.css';
 @import '@peblish/ui/components/pager.css';
@@ -32,6 +31,10 @@
 /* The feed lane's header menus, list end and row actions. */
 @import '@peblish/ui/components/feed-menus.css';
 @import '@peblish/ui/components/feed-end.css';
+/* The feeds' Recent posts tile (recent-posts lane). */
+@import '@peblish/ui/components/recent-posts.css';
+/* The hover cards on community and person names (hover-cards lane). */
+@import '@peblish/ui/components/name-card.css';
 /* The community page and the directory (community-directory lane). */
 @import '@peblish/ui/components/join-button.css';
 @import '@peblish/ui/components/community-list.css';

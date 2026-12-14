@@ -80,8 +80,8 @@ test('a tombstone shows neither its author nor its text, on the page or in the d
   expect(await response!.text()).not.toContain(seed.replier.name);
   await page.locator('html[data-hydrated="1"]').waitFor({ state: 'attached' });
   for (const [id, label] of [
-    [seed.comments.deleted, '[deleted]'],
-    [seed.comments.removed, '[removed by a moderator]'],
+    [seed.comments.deleted, 'Deleted by its author'],
+    [seed.comments.removed, 'Removed by moderators'],
   ] as const) {
     await expect(row(page, id)).toHaveAttribute('data-tombstone', 'true');
     await expect(head(page, id)).toContainText(label);

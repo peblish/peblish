@@ -1,6 +1,7 @@
 import { createRouter, type AnyRoute } from '@tanstack/react-router';
 import { routeTree } from './routeTree.gen';
 import { PageError } from './shell/error-page.tsx';
+import { KEEP_MS } from './shell/kept-pages.ts';
 import { logRouteFailure } from './shell/route-failure.ts';
 
 /** Routes whose server-side onError already hides the cause (the route objects outlive each request's router). */
@@ -44,7 +45,20 @@ export function getRouter() {
     document.dispatchEvent(new Event('scroll'));
     return false;
   };
-  const router = createRouter({ routeTree, scrollRestoration, defaultErrorComponent: PageError });
+  const router = createRouter({
+    routeTree,
+    scrollRestoration,
+    defaultErrorComponent: PageError,
+    // A page whose data is not back within 150 ms shows its loading host (a skeleton in the frame) at once, and
+    // keeps it at least 200 ms once shown, so a load that ends just after it appears does not flash it. The window's
+    // scroll while a host stands in is not recorded as the reader's place (useScrollKeptThroughLoading).
+    defaultPendingMs: 150,
+    defaultPendingMinMs: 200,
+    // A page's data serves a return to it for 30 s, and a hover's preload the click after it (shell/kept-pages.ts);
+    // a few routes always load fresh (alwaysFresh), and a change the viewer makes drops what is kept.
+    defaultStaleTime: KEEP_MS,
+    defaultPreloadStaleTime: KEEP_MS,
+  });
   if (router.isServer) hideServerErrors(Object.values(router.routesById));
   return router;
 }

@@ -4,7 +4,7 @@ import { gotoHydrated, recordConsole } from '../support/route-marker.ts';
 import { enterDoesNothing, postFromPage, postsTo, withoutScripts } from './support.ts';
 
 // The Peers tab's Controls card: Enter in its reason box changes nothing (its first button is
-// Approve media), with scripts on and off; the server refuses a post with no change or an unknown
+// Quarantine media for a new peer, whose media is shown), with scripts on and off; the server refuses a post with no change or an unknown
 // one; the card posts for the host it names; and only one known host in the address opens one.
 test.skip(Boolean(process.env.BASE_URL), 'needs the lane database for its seed (DATABASE_URL)');
 // Each test signs in and walks several pages; other lanes share this machine, so allow for load.
@@ -17,20 +17,19 @@ test.beforeAll(() => {
   two = seedWorld();
 });
 
-const peerRow = (page: Page, host: string) =>
-  page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: host, exact: true }) });
+const peerRow = (page: Page, host: string) => page.getByRole('list', { name: 'Peers' }).getByRole('listitem', { name: host, exact: true });
 const controlsHref = (host: string) => `/admin/peers?${new URLSearchParams({ peer: host })}`;
 
-test('Enter in a peer’s reason approves nothing, with scripts on and off', async ({ page, browser }) => {
+test('Enter in a peer’s reason changes no media, with scripts on and off', async ({ page, browser }) => {
   await signedInAdmin(page, one);
   await gotoHydrated(page, controlsHref(one.peer.domain));
   const controls = page.getByTestId('peer-controls');
-  await expect(controls.getByRole('button', { name: 'Approve media' })).toBeVisible();
+  await expect(controls.getByRole('button', { name: 'Quarantine media' })).toBeVisible();
   const sent = postsTo(page, '/admin/peers');
   const reason = controls.getByRole('textbox', { name: 'Reason (optional)' });
   await reason.fill('typing a reason');
   await enterDoesNothing(page, reason, sent);
-  await expect(peerRow(page, one.peer.domain).getByTestId('peer-media')).toHaveText('media quarantined');
+  await expect(peerRow(page, one.peer.domain).getByTestId('peer-media')).toHaveText('media shown');
 
   const plain = await withoutScripts(page, browser);
   const plainSent = postsTo(plain, '/admin/peers');
@@ -39,7 +38,7 @@ test('Enter in a peer’s reason approves nothing, with scripts on and off', asy
   await plainReason.fill('typing without scripts');
   await enterDoesNothing(plain, plainReason, plainSent);
   await plain.reload();
-  await expect(peerRow(plain, one.peer.domain).getByTestId('peer-media')).toHaveText('media quarantined');
+  await expect(peerRow(plain, one.peer.domain).getByTestId('peer-media')).toHaveText('media shown');
   await plain.context().close();
 });
 
@@ -58,7 +57,7 @@ test('a post with no change, or one the server does not know, is refused', async
     expect(answer.body).toContain('"error"');
   }
   await page.reload();
-  await expect(peerRow(page, one.peer.domain).getByTestId('peer-media')).toHaveText('media quarantined');
+  await expect(peerRow(page, one.peer.domain).getByTestId('peer-media')).toHaveText('media shown');
 });
 
 test('switching Controls cards posts for the host the card names', async ({ page }) => {

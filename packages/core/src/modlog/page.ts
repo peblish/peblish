@@ -10,7 +10,7 @@ import { entries } from './read.ts';
 // The modlog page (R2 pick modlog-feed): newest first with a keyset cursor on (created_at, id),
 // and the counts for the facet rail. Both honour who is reading (filters.ts ModlogViewer).
 
-type Options = { viewer: ModlogViewer | null; trustedInstances?: readonly string[]; db?: Queryable };
+type Options = { viewer: ModlogViewer | null; within?: readonly Uuid[]; trustedInstances?: readonly string[]; db?: Queryable };
 
 export type ModlogPage = {
   entries: ModlogEntry[];

@@ -2,10 +2,11 @@ import { publicOrigin } from '@peblish/core/config';
 import { sidebarCommunities } from '@peblish/core/feeds/shell';
 import { unreadCount } from '@peblish/core/notifications/unread';
 import { openReportCount } from '@peblish/core/reports/count';
+import { customCodeOn, customCodeSet } from '@peblish/core/settings/custom-code';
 import { readSetting } from '@peblish/core/settings/read';
 import type { SessionView } from '@peblish/schema/session';
 import type { SiteBanner } from '@peblish/schema/banner';
-import type { SiteBrand, SiteWidth } from '@peblish/schema/site-settings';
+import type { SiteBrand } from '@peblish/schema/site-settings';
 import type { ShellCommunity } from '@peblish/schema/views';
 import { avatarInitial } from '@peblish/ui/components/avatar-initial.ts';
 import { communityLabel } from './community-label.ts';
@@ -28,8 +29,6 @@ export interface ShellData {
    * null while it is off, so none of an unpublished draft reaches a page or its hydration data.
    */
   banner: SiteBanner | null;
-  /** The centre column's width preset (site setting site.width), the frame's `data-width`. */
-  width: SiteWidth;
   local: SidebarCommunity[];
   remote: SidebarCommunity[];
   /** The viewer's avatar initial, from their display name else their name ('' signed out): the account menu, the phone's You tab and the You page draw it. */
@@ -40,6 +39,12 @@ export interface ShellData {
   unread: number;
   /** Open reports for the Moderation queue badge (lane REP); null when the viewer moderates nothing and is no admin, and then there is no link. */
   reportCount: number | null;
+  /**
+   * Present (true) only while an admin's custom code is set and sent (core settings/custom-code.ts): the client then
+   * loads the whole document for a navigation that crosses into or out of the pages it applies to
+   * (shell/custom-code-boundary.ts). Absent otherwise, so an instance without custom code sends nothing for it.
+   */
+  customCode?: true;
 }
 
 /** The host of PUBLIC_ORIGIN, the name a site without one goes by. */
@@ -57,13 +62,13 @@ const host = () => URL.parse(publicOrigin() ?? '')?.host ?? '';
  */
 export async function loadShellData(session: SessionView | null): Promise<ShellData> {
   const viewerId = session?.actorId ?? null;
-  const [name, brand, banner, width, communities, unread] = await Promise.all([
+  const [name, brand, banner, communities, unread, customCode] = await Promise.all([
     readSetting('site.name'),
     readSetting('site.brand'),
     readSetting('site.banner'),
-    readSetting('site.width'),
     sidebarCommunities(viewerId),
     unreadCount(viewerId),
+    customCodeOn() && customCodeSet(),
   ]);
   const staff = session !== null && (communities.moderating > 0 || session.siteRole === 'admin');
   const reportCount = staff ? await openReportCount({ actorId: session.actorId, siteRole: session.siteRole }) : null;
@@ -75,12 +80,12 @@ export async function loadShellData(session: SessionView | null): Promise<ShellD
     siteName: name || host(),
     brand,
     banner: banner.enabled ? banner : null,
-    width,
     ...communities,
     local: communities.local.map(withInitial),
     remote: communities.remote.map(withInitial),
     initial: session ? avatarInitial(session.displayName ?? session.name, '') : '',
     unread,
     reportCount,
+    ...(customCode && { customCode: true as const }),
   };
 }

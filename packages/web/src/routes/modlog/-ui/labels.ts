@@ -3,13 +3,17 @@ import { catalogues } from '../../../registry/i18n.gen.ts';
 import type { MessageKey } from '../../../i18n/translate.ts';
 
 // Which message names a modlog row's action. Most actions have one of their own; a few depend on
-// whether the target is a post or a comment; an action a later lane adds (settings.*, page.*)
-// falls back to its family's label, and anything else to "Action".
+// whether the target is a post or a comment, and a moderator change on whether it added or removed
+// one; an action a later lane adds (settings.*, page.*, media.*) falls back to its family's label,
+// and anything else to "Action".
 
 const known = new Set(Object.keys(catalogues.modlog.en));
 const has = (key: string): key is MessageKey<'modlog'> => known.has(key);
 
-export function actionKey(action: string, target: LineView['target']): MessageKey<'modlog'> {
+export function actionKey(action: string, target: LineView['target'], details: LineView['entry']['details'] = {}): MessageKey<'modlog'> {
+  // A row written before the role was recorded stays "Changed a moderator".
+  if (action === 'community.set_moderator' && details.role !== undefined)
+    return details.role === null ? 'action.community.set_moderator.removed' : 'action.community.set_moderator.added';
   const byKind = target?.kind ? `action.${action}.${target.kind}` : null;
   if (byKind && has(byKind)) return byKind;
   const exact = `action.${action}`;

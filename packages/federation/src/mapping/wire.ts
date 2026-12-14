@@ -1,3 +1,4 @@
+import { storable } from '@peblish/core/storable';
 import { type } from 'arktype';
 
 // ArkType schemas for the wire objects peers send, covering the fields the mapping reads.
@@ -13,10 +14,13 @@ const devHttp = (url: URL) =>
   process.env.PEBLISH_ALLOW_HTTP_ORIGIN === '1' &&
   (url.hostname === 'localhost' || url.hostname.endsWith('.test'));
 
-/** An ActivityPub IRI (ids, inboxes, collections, keys, references, addressing): https only, http only under devHttp. */
+/**
+ * An ActivityPub IRI (ids, inboxes, collections, keys, references, addressing): https only, http
+ * only under devHttp, and never with a NUL, which no stored id can hold.
+ */
 export const Iri = type('string.url').narrow((value, ctx) => {
   const url = new URL(value);
-  return url.protocol === 'https:' || devHttp(url) || ctx.mustBe('an https URL');
+  return ((url.protocol === 'https:' || devHttp(url)) && !value.includes('\u0000')) || ctx.mustBe('an https URL');
 });
 /** A reference: the IRI itself, or an embedded object that carries it. */
 export const Ref = Iri.or({ id: Iri });
@@ -50,7 +54,8 @@ const addressing = {
 export const WireActor = type({
   type: "'Person' | 'Group' | 'Application' | 'Service'",
   id: Iri,
-  preferredUsername: 'string',
+  /** The account name in a handle: one with a NUL cannot be stored, so the actor is not read. */
+  preferredUsername: storable,
   'name?': 'string | null',
   'summary?': 'string | null',
   'source?': Source.or('null'),

@@ -3,13 +3,14 @@ import { createFileRoute } from '@tanstack/react-router';
 import { type } from 'arktype';
 import { DEFAULT_LOCALE } from '../../i18n/negotiate.ts';
 import { translate } from '../../i18n/translate.ts';
-import { clientIp, forbidden, formSession, privateResponses, sameOrigin } from '../../server/auth.ts';
+import { clientIp, forbidden, formSession, principalOf, privateResponses, sameOrigin } from '../../server/auth.ts';
 import directoryCss from '../communities/-ui/directory.css?url';
 import { answer } from './-answer.ts';
 import { loadResolve } from './-load.ts';
 import { readLookupText, resolveForm } from './-resolve.ts';
 import { ResolvePage } from './-ui/resolve-page.tsx';
 import { ownTitle } from '../../shell/title.ts';
+import { ownHeader } from '../../shell/view-header.tsx';
 
 // /resolve: find a community, person, post or comment on another server by handle or link. The
 // page is public and its form is for signed-in accounts; a GET never fetches anything.
@@ -25,6 +26,7 @@ export const Route = createFileRoute('/resolve/')({
     const locale = root.loaderData?.locale ?? DEFAULT_LOCALE;
     return { ...data, title: `${translate(locale, 'directory', 'resolve.title')} · ${root.loaderData?.shell.siteName ?? ''}` };
   },
+  staticData: ownHeader,
   head: (context) => ({
     meta: ownTitle(context, context.loaderData?.title),
     links: [{ rel: 'stylesheet', href: directoryCss }],
@@ -40,14 +42,7 @@ export const Route = createFileRoute('/resolve/')({
         const cookies = session?.setCookies ?? [];
         // Nobody signed out gets their body read.
         const q = session ? await readLookupText(request) : '';
-        const who = session
-          ? {
-              actorId: session.view.actorId,
-              emailVerified: session.view.emailVerified,
-              declared: session.view.ageDeclaredAt !== null,
-              ip: clientIp(request),
-            }
-          : null;
+        const who = session ? { principal: principalOf(session.view), ip: clientIp(request) } : null;
         return answer(request, cookies, await resolveForm(who, q), q.trim().slice(0, maxLookupLength));
       },
     },

@@ -4,8 +4,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { landed, signIn } from '../auth/support.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
 
-// Follow thread on the post page (follow-thread.tsx): the bell and the rail's switch share one state and one
-// polite status, so a change made with either is said once, in one place. The journeys with the inbox are in
+// Follow thread on the post page (follow-thread.tsx): the bell alone, whose change is said once, in its polite
+// status; it shows Mux's spinner while the change saves, for a second at least, and rings once the spinner gives
+// way, never as the page loads. The journeys with the inbox are in
 // e2e/notifications/follows.spec.ts; the cast is packages/core/src/testing/seed-notify.ts.
 test.skip(Boolean(process.env.BASE_URL), 'needs the lane database for its seed (DATABASE_URL)');
 test.describe.configure({ mode: 'serial' });
@@ -39,39 +40,59 @@ const openPost = (page: Page, id: string) =>
     id,
   );
 const bell = (page: Page) => page.getByRole('button', { name: 'Follow thread', exact: true });
-const railSwitch = (page: Page) => page.getByRole('switch', { name: 'Follow thread' });
 const said = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text });
 const on = 'Following this thread. New comments come to your inbox.';
 const off = 'No longer following this thread.';
-/**
- * The switch is settled on `checked`: shown from the page's reloaded data and taking presses again. Between the
- * answer and that reload it can show the old state for a moment (follow-thread.tsx), and a press then acts on it.
- */
-async function settled(page: Page, checked: boolean) {
-  await expect(railSwitch(page)).not.toHaveAttribute('aria-readonly', 'true');
-  await (checked ? expect(railSwitch(page)).toBeChecked() : expect(railSwitch(page)).not.toBeChecked());
+/** The bell's icon animations running now (post.css rings it on a follow and settles it on an unfollow). */
+const moving = (page: Page) =>
+  bell(page)
+    .locator('svg.lucide')
+    .evaluate((icon) => icon.getAnimations().map((a) => (a as CSSAnimation).animationName));
+/** The bell is settled on `pressed`: shown from the page's reloaded data and no longer busy. */
+async function settled(page: Page, pressed: boolean) {
+  await expect(bell(page)).not.toHaveAttribute('aria-busy', 'true');
+  await expect(bell(page)).toHaveAttribute('aria-pressed', String(pressed));
 }
 
-test('the rail switch’s change is said once, in the bell’s status, and the bell’s change too', async ({ page }) => {
-  // Wide enough for the rail (and its switch) beside the centre column and the open sidebar.
-  await page.setViewportSize({ width: 1440, height: 900 });
+test('the bell’s change is said once, in its status, and it rings on the press alone', async ({ page }) => {
   await gotoHydrated(page, '/auth/sign-in');
   await signIn(page, `@${cast.reader.name}`, cast.password);
   await landed(page, '/');
   await gotoHydrated(page, `/post/${cast.post.id}`);
-  await expect(railSwitch(page)).not.toBeChecked();
+  await expect(bell(page)).toHaveAttribute('aria-pressed', 'false');
 
-  await railSwitch(page).focus();
-  await page.keyboard.press('Space');
-  await expect(railSwitch(page)).toBeChecked();
+  // A quick save still spins for the minimum from the press; the ring starts once the bell shows again.
+  await bell(page).focus();
+  const pressed = Date.now();
+  await page.keyboard.press('Enter');
   await expect(bell(page)).toHaveAttribute('aria-pressed', 'true');
+  await expect(bell(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(bell(page).locator('svg.lucide')).toBeHidden();
+  expect(await moving(page)).toEqual([]);
+  await expect(bell(page)).not.toHaveAttribute('aria-busy', 'true');
+  expect(Date.now() - pressed).toBeGreaterThanOrEqual(1000);
+  await expect(bell(page).locator('svg.lucide')).toBeVisible();
+  await expect.poll(() => moving(page)).toEqual(['post-bell-ring']);
   await expect(said(page, on)).toHaveCount(1);
-  await expect(railSwitch(page)).toBeFocused();
+  await expect(bell(page)).toBeFocused();
   await settled(page, true);
 
-  await page.keyboard.press('Space');
-  await expect(railSwitch(page)).not.toBeChecked();
+  // Followed as the page loads: the bell is on, and still.
+  await gotoHydrated(page, `/post/${cast.post.id}`);
+  await expect(bell(page)).toHaveAttribute('aria-pressed', 'true');
+  expect(await moving(page)).toEqual([]);
+
+  // A second press while the first saves does nothing (Mux's pending button is aria-disabled, so it is forced
+  // here): one request, and the bell stays as the first asked.
+  let sent = 0;
+  page.on('request', (request) => void (request.method() === 'POST' && new URL(request.url()).pathname === '/notifications' && sent++));
+  await bell(page).click();
+  await expect(bell(page)).toHaveAttribute('aria-busy', 'true');
+  await bell(page).click({ force: true });
+  await expect(bell(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(bell(page)).toHaveAttribute('aria-pressed', 'false');
   await expect(said(page, off)).toHaveCount(1);
+  expect(sent).toBe(1);
   await expect(said(page, on)).toHaveCount(0);
   await settled(page, false);
 
@@ -80,13 +101,14 @@ test('the rail switch’s change is said once, in the bell’s status, and the b
   await expect(said(page, on)).toHaveCount(1);
   await expect(said(page, off)).toHaveCount(0);
 
-  // What was said belongs to that post: the router reuses the page for the next post in the same document,
-  // and its status is empty there.
+  // What was said and pressed belongs to that post: the router reuses the page for the next post in the same
+  // document, and its status is empty and its bell still there.
   await page.evaluate(() => Object.assign(window, { __survives: true }));
   await openPost(page, cast.markerPost.id);
   await expect(page).toHaveURL(new RegExp(`/post/${cast.markerPost.id}$`));
   await expect(bell(page)).toHaveAttribute('aria-pressed', 'false');
   await expect(said(page, on)).toHaveCount(0);
+  expect(await moving(page)).toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { __survives?: boolean }).__survives)).toBe(true);
 });
 

@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { derivedKey } from '../identity/auth.ts';
 import { seedLocalInstance } from '../testing/seed-a.ts';
 import { imageSource, isImageContentType } from './image-src.ts';
@@ -93,6 +93,82 @@ test('the length limit is 2,048 UTF-8 bytes on both sides: what the builder sign
   const wide = `${host}${'é'.repeat(1200)}`;
   expect(wide.length).toBeLessThan(2048);
   expect(() => build(wide)).toThrow(RangeError);
+});
+
+describe('the avatar mark', () => {
+  const actor = { kind: 'actor', id: '0195f0a0-0000-7000-8000-00000000000a', supplier: 'lemmy.example' } as const;
+  const sign = (payload: string) =>
+    [createHmac('sha256', key).update(payload).digest('base64url'), Buffer.from(payload).toString('base64url')] as const;
+
+  test('a path signed before the mark existed still verifies, unmarked', () => {
+    // Written out by hand, as the builder wrote it before: no fourth field.
+    const [signature, target] = sign(`a ${actor.id} lemmy.example\n${URL_}`);
+    expect(verifyProxyPath(key, signature, target)).toEqual({ url: URL_, content: actor });
+    expect(build(URL_, actor)).toBe(`/media/proxy/${signature}/${target}`);
+    expect(build(URL_, actor, { avatar: false })).toBe(`/media/proxy/${signature}/${target}`);
+  });
+
+  test('a marked path round-trips, and is a different path from the unmarked one', () => {
+    const marked = build(URL_, actor, { avatar: true });
+    expect(verifyProxyPath(key, ...split(marked))).toEqual({ url: URL_, content: actor, avatar: true });
+    expect(Buffer.from(split(marked)[1], 'base64url').toString()).toBe(`a ${actor.id} lemmy.example s\n${URL_}`);
+    expect(marked).not.toBe(build(URL_, actor));
+    expect(verifyProxyPath(key, ...split(build(URL_, { ...actor, supplier: null }, { avatar: true })))).toMatchObject({
+      content: { supplier: null },
+      avatar: true,
+    });
+  });
+
+  test("a supplier named like the mark stays a supplier: 's' alone is unmarked, 's s' is marked", () => {
+    const named = { ...actor, supplier: 's' };
+    expect(verifyProxyPath(key, ...split(build(URL_, named)))).toEqual({ url: URL_, content: named });
+    expect(verifyProxyPath(key, ...split(build(URL_, named, { avatar: true })))).toEqual({ url: URL_, content: named, avatar: true });
+  });
+
+  test('adding, removing or altering the mark breaks the signature', () => {
+    const [plainSignature] = split(build(URL_, actor));
+    const [markedSignature] = split(build(URL_, actor, { avatar: true }));
+    const target = (head: string) => Buffer.from(`${head}\n${URL_}`).toString('base64url');
+    for (const [signature, head] of [
+      [plainSignature, `a ${actor.id} lemmy.example s`],
+      [markedSignature, `a ${actor.id} lemmy.example`],
+      [markedSignature, `a ${actor.id} lemmy.example S`],
+      [markedSignature, `a ${actor.id} lemmy.example t`],
+      [markedSignature, `a ${actor.id} lemmy.example s `],
+    ] as const)
+      expect(verifyProxyPath(key, signature, target(head)), head).toBeNull();
+  });
+
+  test('the mark is only ever on an actor: never signed for a post, a comment or no content, and refused there', () => {
+    for (const kind of ['post', 'comment'] as const) {
+      const content = { ...actor, kind };
+      expect(build(URL_, content, { avatar: true })).toBe(build(URL_, content));
+      expect(verifyProxyPath(key, ...sign(`${kind[0]} ${actor.id} lemmy.example s\n${URL_}`))).toBeNull();
+    }
+    const issued = () => Date.UTC(2026, 10, 10, 9, 30);
+    expect(proxyUrlBuilder(key, issued)(URL_, null, { avatar: true })).toBe(proxyUrlBuilder(key, issued)(URL_));
+    expect(verifyProxyPath(key, ...sign(`t ${Date.UTC(2100, 0, 1) / 1000} s\n${URL_}`))).toBeNull();
+    // Other fourth fields are not a mark.
+    expect(verifyProxyPath(key, ...sign(`a ${actor.id} lemmy.example x\n${URL_}`))).toBeNull();
+  });
+
+  test('a marked head with the longest URL still fits the length limit', () => {
+    const longest = `https://x.example/${'a'.repeat(2048 - 'https://x.example/'.length)}`;
+    const host = `${'h'.repeat(253)}:65535`;
+    const path = build(longest, { ...actor, supplier: host }, { avatar: true });
+    expect(verifyProxyPath(key, ...split(path))).toMatchObject({ url: longest, avatar: true });
+  });
+
+  test('imageSource passes the mark to the builder for the URL it signs, and never for own media', () => {
+    const policy = { origin: 'https://feddit.example', remoteMedia: true, proxy: build, unwrap: (url: URL) => unwrapProxyUrl(key, url) };
+    const person = { kind: 'actor', id: actor.id, apId: 'https://lemmy.example/u/a' } as const;
+    const marked = imageSource(URL_, policy, person, { avatar: true });
+    expect(marked).toBe(build(URL_, actor, { avatar: true }));
+    expect(imageSource(URL_, policy, person)).toBe(build(URL_, actor));
+    expect(imageSource('https://feddit.example/media/a.png', policy, person, { avatar: true })).toBe('/media/a.png');
+    // A copied marked path is unwrapped and signed again with the mark as it is asked for now.
+    expect(imageSource(`https://feddit.example${marked}`, policy, person)).toBe(build(URL_, actor));
+  });
 });
 
 test('the key comes from the auth secret under its own purpose label', async () => {

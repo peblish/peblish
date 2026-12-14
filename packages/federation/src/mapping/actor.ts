@@ -1,11 +1,14 @@
-import { compact, parse, type JsonObject } from './json.ts';
+import { withoutNul } from '@peblish/core/storable';
+import { compact, jsonWithoutNul, parse, textWithoutNul, type JsonObject } from './json.ts';
 import { languageToWire } from './language.ts';
 import type { ActorRecord, ModeratorsRecord } from './records.ts';
 import { many, WireActor, WireModerators } from './wire.ts';
 
 const date = (value: string | undefined) => (value === undefined ? null : new Date(value));
 const markdown = (source: { content: string; mediaType: string } | null | undefined) =>
-  source?.mediaType === 'text/markdown' ? source.content : null;
+  source?.mediaType === 'text/markdown' ? withoutNul(source.content) : null;
+/** An icon or banner address with a NUL is no address: the actor arrives without the picture. */
+const picture = (url: string | undefined) => (url === undefined || url.includes('\u0000') ? null : url);
 
 /**
  * Person, Group, Application or Service document to an actors row (Group is a community).
@@ -19,8 +22,8 @@ export function actorFromWire(json: unknown): ActorRecord {
     apId: actor.id,
     kind: actor.type,
     name: actor.preferredUsername,
-    displayName: actor.name ?? null,
-    summaryHtml: actor.summary ?? null,
+    displayName: textWithoutNul(actor.name),
+    summaryHtml: textWithoutNul(actor.summary),
     summaryMd: markdown(actor.source),
     inboxUrl: actor.inbox,
     sharedInboxUrl: actor.endpoints?.sharedInbox ?? null,
@@ -28,20 +31,23 @@ export function actorFromWire(json: unknown): ActorRecord {
     followersUrl: actor.followers ?? null,
     featuredUrl: actor.featured ?? null,
     moderatorsUrl: group ? (actor.attributedTo ?? actor.moderators ?? null) : null,
-    iconUrl: actor.icon?.url ?? null,
-    bannerUrl: actor.image?.url ?? null,
+    iconUrl: picture(actor.icon?.url),
+    bannerUrl: picture(actor.image?.url),
     sensitive: actor.sensitive ?? false,
     nsfl: group && (actor.nsfl ?? false),
     discoverable: actor.discoverable ?? true,
     indexable: actor.indexable ?? true,
     bot: actor.type === 'Service',
     postingRestrictedToMods: actor.postingRestrictedToMods ?? false,
-    postingWarning: group ? (actor.postingWarning ?? null) : null,
-    languages: group ? many(actor.language).map((language) => language.identifier) : [],
+    postingWarning: group ? textWithoutNul(actor.postingWarning) : null,
+    // A code with a NUL is no language code: it is left out.
+    languages: group ? many(actor.language).flatMap(({ identifier }) => (identifier.includes('\u0000') ? [] : [identifier])) : [],
     publishedAt: date(actor.published),
     updatedAt: date(actor.updated),
-    publicKey: actor.publicKey ? { keyId: actor.publicKey.id, ownerApId: actor.publicKey.owner, pem: actor.publicKey.publicKeyPem } : null,
-    raw: json,
+    publicKey: actor.publicKey
+      ? { keyId: actor.publicKey.id, ownerApId: actor.publicKey.owner, pem: withoutNul(actor.publicKey.publicKeyPem) }
+      : null,
+    raw: jsonWithoutNul(json),
   };
 }
 

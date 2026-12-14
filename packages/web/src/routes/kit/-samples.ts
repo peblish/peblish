@@ -39,6 +39,34 @@ const picture =
 /** What a feed loader would pass PostCard as `thumbnailSrc`: the post's thumbnail, resolved (here a local picture) or null. */
 export const thumbnailSrc = (post: PostView): string | null => (post.thumbnailUrl ? picture : null);
 
+/** A plain disc as a data URI, standing for an avatar the renderer's image() resolved. */
+const avatarPicture =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40' fill='%23888'/%3E%3Ccircle cx='20' cy='16' r='7' fill='%23ccc'/%3E%3Cellipse cx='20' cy='36' rx='13' ry='10' fill='%23ccc'/%3E%3C/svg%3E";
+
+/** Who has a picture in the gallery: jun and andrew do, mira and kofi show their initial. */
+const pictured = new Set([people.jun.id, people.andrew.id]);
+
+/** What a feed loader would pass PostCard as `authorAvatarSrc`: the author's avatar, resolved, or null. */
+export const authorAvatarSrc = (post: PostView): string | null => (pictured.has(post.author.id) ? avatarPicture : null);
+
+/** The initials a loader would work out with avatarInitial() on the server, written out for the gallery's people. */
+const initials: Record<string, string> = { jun: 'J', andrew: 'A', mira: 'M', kofi: 'K' };
+export const authorInitial = (post: PostView): string => initials[post.author.name] ?? '?';
+
+/** A plain square as a data URI, standing for a community icon the renderer's image() resolved. */
+const iconPicture =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40' fill='%23888'/%3E%3Crect x='11' y='11' width='18' height='18' rx='3' fill='%23ccc'/%3E%3C/svg%3E";
+
+/** Which communities have an icon in the gallery: fediverse and announcements do, art shows its initial. */
+const iconed = new Set([communities.fediverse.id, communities.announcements.id]);
+
+/** What a feed loader would pass PostCard as `communityAvatarSrc`: the community's icon, resolved, or null. */
+export const communityAvatarSrc = (post: PostView): string | null => (iconed.has(post.community.id) ? iconPicture : null);
+
+/** The community initials a loader would work out on the server, as for people. */
+const communityInitials: Record<string, string> = { fediverse: 'F', announcements: 'A', art: 'A' };
+export const communityInitial = (post: PostView): string => communityInitials[post.community.name] ?? '?';
+
 /** The host of the thumbnail the withheld post names; e2e asserts nothing is requested from it. */
 export const withheldHost = 'tracker.example';
 
@@ -53,14 +81,17 @@ const base = (title: string, over: Partial<PostView>): PostView => ({
   contentHtml: null,
   excerpt: null,
   author: people.jun,
+  authorIconUrl: null,
   authorBadge: null,
   community: communities.fediverse,
+  communityIconUrl: null,
   publishedAt: ago(3),
   editedAt: null,
   sensitive: false,
   nsfl: false,
   locked: false,
   featured: false,
+  featuredLocal: false,
   deleted: false,
   removed: false,
   counts: { upvotes: 860, downvotes: 18, comments: 148 },

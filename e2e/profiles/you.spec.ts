@@ -4,9 +4,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible, landed, signIn } from '../auth/support.ts';
 import { gotoHydrated, recordConsole } from '../support/route-marker.ts';
 
-// The You page (/you, Commons' You tab): signed in only; the viewer, the account's pages, Appearance, the
-// site's pages and Sign out, all with scripts off too except Appearance; 44px targets on a phone; and no
-// link to it in the page outside the phone's bottom bar.
+// The You page (/you, Commons' You tab): signed in only; the viewer, the account's pages, the site's pages
+// and Sign out, all with scripts off too (Appearance is on the Account settings tab); 44px targets on a phone;
+// and no link to it in the page outside the phone's bottom bar.
 test.skip(Boolean(process.env.BASE_URL), 'needs the lane database for its seed (DATABASE_URL)');
 test.describe.configure({ mode: 'serial' });
 
@@ -34,7 +34,7 @@ test('a visitor is sent to sign in and back', async ({ page }) => {
   await expect(page).toHaveURL(/\/auth\/sign-in\?redirect=%2Fyou$/);
 });
 
-test("a member's You page: the account's pages, Appearance, the site's pages and Sign out", async ({ page }) => {
+test("a member's You page: the account's pages, the site's pages and Sign out, and no Appearance", async ({ page }) => {
   const log = recordConsole(page);
   await signedIn(page, seed.viewers[0]!);
   await gotoHydrated(page, '/you');
@@ -53,18 +53,11 @@ test("a member's You page: the account's pages, Appearance, the site's pages and
   await expectAccessible(page);
   expect(log.hydrationProblems()).toEqual([]);
 
-  // Appearance (a single choice, so a radio group) applies at once and is kept.
-  const appearance = main.getByRole('radiogroup', { name: 'Appearance' });
-  await appearance.getByRole('radio', { name: 'Dark' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-muxui-color-scheme', 'dark');
-  await expectAccessible(page);
-  await gotoHydrated(page, '/you');
-  await expect(page.locator('html')).toHaveAttribute('data-muxui-color-scheme', 'dark');
-  await expect(main.getByRole('radiogroup', { name: 'Appearance' }).getByRole('radio', { name: 'Dark' })).toBeChecked();
-  await main.getByRole('radiogroup', { name: 'Appearance' }).getByRole('radio', { name: 'System' }).click();
-
+  // Appearance is on the Account settings tab, which Settings opens.
+  await expect(main.getByText('Appearance')).toHaveCount(0);
   await main.getByRole('link', { name: 'Settings' }).click();
   await expect(page).toHaveURL(/\/settings\/account$/);
+  await expect(page.getByRole('main').getByRole('radiogroup', { name: 'Appearance' })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/you$/);
 
@@ -81,7 +74,7 @@ test('a moderator also has the moderation queue, after Profile', async ({ page }
   await expect(account(page).getByRole('link', { name: 'Moderation queue' })).toHaveAttribute('href', '/admin/reports');
 });
 
-test('without scripts the links and Sign out work, and Appearance is not offered', async ({ page, browser }) => {
+test('without scripts the links and Sign out work', async ({ page, browser }) => {
   await signedIn(page, seed.viewers[1]!);
   const context = await browser.newContext({ storageState: await page.context().storageState(), javaScriptEnabled: false });
   const plain = await context.newPage();
@@ -91,7 +84,6 @@ test('without scripts the links and Sign out work, and Appearance is not offered
   // The page's list and the frame's own account list (under the page with scripts off) are named apart.
   await expect(plain.getByRole('navigation', { name: 'Account', exact: true })).toHaveCount(1);
   await expect(plain.getByRole('navigation', { name: 'Account pages', exact: true })).toHaveCount(1);
-  await expect(main.getByText('Appearance')).toBeHidden();
   await main.getByRole('button', { name: 'Sign out' }).click();
   await plain.goto('/you');
   await expect(plain).toHaveURL(/\/auth\/sign-in/);

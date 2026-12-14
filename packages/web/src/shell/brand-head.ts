@@ -1,17 +1,36 @@
 import type { Prefs } from '@peblish/core/prefs/cookie';
 import type { SiteBrand } from '@peblish/schema/site-settings';
+import type { BrandPack } from '@peblish/ui/brand/pack.ts';
 import { brandPack } from '@peblish/ui/brand/packs.ts';
 import fedditSheet from '@peblish/ui/brand/feddit/pack.css?url';
 import fedditTheme from '@peblish/ui/brand/feddit/theme.css?url';
 import fedditIcon32 from '@peblish/ui/brand/feddit/icon-32.png?url&no-inline';
 import fedditIcon from '@peblish/ui/brand/feddit/icon.svg?url&no-inline';
+import fedditMarkShadow from '@peblish/ui/brand/feddit/mark-shadow.svg?url&no-inline';
 import fedditTouchIcon from '@peblish/ui/brand/feddit/touch-icon.png?url&no-inline';
 
 // Each pack's files as the app serves them (packages/ui/src/brand/pack.ts describes a pack). The icons stay
-// files: below Vite's inline limit they would otherwise ride in the root route's script as data URLs.
+// files: below Vite's inline limit they would otherwise ride in the root route's script as data URLs. The mark's
+// shadow is a file too, cached once rather than repeated in every page's HTML: the opening's shape swept down and
+// right, so the band meets the opening, with a short falloff, clipped to the mark, in black at partial opacity, so
+// it works on any brand colour.
 const files = {
-  feddit: { theme: fedditTheme, sheet: fedditSheet, icon: fedditIcon, icon32: fedditIcon32, touchIcon: fedditTouchIcon },
+  feddit: {
+    theme: fedditTheme,
+    sheet: fedditSheet,
+    icon: fedditIcon,
+    icon32: fedditIcon32,
+    touchIcon: fedditTouchIcon,
+    markShadow: fedditMarkShadow,
+  },
 } satisfies Record<Exclude<SiteBrand, ''>, Record<string, string>>;
+
+/** The site's brand pack (`site.brand`) as the shell draws it: with its mark's shadow file served. None without one. */
+export function servedBrandPack(brand: SiteBrand): BrandPack | null {
+  if (brand === '') return null;
+  const pack = brandPack(brand);
+  return pack && { ...pack, mark: { ...pack.mark, shadow: files[brand].markShadow } };
+}
 
 /**
  * The browser's theme colour under the site's brand pack: the chosen scheme's, or both by media query when

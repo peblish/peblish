@@ -1,0 +1,24 @@
+{
+  "en": {
+    "about.community": "About !{handle}",
+    "about.person": "About @{handle}",
+    "loading.person": "Loading the profile",
+    "menu.community": "Community actions",
+    "menu.person": "Person actions",
+    "counts.note": "Counts are what this server holds.",
+    "unavailable": "Not available",
+    "failed": "This card could not load.",
+    "retry": "Try again"
+  },
+  "de": {
+    "about.community": "Über !{handle}",
+    "about.person": "Über @{handle}",
+    "loading.person": "Profil wird geladen",
+    "menu.community": "Community-Aktionen",
+    "menu.person": "Personen-Aktionen",
+    "counts.note": "Die Zahlen sind, was dieser Server gespeichert hat.",
+    "unavailable": "Nicht verfügbar",
+    "failed": "Diese Karte konnte nicht geladen werden.",
+    "retry": "Erneut versuchen"
+  }
+}

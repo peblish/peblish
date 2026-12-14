@@ -29,7 +29,7 @@ On 2026-11-23 the account features measured `/saved` and `/instances` for the fi
 
 On 2026-12-12 the gallery (`/kit`) gained a small form of choice controls (a checkbox, a radio group, a switch and a select) for an end-to-end spec, and with it Mux UI chunks the gallery did not load before: 29.6 kB, from 214.4 to 244.0 kB. The figure is from CI's production build of that pull request, where the plain check and the brand-pack check printed the same number. No other page changed, and the gallery is served only when `PEBLISH_UI_KIT=1`.
 
-On 2026-12-14 moving Mux UI from the vendored rc.8-c4 build to the npm release raised every budget. `main` before the move and the branch were each measured on a fresh production build and a freshly created lane database, the branch three times with the same figures to 0.1 kB on every page. Every page grew by 20.0 to 24.9 kB (8.6 to 10.2%), all of it in the `vendor-mux` chunks (Mux UI and React Aria); the React chunk stayed at 55.7 kB and no app code grew. For example `/` went from 200.9 to 221.0 kB, `/post/<id>` from 234.4 to 254.6 kB and `/submit` signed in from 251.2 to 274.5 kB. Each budget is again the figure plus 5%, rounded up to 0.1 kB. Mux UI CSS went from 66.0 to 71.7 kB on every page (report-only). `/u/<handle>/edit`, `/you`, `/notifications`, `/saved` and `/admin/registration` come from a later run on a fresh database: their fixture got no reset mail in the first runs, for the reason given for 2026-11-23 above.
+On 2026-12-14 the batch, with `main`'s move from the vendored Mux UI build to 0.0.5 from npm merged in (which grew every page on `main` by 20.0 to 24.9 kB), was measured on one fresh production build, three times, each run on a freshly created lane database. The runs printed the same figures to 0.1 kB on every page; 13 pages have two figures, not three: the six new ones, which the first run did not budget yet, and seven signed-in pages the first run did not reach, for the reason given for 2026-11-23 above. React's three chunks are 60.1 kB, as on `main`, and the build puts no app code in a vendor chunk, so every difference from `main` is in `vendor-mux`. Most pages measure 1.8 to 3.1 kB less than on `main`. The pages with the batch's name cards (Mux UI's PreviewTrigger, loaded once per page) measure more: the feeds, `/saved`, `/communities` and `/c/<handle>` 6.9 kB, `/u/<handle>` 3.5 kB and `/post/<id>/comments/<commentId>` 12.0 kB, which also loads the card's own 4.8 kB chunk; under the brand pack `/` loads that chunk too and measures 232.7 kB. `/post/<id>` measures 20.0 kB less, as the rail's Follow thread switch, and with it the 29.8 kB Mux chunk of form fields, is gone; `/admin/bans` and `/admin/peers` measure 14.7 kB less, and `/admin/media`, `/admin/registration` and `/admin/reports` 19.8 to 20.2 kB less. New in the table: `/subscribed`, `/c/<handle>/mods`, `/settings/api-tokens`, `/settings/api-tokens/new` (282.1 kB, with its radio groups, select and checkboxes), `/admin/custom-code` (288.5 kB, close to `/admin/settings`) and `/admin/admins`. Mux UI CSS is 71.7 kB on every page, as on `main` (report-only).
 
 ## When a page fails
 
@@ -50,54 +50,66 @@ Each page prints `payload <page>: js <measured> of <budget>, css ..., fonts ...`
 
 ## Script, measured and budget (kB)
 
-Signed in means the admin session the check carries (two-factor on). Each row is dated by its `on` in `routes.ts`. On 2026-11-23 fonts were 105.6 kB, 143.3 kB on `/settings/account`, `/you` and both `/u/<handle>` pages, 259.2 kB on `/kit`, and 112.7 kB on `/` under the feddit pack. Opening the composer sheet adds 67.7 kB of script in 22 files and 1.2 kB of CSS (of 200 kB); on 2026-11-12 it added 53.6 kB in 14 files and 1.1 kB.
+Signed in means the admin session the check carries (two-factor on). Each row is dated by its `on` in `routes.ts`. On 2026-11-23 fonts were 105.6 kB, 143.3 kB on `/settings/account`, `/you` and both `/u/<handle>` pages, 259.2 kB on `/kit`, and 112.7 kB on `/` under the feddit pack. On 2026-12-14 opening the composer sheet adds 68.1 kB of script in 20 files and 1.2 kB of CSS (of 200 kB); on 2026-11-12 it added 53.6 kB in 14 files and 1.1 kB.
 
 Mux UI CSS was 62.6 kB on every page on 2026-11-12 and 65.7 kB on `main` before 2026-11-23, already over its report-only 65 kB; the banner, finder and community field styles take it to 66.0 kB.
 
 | Page                                       | Signed in | Measured | Budget | On         |
 | ------------------------------------------ | --------- | -------- | ------ | ---------- |
-| `/`                                        | no        | 221.0    | 232.1  | 2026-12-14 |
-| `/all`                                     | no        | 221.0    | 232.1  | 2026-12-14 |
-| `/local`                                   | no        | 221.0    | 232.1  | 2026-12-14 |
-| `/popular`                                 | no        | 221.0    | 232.1  | 2026-12-14 |
-| `/moderating`                              | no        | 221.0    | 232.1  | 2026-12-14 |
-| `/communities`                             | no        | 251.4    | 264.0  | 2026-12-14 |
-| `/resolve`                                 | no        | 219.7    | 230.7  | 2026-12-14 |
-| `/auth/sign-in`                            | no        | 219.7    | 230.7  | 2026-12-14 |
-| `/auth/sign-up`                            | no        | 220.6    | 231.7  | 2026-12-14 |
-| `/auth/sign-up?invite=<code>`              | no        | 220.6    | 231.7  | 2026-12-14 |
-| `/auth/reset`                              | no        | 219.7    | 230.7  | 2026-12-14 |
-| `/auth/reset?token=<mailed>`               | no        | 219.7    | 230.7  | 2026-12-14 |
-| `/auth/two-factor`                         | no        | 219.7    | 230.7  | 2026-12-14 |
-| `/auth/verify?token=<mailed>`              | no        | 219.7    | 230.7  | 2026-12-14 |
-| `/auth/verify`                             | yes       | 219.7    | 230.7  | 2026-12-14 |
-| `/invite/<code>`                           | no        | 219.7    | 230.7  | 2026-12-14 |
-| `/settings/account`                        | yes       | 219.7    | 230.7  | 2026-12-14 |
-| `/settings/security`                       | yes       | 220.6    | 231.7  | 2026-12-14 |
-| `/settings/blocks`                         | yes       | 237.9    | 249.8  | 2026-12-14 |
-| `/u/<handle>`                              | no        | 222.2    | 233.4  | 2026-12-14 |
-| `/u/<handle>/edit`                         | yes       | 220.9    | 232.0  | 2026-12-14 |
-| `/you`                                     | yes       | 219.7    | 230.7  | 2026-12-14 |
-| `/notifications`                           | yes       | 220.3    | 231.4  | 2026-12-14 |
-| `/saved`                                   | yes       | 221.0    | 232.1  | 2026-12-14 |
-| `/admin/registration`                      | yes       | 237.9    | 249.8  | 2026-12-14 |
-| `/c/<handle>`                              | no        | 222.4    | 233.6  | 2026-12-14 |
-| `/c/new`                                   | yes       | 222.9    | 234.1  | 2026-12-14 |
-| `/c/<handle>/edit`                         | yes       | 222.9    | 234.1  | 2026-12-14 |
-| `/admin/bans`                              | yes       | 239.3    | 251.3  | 2026-12-14 |
-| `/admin/peers`                             | yes       | 239.3    | 251.3  | 2026-12-14 |
-| `/modlog`                                  | no        | 219.7    | 230.7  | 2026-12-14 |
-| `/admin/reports`                           | yes       | 238.4    | 250.4  | 2026-12-14 |
-| `/admin/settings`                          | yes       | 291.4    | 306.0  | 2026-12-14 |
-| `/admin/pages`                             | yes       | 238.4    | 250.4  | 2026-12-14 |
-| `/admin/pages/<slug>/<language>`           | yes       | 228.8    | 240.3  | 2026-12-14 |
-| `/about`                                   | no        | 219.7    | 230.7  | 2026-12-14 |
-| `/instances`                               | no        | 219.7    | 230.7  | 2026-12-14 |
-| `/admin/media`                             | yes       | 246.9    | 259.3  | 2026-12-14 |
-| `/post/<id>`                               | no        | 254.6    | 267.4  | 2026-12-14 |
-| `/post/<id>/comments/<commentId>`          | no        | 221.6    | 232.7  | 2026-12-14 |
-| `/submit` (signed out, lands on sign-in)   | no        | 219.7    | 230.7  | 2026-12-14 |
-| `/submit` (`e2e/composer/payload.spec.ts`) | yes       | 274.5    | 288.3  | 2026-12-14 |
-| `/report?kind=post&id=<id>`                | yes       | 253.9    | 266.6  | 2026-12-14 |
-| `/report/sent?n=<number>`                  | yes       | 219.7    | 230.7  | 2026-12-14 |
-| `/kit`                                     | no        | 268.9    | 282.4  | 2026-12-14 |
+| `/`                                        | no        | 227.9    | 239.3  | 2026-12-14 |
+| `/local`                                   | no        | 227.9    | 239.3  | 2026-12-14 |
+| `/subscribed`                              | no        | 227.9    | 239.3  | 2026-12-14 |
+| `/moderating`                              | no        | 227.9    | 239.3  | 2026-12-14 |
+| `/communities`                             | no        | 258.3    | 271.3  | 2026-12-14 |
+| `/resolve`                                 | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/auth/sign-in`                            | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/auth/sign-up`                            | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/auth/sign-up?invite=<code>`              | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/auth/reset`                              | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/auth/reset?token=<mailed>`               | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/auth/two-factor`                         | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/auth/password`                           | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/auth/check`                              | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/auth/email?token=<any>`                  | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/auth/finish`                             | no        | 218.5    | 229.5  | 2026-12-14 |
+| `/auth/signed-in`                          | no        | 227.9    | 239.3  | 2026-12-14 |
+| `/auth/google?error=google.failed`         | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/auth/verify?token=<mailed>`              | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/auth/verify`                             | yes       | 217.7    | 228.6  | 2026-12-14 |
+| `/invite/<code>`                           | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/settings/account`                        | yes       | 217.7    | 228.6  | 2026-12-14 |
+| `/settings/security`                       | yes       | 218.5    | 229.5  | 2026-12-14 |
+| `/settings/api-tokens`                     | yes       | 223.2    | 234.4  | 2026-12-14 |
+| `/settings/api-tokens/new`                 | yes       | 282.1    | 296.3  | 2026-12-14 |
+| `/settings/blocks`                         | yes       | 235.8    | 247.6  | 2026-12-14 |
+| `/u/<handle>`                              | no        | 225.7    | 237.0  | 2026-12-14 |
+| `/u/<handle>/edit`                         | yes       | 218.9    | 229.9  | 2026-12-14 |
+| `/you`                                     | yes       | 217.7    | 228.6  | 2026-12-14 |
+| `/notifications`                           | yes       | 218.2    | 229.2  | 2026-12-14 |
+| `/saved`                                   | yes       | 227.9    | 239.3  | 2026-12-14 |
+| `/admin/registration`                      | yes       | 217.7    | 228.6  | 2026-12-14 |
+| `/admin/sign-in`                           | yes       | 218.2    | 229.2  | 2026-12-14 |
+| `/admin/sign-in/google`                    | yes       | 249.9    | 262.4  | 2026-12-14 |
+| `/c/<handle>`                              | no        | 229.3    | 240.8  | 2026-12-14 |
+| `/c/new`                                   | yes       | 219.8    | 230.8  | 2026-12-14 |
+| `/c/<handle>/edit`                         | yes       | 219.8    | 230.8  | 2026-12-14 |
+| `/c/<handle>/mods`                         | yes       | 224.6    | 235.9  | 2026-12-14 |
+| `/admin/bans`                              | yes       | 224.6    | 235.9  | 2026-12-14 |
+| `/admin/peers`                             | yes       | 224.6    | 235.9  | 2026-12-14 |
+| `/modlog`                                  | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/admin/reports`                           | yes       | 218.2    | 229.2  | 2026-12-14 |
+| `/admin/settings`                          | yes       | 289.3    | 303.8  | 2026-12-14 |
+| `/admin/custom-code`                       | yes       | 288.5    | 303.0  | 2026-12-14 |
+| `/admin/admins`                            | yes       | 218.2    | 229.2  | 2026-12-14 |
+| `/admin/pages`                             | yes       | 236.3    | 248.2  | 2026-12-14 |
+| `/admin/pages/<slug>/<language>`           | yes       | 226.8    | 238.2  | 2026-12-14 |
+| `/about`                                   | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/instances`                               | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/admin/media`                             | yes       | 227.1    | 238.5  | 2026-12-14 |
+| `/post/<id>`                               | no        | 234.6    | 246.4  | 2026-12-14 |
+| `/post/<id>/comments/<commentId>`          | no        | 233.6    | 245.3  | 2026-12-14 |
+| `/submit` (signed out, lands on sign-in)   | no        | 217.7    | 228.6  | 2026-12-14 |
+| `/submit` (`e2e/composer/payload.spec.ts`) | yes       | 272.1    | 285.8  | 2026-12-14 |
+| `/report?kind=post&id=<id>`                | yes       | 251.8    | 264.4  | 2026-12-14 |
+| `/report/sent?n=<number>`                  | yes       | 217.7    | 228.6  | 2026-12-14 |
+| `/kit`                                     | no        | 267.1    | 280.5  | 2026-12-14 |

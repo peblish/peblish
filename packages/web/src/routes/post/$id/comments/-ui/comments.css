@@ -33,26 +33,45 @@
     margin: var(--muxui-semantic-layout-tight-gap) 0 0;
     padding-inline-start: var(--muxui-semantic-layout-content-indent);
   }
-  .th-own {
+
+  /* The author's field in a comment's row (own.tsx), in place of its text and actions (the thread lines it up
+     with them): Save and Cancel under it. */
+  .th-edit {
+    display: grid;
+    gap: var(--muxui-semantic-layout-tight-gap);
+    padding-block: var(--muxui-semantic-layout-description-gap);
+  }
+  .th-edit__actions {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-start;
-    gap: var(--muxui-semantic-layout-control-gap) var(--muxui-semantic-layout-action-gap);
-    margin-block: var(--muxui-semantic-layout-group-gap);
+    gap: var(--muxui-semantic-layout-tight-gap);
   }
-  .th-own__edit {
-    flex: 1 1 100%;
+
+  /* While the field is open the docked reply bar steps aside (kept, with what was typed in it). */
+  .th-thread:has(.pb-comment[data-editing]) > .pb-reply {
+    display: none;
   }
-  .th-own form {
-    display: grid;
-    justify-items: start;
-    gap: var(--muxui-semantic-layout-control-gap);
+
+  /* Restore, and the question without scripts (?delete=), sit in the row's actions like its buttons. */
+  .th-restore,
+  .th-own-fallback {
+    display: contents;
   }
-  .th-own__edit form > * {
-    justify-self: stretch;
+  .th-ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--muxui-semantic-layout-dense-gap);
   }
-  .th-own__edit form > .th-own__save {
-    justify-self: start;
+  .th-ask > .muxui-text {
+    padding-inline-end: var(--muxui-semantic-layout-tight-gap);
+  }
+
+  /* Edit and Delete as links stand in for the menu without scripts: while scripts run, the page hydrates without them. */
+  @media (scripting: enabled) {
+    .th-own-fallback {
+      display: none;
+    }
   }
 
   /* The docked reply and its stand-in run the centre column's width, through the page's side padding, as
@@ -70,7 +89,7 @@
 
     /* The sort's buttons, the pager's links and the permalink page's trail, forms and links are 44px targets. */
     .th-sort,
-    :is(.th-trail, .th-own, .th-thread > .pb-pager) :is(.muxui-link, .muxui-button, .muxui-breadcrumbs__link) {
+    :is(.th-trail, .th-thread > .pb-pager) :is(.muxui-link, .muxui-button, .muxui-breadcrumbs__link) {
       display: inline-flex;
       align-items: center;
       min-inline-size: calc(var(--muxui-semantic-control-size-lg) + 2 * var(--muxui-semantic-layout-dense-gap));

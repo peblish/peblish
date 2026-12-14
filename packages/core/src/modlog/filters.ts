@@ -1,9 +1,10 @@
-import type { Uuid } from '@peblish/schema/ids';
+import { Uuid } from '@peblish/schema/ids';
 import type { ModlogFilter } from '@peblish/schema/modlog';
 import { and, desc, eq, gte, inArray, like, lt, or, sql, type SQL } from 'drizzle-orm';
 import { localInstance } from '../db/local-instance.ts';
 import type { Queryable } from '../db/read.ts';
 import { modlog } from '../db/tables/moderation.ts';
+import { isInstantText } from './instant.ts';
 
 // The modlog's WHERE clauses, shared by the plain read (read.ts) and the page (page.ts).
 
@@ -42,9 +43,10 @@ const actionMatch = (name: string): SQL => (name.endsWith('.*') ? like(modlog.ac
 /** The position after a row, as the page returns it in `next`: Postgres's own timestamp text (microseconds), then the id. */
 export const encodeCursor = (createdAt: string, id: Uuid): string => Buffer.from(`${createdAt}|${id}`).toString('base64url');
 
+/** A position from encodeCursor, or null (the page starts again) for anything else, a time that names no real instant included. */
 export function decodeCursor(cursor: string): { createdAt: string; id: Uuid } | null {
   const [createdAt, id, ...rest] = Buffer.from(cursor, 'base64url').toString().split('|');
-  if (!createdAt || !id || rest.length > 0 || !/^[0-9T:. +-]+$/.test(createdAt) || !/^[0-9a-f-]{36}$/.test(id)) return null;
+  if (!createdAt || !id || rest.length > 0 || !isInstantText(createdAt) || !Uuid.allows(id)) return null;
   return { createdAt, id };
 }
 
@@ -53,15 +55,18 @@ export const createdAtText = sql<string>`${modlog.createdAt}::text`;
 
 type Options = {
   viewer: ModlogViewer | null;
+  /** Only rows of these communities (a moderator's own view, moderator.ts); absent for every community. */
+  within?: readonly Uuid[];
   /** Leave out these parts of the filter: a facet's count ignores its own choice. */
   skip?: readonly ('community' | 'actions' | 'remote' | 'cursor')[];
 };
 
-export async function modlogConditions(filter: ModlogFilter, q: Queryable, { viewer, skip = [] }: Options): Promise<SQL[]> {
+export async function modlogConditions(filter: ModlogFilter, q: Queryable, { viewer, within, skip = [] }: Options): Promise<SQL[]> {
   const { id, communityId, actorId, action, actions, remote, cursor, since, until } = filter;
   const conditions: SQL[] = [];
   const visible = visibleTo(viewer);
   if (visible) conditions.push(visible);
+  if (within) conditions.push(within.length > 0 ? inArray(modlog.communityId, [...within]) : sql`false`);
   if (id) conditions.push(eq(modlog.id, id));
   if (communityId && !skip.includes('community')) conditions.push(eq(modlog.communityId, communityId));
   if (actorId) conditions.push(eq(modlog.actorId, actorId));

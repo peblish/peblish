@@ -382,7 +382,7 @@ describe('a reason kept out of the public modlog', () => {
   }
   const summaries = (documents: unknown[]) => JSON.stringify(documents).match(/"summary":"[^"]*"/g) ?? [];
 
-  test('never leaves: a removal, its restoration, a community ban, its unban and a site ban carry no summary, sent or served', async () => {
+  test('never leaves: a removal and its restoration carry an empty summary, a community ban, its unban and a site ban none, sent or served', async () => {
     const w = await world();
     const p = await boosted(w, w.alice);
     const remove = removal(w, p.apId, true, 'Statement of reasons, case 12');
@@ -400,7 +400,8 @@ describe('a reason kept out of the public modlog', () => {
       'Announce(Undo(Block))',
       'Block',
     ]);
-    expect(summaries(documents)).toEqual([]);
+    // The Delete, alone and inside the Undo: a Delete without a summary reads as the author's own.
+    expect(new Set(summaries(documents))).toEqual(new Set(['"summary":""']));
     expect(JSON.stringify(await db().select({ raw: activities.raw }).from(activities))).not.toMatch(/case 12|appeal|private/);
   });
 

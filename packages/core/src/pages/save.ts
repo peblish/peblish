@@ -7,10 +7,11 @@ import { pages } from './tables.ts';
 import { refusedAsResult, type Result } from '../identity/result.ts';
 import { defineMutation } from '../tx/mutation.ts';
 import { Refused } from '../tx/refused.ts';
+import { storable } from '../storable.ts';
 import { isPageLanguage, isPageSlug, type PageLanguage, type PageSlug } from './slugs.ts';
 
-/** A page's draft as saved: a title of 1 to 120 characters and Markdown up to the post limit (empty is fine). */
-export const PageDraft = type({ title: '1 <= string <= 120', bodyMd: `string <= ${markdownMaxLength}` });
+/** A page's draft as saved: a title of 1 to 120 characters and Markdown up to the post limit (empty is fine), neither with a NUL (storable.ts). */
+export const PageDraft = type({ title: storable.and('1 <= string <= 120'), bodyMd: storable.and(`string <= ${markdownMaxLength}`) });
 export type PageDraft = typeof PageDraft.infer;
 
 /**

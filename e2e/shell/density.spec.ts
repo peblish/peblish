@@ -1,10 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { skipWithoutKit } from '../support/kit.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
 
 // PostRow (PostCard) in three densities, the always-visible density control, and the display cookie:
 // the chosen density and scheme survive a reload and are in the server's HTML, so nothing flashes.
 test.beforeEach(({ request }) => skipWithoutKit(request));
+
+/** A visitor's dark mode switch at the sidebar's foot: a toggle button, pressed when dark. */
+const darkModeSwitch = (page: Page) => page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Dark mode' });
 
 test('the same post lays out differently in Card, Classic and Compact', async ({ page }) => {
   await gotoHydrated(page, '/kit');
@@ -87,9 +90,7 @@ test('two quick changes both reach the cookie, on a slow connection', async ({ p
   await session.send('Network.enable');
   await session.send('Network.emulateNetworkConditions', { offline: false, latency: 400, downloadThroughput: -1, uploadThroughput: -1 });
 
-  await page.getByRole('banner').getByRole('button', { name: 'Appearance' }).click();
-  await page.getByRole('radio', { name: 'Dark' }).click();
-  await page.keyboard.press('Escape');
+  await darkModeSwitch(page).click();
   await page.getByRole('radiogroup', { name: 'View' }).getByRole('radio', { name: 'Compact' }).click();
   const stored = async () => (await context.cookies()).find(({ name }) => name === 'peblish_prefs')?.value;
   await expect.poll(stored, { timeout: 10_000 }).toBe('density=compact&scheme=dark');
@@ -115,19 +116,23 @@ test('a page with scripts off still shows the stored density and scheme', async 
   await context.close();
 });
 
-test('the appearance popover changes the scheme, and it is stored', async ({ page, context }) => {
+test("a visitor's dark mode switch changes the scheme, and it is stored", async ({ page, context }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
   await gotoHydrated(page, '/kit');
-  await page.getByRole('banner').getByRole('button', { name: 'Appearance' }).click();
-  await page.getByRole('radio', { name: 'Dark' }).click();
+  const toggle = darkModeSwitch(page);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('html')).toHaveAttribute('data-scheme', 'dark');
   await expect(page.locator('html')).toHaveAttribute('data-muxui-color-scheme', 'dark');
   // Mux UI's own dark surface, not #000.
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe('rgb(0, 0, 0)');
   await expect.poll(async () => (await context.cookies()).find(({ name }) => name === 'peblish_prefs')?.value).toContain('scheme=dark');
-  await expect(page.getByRole('radio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true');
 
-  await page.getByRole('radio', { name: 'Light' }).click();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('html')).toHaveAttribute('data-muxui-color-scheme', 'light');
+  await expect.poll(async () => (await context.cookies()).find(({ name }) => name === 'peblish_prefs')?.value).toContain('scheme=light');
 });
 
 test('"system" follows the operating system before the first paint', async ({ browser, baseURL }) => {

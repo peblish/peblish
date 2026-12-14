@@ -5,7 +5,7 @@ import { actors } from './actors.ts';
 
 const subjectKindValues = ['user', 'actor', 'post', 'comment', 'media'] as const;
 
-/** Site settings by key (contract in @peblish/schema/site-settings); written only by lane ADM. */
+/** Site settings by key (contract in @peblish/schema/site-settings); written only by lane ADM. One row outside the contract, `google.sign_in`, is identity/google-config.ts's. */
 export const siteSettings = pgTable('site_settings', {
   key: text('key').primaryKey(),
   value: jsonb('value').notNull(),

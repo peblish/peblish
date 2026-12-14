@@ -1,11 +1,11 @@
 import type { SiteBanRow } from '@peblish/core/bans/read';
+import { Badge } from '@peblish/ui/components/badge';
 import { Button } from '@peblish/ui/components/button';
 import { Card } from '@peblish/ui/components/card';
 import { EmptyState } from '@peblish/ui/components/empty-state';
 import { BidiText, Handle } from '@peblish/ui/components/handle';
 import { Link } from '@peblish/ui/components/link';
 import { Notice } from '@peblish/ui/components/notice';
-import { Table } from '@peblish/ui/components/table';
 import { Text } from '@peblish/ui/components/text';
 import { TextField } from '@peblish/ui/components/text-field';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
@@ -22,8 +22,10 @@ import { NoEnterSubmit } from '../-no-enter-submit.tsx';
 import { type BansData, loadBans } from './-load.ts';
 import bansCss from './-ui/bans.css?url';
 import { headTitle } from '../../../shell/title.ts';
-import { AdminPage, ownHeaderWide } from '../-page.tsx';
-import { TableCard } from '../-table-card.tsx';
+import { AdminPage, ownHeader } from '../-page.tsx';
+import { adminPending } from '../-pending.tsx';
+import { AdminRow, AdminRows, Whole } from '../-rows.tsx';
+import { alwaysFresh } from '../../../shell/kept-pages.ts';
 
 // /admin/bans: the Bans tab (R2 pick admin-tabs). Who is banned from this instance, a form to
 // ban someone by handle (a person of ours, or one of a peer we hold) that first shows what the
@@ -47,9 +49,12 @@ const parseSearch = (raw: Record<string, unknown>): Search => {
 export const Route = createFileRoute('/admin/bans/')({
   validateSearch: parseSearch,
   loaderDeps: ({ search }) => (search.person === undefined ? {} : { person: search.person }),
+  // Always fresh (shell/kept-pages.ts): every arrival asks for the bans as they are now.
+  ...alwaysFresh,
   loader: ({ deps }) => loadBans({ data: deps }),
   head: (context) => ({ meta: headTitle(context, 'bans', 'title'), links: [{ rel: 'stylesheet', href: bansCss }] }),
-  staticData: ownHeaderWide,
+  staticData: ownHeader,
+  pendingComponent: adminPending((t) => t('bans', 'title'), 'list'),
   component: Bans,
   server: {
     handlers: {
@@ -191,50 +196,47 @@ function BansPage({
       {bans.length === 0 ? (
         <EmptyState title={t('bans', 'empty')} className="bans-empty" />
       ) : (
-        <TableCard label={t('bans', 'title')} className="bans-table" data-testid="bans-table">
-          <Table
-            aria-label={t('bans', 'title')}
-            columns={[
-              { id: 'person', label: t('bans', 'colPerson'), isRowHeader: true },
-              { id: 'home', label: t('bans', 'colHome') },
-              { id: 'reason', label: t('bans', 'colReason') },
-              { id: 'by', label: t('bans', 'colBy') },
-              { id: 'date', label: t('bans', 'colDate') },
-              { id: 'ends', label: t('bans', 'colEnds') },
-              { id: 'actions', label: t('bans', 'colActions') },
-            ]}
-            rows={bans.map((ban) => ({
-              id: ban.person.id,
-              values: {
-                person: (
-                  <Link href={userPath(ban.person)}>
-                    <Handle prefix="@" handle={ban.person.handle} />
-                  </Link>
-                ),
-                home: <BidiText text={ban.home} />,
-                reason: ban.reason ?? <Text color="muted">{t('bans', 'noReason')}</Text>,
-                by:
-                  ban.source === 'remote' ? (
-                    rich(t('bans', 'byPeer'), { host: <BidiText text={ban.home} /> })
-                  ) : ban.bannedBy ? (
-                    <Handle prefix="@" handle={ban.bannedBy.handle} />
-                  ) : (
-                    ''
-                  ),
-                date: date(ban.createdAt),
-                ends: ban.expiresAt ? date(ban.expiresAt) : t('bans', 'permanent'),
-                actions: (
-                  <Link
-                    href={`${adminPaths.bans}?${new URLSearchParams({ lift: ban.person.id })}#ban-lift`}
-                    aria-label={t('bans', 'liftFor', { handle: `@${ban.person.handle}` })}
-                  >
-                    {t('bans', 'lift')}
-                  </Link>
-                ),
-              },
-            }))}
-          />
-        </TableCard>
+        <AdminRows label={t('bans', 'title')} className="bans-list" testId="bans-list">
+          {bans.map((ban) => (
+            <AdminRow
+              key={ban.person.id}
+              testId="ban-row"
+              title={
+                <Link href={userPath(ban.person)}>
+                  <Handle prefix="@" handle={ban.person.handle} />
+                </Link>
+              }
+              full={`@${ban.person.handle}`}
+              status={
+                <Badge tone={ban.expiresAt ? 'warning' : 'danger'}>
+                  {ban.expiresAt ? t('bans', 'until', { date: date(ban.expiresAt) }) : t('bans', 'permanent')}
+                </Badge>
+              }
+              details={[
+                ban.source === 'remote' ? (
+                  rich(t('bans', 'byWho'), { who: rich(t('bans', 'byPeer'), { host: <BidiText text={ban.home} /> }) })
+                ) : ban.bannedBy ? (
+                  <Whole key="by" full={`@${ban.bannedBy.handle}`}>
+                    {rich(t('bans', 'byWho'), { who: <Handle prefix="@" handle={ban.bannedBy.handle} /> })}
+                  </Whole>
+                ) : null,
+                date(ban.createdAt),
+              ]}
+              end={
+                <Link
+                  href={`${adminPaths.bans}?${new URLSearchParams({ lift: ban.person.id })}#ban-lift`}
+                  aria-label={t('bans', 'liftFor', { handle: `@${ban.person.handle}` })}
+                >
+                  {t('bans', 'lift')}
+                </Link>
+              }
+            >
+              <Text as="p" size="sm" color={ban.reason ? undefined : 'muted'}>
+                {ban.reason ?? t('bans', 'noReason')}
+              </Text>
+            </AdminRow>
+          ))}
+        </AdminRows>
       )}
       {lifting && <LiftPanel key={lifting.person.id} ban={lifting} />}
       {wanted && !lifting && !lifted && (

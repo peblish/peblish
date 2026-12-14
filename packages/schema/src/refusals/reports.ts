@@ -4,7 +4,8 @@
 export const refusals = {
   'report.self': 'A person cannot report their own post, comment or account.',
   'report.category_invalid': 'The category is not one a report about this kind of target may use.',
-  'report.reason_required': 'The details are required (the category other, a removal explanation) or longer than the limit.',
+  'report.reason_required':
+    'The details are required (the category other, a removal explanation), longer than the limit, or hold a NUL character.',
   'report.forward_unavailable': 'The report cannot be sent to another instance: its category stays here, or no remote recipient exists.',
   'report.duplicate': 'The reporter already has an open report about this target.',
   'report.not_open': 'No open report matches: it was resolved, dismissed or routed already.',

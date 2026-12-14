@@ -6,6 +6,7 @@ import type { ReplyBarLabels } from '@peblish/ui/components/reply-bar';
 import type { VoteControlLabels } from '@peblish/ui/components/vote-control';
 import type { DensityControlLabels } from '@peblish/ui/density/density-control';
 import type { FieldLabels } from '@peblish/ui/components/field-problem';
+import type { MuxLabels } from '@peblish/ui/locale';
 import { useMemo } from 'react';
 import { useTranslate } from '../i18n/use-translate.ts';
 import { translate, translatePlural, type MessageKey } from '../i18n/translate.ts';
@@ -116,4 +117,63 @@ export function useFieldLabels(): FieldLabels {
       invalid: t('field.invalid'),
     };
   }, [locale]);
+}
+
+/** Mux UI's own strings, from the `ui` catalogue's `mux.*` keys; a Mux key renamed or left out of the catalogue fails the type check. */
+function buildMuxLabels(locale: string): Partial<MuxLabels> {
+  const t = (key: MessageKey<'ui'>) => translate(locale, 'ui', key);
+  return {
+    bannerDismiss: t('mux.bannerDismiss'),
+    bannerName: t('mux.bannerName'),
+    breadcrumbsName: t('mux.breadcrumbsName'),
+    comboBoxShowOptions: t('mux.comboBoxShowOptions'),
+    commandPaletteClear: t('mux.commandPaletteClear'),
+    commandPaletteClose: t('mux.commandPaletteClose'),
+    commandPaletteRemoveChip: t('mux.commandPaletteRemoveChip'),
+    commandPaletteResults: t('mux.commandPaletteResults'),
+    commandPaletteSearch: t('mux.commandPaletteSearch'),
+    dialogClose: t('mux.dialogClose'),
+    dropZonePrompt: t('mux.dropZonePrompt'),
+    fileTriggerLabel: t('mux.fileTriggerLabel'),
+    headerNavCloseNavigation: t('mux.headerNavCloseNavigation'),
+    headerNavNavigationName: t('mux.headerNavNavigationName'),
+    headerNavOpenNavigation: t('mux.headerNavOpenNavigation'),
+    progressBarLoading: t('mux.progressBarLoading'),
+    searchFieldClear: t('mux.searchFieldClear'),
+    sidebarAccountOffline: t('mux.sidebarAccountOffline'),
+    sidebarAccountOnline: t('mux.sidebarAccountOnline'),
+    sidebarAccountOptions: t('mux.sidebarAccountOptions'),
+    sidebarCloseNavigation: t('mux.sidebarCloseNavigation'),
+    sidebarDismiss: t('mux.sidebarDismiss'),
+    sidebarNavigationName: t('mux.sidebarNavigationName'),
+    sidebarOpenNavigation: t('mux.sidebarOpenNavigation'),
+    sidebarSearch: t('mux.sidebarSearch'),
+    sidebarToggle: t('mux.sidebarToggle'),
+    skeletonLoading: t('mux.skeletonLoading'),
+    tabsScrollDown: t('mux.tabsScrollDown'),
+    tabsScrollLeft: t('mux.tabsScrollLeft'),
+    tabsScrollRight: t('mux.tabsScrollRight'),
+    tabsScrollUp: t('mux.tabsScrollUp'),
+    toastDismiss: t('mux.toastDismiss'),
+    toastFallbackTitle: t('mux.toastFallbackTitle'),
+    toastRegion: t('mux.toastRegion'),
+  };
+}
+
+const muxTables = new Map<string, Partial<MuxLabels>>();
+
+/**
+ * The strings Mux UI writes itself (a dialog's close button, a toast's dismiss) in the request's language, for the
+ * root's LocaleProvider. One table per locale, made on first use and kept, so Mux gets the same object on every
+ * render. English gets none: the `mux.*` English entries mirror Mux's own defaults, which it uses already. Only the
+ * keys of the Mux components the app renders are there; the rest stay Mux's English.
+ */
+export function muxLabels(locale: string): Partial<MuxLabels> | undefined {
+  if (new Intl.Locale(locale).language === 'en') return undefined;
+  let table = muxTables.get(locale);
+  if (!table) {
+    table = buildMuxLabels(locale);
+    muxTables.set(locale, table);
+  }
+  return table;
 }

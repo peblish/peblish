@@ -73,7 +73,11 @@ async function onPost(event: Of<'post.created' | 'post.updated' | 'post.deleted'
   }
 }
 
-async function onComment(event: Of<'comment.created' | 'comment.updated' | 'comment.deleted'>, t: ConsumerTx, origin: string) {
+async function onComment(
+  event: Of<'comment.created' | 'comment.updated' | 'comment.deleted' | 'comment.restored'>,
+  t: ConsumerTx,
+  origin: string,
+) {
   const loaded = event.local ? await loadComment(t.db, origin, event.commentId) : null;
   if (!loaded) return;
   const { record, author, community } = loaded;
@@ -90,6 +94,12 @@ async function onComment(event: Of<'comment.created' | 'comment.updated' | 'comm
     }
     case 'comment.deleted':
       return publishInCommunity(t, context, remove(as, record.apId), { earlier: await mentionedBefore(t.db, record.apId) });
+    case 'comment.restored': {
+      // A comment deleted or removed again before we got here stays down; its Delete (or the removal's) follows.
+      if (!loaded.live) return;
+      const undo = undoDelete(as, await sentDeleteId(t, origin, record.apId, author.apId), record.apId);
+      return publishInCommunity(t, context, undo, { earlier: await mentionedBefore(t.db, record.apId) });
+    }
   }
 }
 
@@ -201,6 +211,7 @@ export const consumer = defineConsumer({
     'comment.created',
     'comment.updated',
     'comment.deleted',
+    'comment.restored',
     'vote.cast',
     'follow.requested',
     'follow.accepted',
@@ -221,6 +232,7 @@ export const consumer = defineConsumer({
       case 'comment.created':
       case 'comment.updated':
       case 'comment.deleted':
+      case 'comment.restored':
         return onComment(event, t, origin);
       case 'vote.cast':
         return onVote(event, t, origin);

@@ -97,17 +97,21 @@ test('an NSFW or NSFL flag set on a post by its author, or on a community; an ed
 
 test('a ban that removes content, in a community or site-wide; one that keeps it owes nothing', async () => {
   const w = await world();
-  expect(await banAs(w.admin, { communityId: w.community.id, targetActorId: w.author.id }, { removeContent: false })).toMatchObject({
+  expect(
+    await banAs(w.admin, { communityId: w.community.id, targetActorId: w.author.id }, { reason: 'Spam', removeContent: false }),
+  ).toMatchObject({
     ok: true,
   });
   await expectOwed([]);
   const other = await seedAccount(w.local, 'other');
-  expect(await banAs(w.admin, { communityId: w.community.id, targetActorId: other.id }, { removeContent: true })).toMatchObject({
+  expect(
+    await banAs(w.admin, { communityId: w.community.id, targetActorId: other.id }, { reason: 'Spam', removeContent: true }),
+  ).toMatchObject({
     ok: true,
   });
   expect(await owedAfterDrain()).toContain(actorTag(other.id));
   await writer().delete(edgePurges);
-  expect(await siteBanAs(w.admin, w.author.id, { removeContent: true })).toMatchObject({ ok: true });
+  expect(await siteBanAs(w.admin, w.author.id, { reason: 'Spam', removeContent: true })).toMatchObject({ ok: true });
   // The removal of each post and comment is its own event too.
   expect(await owedAfterDrain()).toContain(actorTag(w.author.id));
 });
@@ -129,7 +133,7 @@ test('a local account deleted, and a remote one deleted with its content', async
   expect(tags).toEqual(expect.arrayContaining([actorTag(remote.id), postTag(theirs.id)]));
 });
 
-test("a peer's media quarantined, purged or the peer blocked owes its domain's tag; approving owes nothing", async () => {
+test("a peer's media quarantined or the peer blocked owes its domain's tag; approving owes nothing", async () => {
   const w = await world();
   const peer = await seedInstance('lemmy.test', false);
   await writer().insert(peerControls).values({ instanceId: peer.id, media: 'approved' });
@@ -140,16 +144,14 @@ test("a peer's media quarantined, purged or the peer blocked owes its domain's t
   await expectOwed([]);
   expect(await updatePeerAs(w.admin, 'lemmy.test', { blocked: true })).toMatchObject({ ok: true });
   await expectOwed([hostTag('lemmy.test')]);
-  expect(await updatePeerAs(w.admin, 'lemmy.test', { blocked: false, purge: true })).toMatchObject({ ok: true });
+  expect(await updatePeerAs(w.admin, 'lemmy.test', { blocked: false, media: 'quarantined' })).toMatchObject({ ok: true });
   await expectOwed([hostTag('lemmy.test')]);
 });
 
-test('a host first seen as a new peer owes its tag in the transaction that writes its row; a known one owes nothing (item 7)', async () => {
+test('a host first seen as a new peer owes nothing: its media is shown, as it was while unknown', async () => {
   await world();
-  await tx((t) => ensureInstance(t.db, 'https://pics.example/u/x'));
-  expect((await owedRows(db())).map((row) => row.tag)).toEqual([hostTag('pics.example')]);
   await writer().delete(edgePurges);
-  await tx((t) => ensureInstance(t.db, 'https://pics.example/u/y'));
+  await tx((t) => ensureInstance(t.db, 'https://pics.example/u/x'));
   expect(await owedRows(db())).toEqual([]);
 });
 

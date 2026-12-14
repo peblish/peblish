@@ -1,6 +1,6 @@
 import type { Uuid } from '@peblish/schema/ids';
 import type { ActorRef, CommentView, Page, PostView } from '@peblish/schema/views';
-import { and, count, eq, getTableColumns, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, getTableColumns, gt, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { freshModerator } from '../authz/roles.ts';
 import { hideNsfw, type NsfwChoice } from '../communities/gate.ts';
 import { actorBlockedBy, blockOf } from '../blocks/predicate.ts';
@@ -11,11 +11,11 @@ import { authUser } from '../db/tables/auth.ts';
 import { comments, posts, votes } from '../db/tables/content.ts';
 import { instances } from '../db/tables/instances.ts';
 import { communityModerators } from '../db/tables/moderation.ts';
-import { communityRemovals } from '../moderation/tables.ts';
+import { communityBans, communityRemovals } from '../moderation/tables.ts';
 import { decodeCursor, encodeCursor, type Cursor } from '../feeds/cursor.ts';
 import { defaultPageSize, maxPageSize } from '../feeds/input.ts';
 import { visible } from '../feeds/read.ts';
-import { ageClear } from '../posts/feed-predicate.ts';
+import { ageClear, shownByChoice } from '../posts/feed-predicate.ts';
 import { commentPermalink } from '../posts/permalink.ts';
 import { postViews, type PostBody, type Viewer } from '../posts/read.ts';
 import type { ProfileSort, ProfileTab } from './input.ts';
@@ -114,6 +114,99 @@ async function moderatedWith(q: Queryable, viewerId: Uuid, personId: Uuid): Prom
   return rows.map(refOf);
 }
 
+/** The most communities `liftableBans` lists. */
+export const liftableBansMax = 25;
+
+/**
+ * Communities where `personId` is banned now and the viewer may lift it, by the rule of mod.unban
+ * (authz/actions/moderation.ts's `member(false)`): a ban that has not expired, in a community that is
+ * neither deleted nor removed, which a site admin may lift anywhere and a moderator in a community they
+ * moderate and are not banned from themselves. By name, at most `liftableBansMax`. Not part of
+ * readProfile, which name cards read too: the profile page asks for it on its own.
+ */
+export async function liftableBans(viewer: NonNullable<Viewer>, personId: Uuid, q: Queryable = db()): Promise<ActorRef[]> {
+  if (viewer.actorId === personId) return [];
+  const admin = viewer.siteRole === 'admin';
+  const rows = await q
+    .select({
+      id: actors.id,
+      apId: actors.apId,
+      kind: actors.kind,
+      name: actors.name,
+      displayName: actors.displayName,
+      local: actors.local,
+      domain: instances.domain,
+    })
+    .from(communityBans)
+    .innerJoin(actors, eq(actors.id, communityBans.communityId))
+    .innerJoin(instances, eq(instances.id, actors.instanceId))
+    .where(
+      and(
+        eq(communityBans.actorId, personId),
+        or(isNull(communityBans.expiresAt), gt(communityBans.expiresAt, sql`now()`)),
+        eq(actors.kind, 'Group'),
+        isNull(actors.deletedAt),
+        // The age gate moderatedCommunities applies: a sensitive community only once the viewer declared 16+.
+        ageClear(sql`(${actors.sensitive} or ${actors.nsfl})`, { actorId: viewer.actorId }),
+        sql`not exists (select 1 from ${communityRemovals} where ${communityRemovals.communityId} = ${actors.id})`,
+        admin
+          ? undefined
+          : and(
+              sql`exists (select 1 from ${communityModerators} where ${communityModerators.communityId} = ${actors.id} and ${communityModerators.moderatorId} = ${viewer.actorId} and ${freshModerator})`,
+              sql`not exists (
+                select 1 from ${communityBans} as own_ban
+                where own_ban.community_id = ${actors.id} and own_ban.actor_id = ${viewer.actorId}
+                  and (own_ban.expires_at is null or own_ban.expires_at > now())
+              )`,
+            ),
+      ),
+    )
+    .orderBy(actors.name)
+    .limit(liftableBansMax);
+  return rows.map(refOf);
+}
+
+/** The Person or Service rows a parsed handle may name: the name in any case, on this instance or the named host. */
+const personNamed = (parsed: { name: string; host: string | null }) =>
+  and(
+    inArray(actors.kind, ['Person', 'Service']),
+    sql`lower(${actors.name}) = ${parsed.name.toLowerCase()}`,
+    parsed.host === null ? eq(instances.local, true) : eq(instances.domain, parsed.host),
+  );
+
+/**
+ * Of personNamed's rows (ordered as findCommunityId orders, oldest first), the one spelled exactly as
+ * asked, else the first: two remote names may differ only in case.
+ */
+const exactFirst = <Row extends { name: string }>(found: Row[], name: string): Row | undefined =>
+  found.find((candidate) => candidate.name === name) ?? found[0];
+
+/**
+ * The person a handle names, by readProfile's rule, and whether the account is deleted: none of the
+ * profile's counts, badges or text (a feed's Atom document, which only needs to know they exist).
+ */
+export async function findPerson(handle: string, q: Queryable = db()): Promise<{ actor: ActorRef; deleted: boolean } | null> {
+  const parsed = parseHandle(handle);
+  if (!parsed) return null;
+  const found = await q
+    .select({
+      id: actors.id,
+      apId: actors.apId,
+      kind: actors.kind,
+      name: actors.name,
+      displayName: actors.displayName,
+      local: actors.local,
+      domain: instances.domain,
+      deletedAt: actors.deletedAt,
+    })
+    .from(actors)
+    .innerJoin(instances, eq(instances.id, actors.instanceId))
+    .where(personNamed(parsed))
+    .orderBy(asc(actors.createdAt), asc(actors.id));
+  const row = exactFirst(found, parsed.name);
+  return row ? { actor: refOf(row), deleted: row.deletedAt !== null } : null;
+}
+
 /**
  * The profile of a Person or a Service (a bot) by handle: `name` for a local one, `name@host`
  * for a remote one already stored here. Null for an unknown handle, a community or the
@@ -138,14 +231,9 @@ export async function readProfile(
     .from(actors)
     .innerJoin(instances, eq(instances.id, actors.instanceId))
     .leftJoin(authUser, eq(authUser.id, actors.userId))
-    .where(
-      and(
-        inArray(actors.kind, ['Person', 'Service']),
-        sql`lower(${actors.name}) = ${parsed.name.toLowerCase()}`,
-        parsed.host === null ? eq(instances.local, true) : eq(instances.domain, parsed.host),
-      ),
-    );
-  const row = found.find((candidate) => candidate.name === parsed.name) ?? found[0];
+    .where(personNamed(parsed))
+    .orderBy(asc(actors.createdAt), asc(actors.id));
+  const row = exactFirst(found, parsed.name);
   if (!row) return null;
 
   const deleted = row.deletedAt !== null;
@@ -201,6 +289,12 @@ export type ActivityRequest = {
   limit?: number;
   /** The browser's Hide NSFW choice (default: hide), for comments; posts carry their own cover, as in a feed. */
   nsfw?: NsfwChoice;
+  /**
+   * A Hide NSFW choice for the Posts tab too. Absent (the website), it lists every post the
+   * viewer's declaration allows, each under its own cover; the API passes its caller's choice,
+   * so every post it lists can be opened with the same choice.
+   */
+  postsNsfw?: NsfwChoice;
 };
 
 /** What orders an item and continues after it. */
@@ -230,6 +324,8 @@ const shownPosts = (personId: Uuid, viewer: Viewer, asOf: number): SQL[] => visi
 function postsQuery(q: Queryable, request: ActivityRequest, viewer: Viewer, cursor: Cursor | null, asOf: number, want: number) {
   const columns = { published: sql`${posts.publishedAt}`, score: sql`(${posts.upvotes} - ${posts.downvotes})`, id: sql`${posts.id}` };
   const conditions = shownPosts(request.personId, viewer, asOf);
+  const chosen = request.postsNsfw && shownByChoice(request.postsNsfw);
+  if (chosen) conditions.push(chosen);
   const next = after(cursor, request.sort, columns);
   if (next) conditions.push(next);
   return q
@@ -252,21 +348,6 @@ async function postsPage(q: Queryable, request: ActivityRequest, viewer: Viewer,
 }
 
 /**
- * Comments under a sensitive or NSFL post or community, unless this browser shows that
- * community (Show always, or Show once for it). `visible` already keeps them from signed-out
- * and undeclared viewers; this is Hide NSFW for declared ones, as the post page applies it. A
- * comment has no cover to put its text behind, so a hidden one is not listed.
- */
-function nsfwShown(nsfw: NsfwChoice): SQL | undefined {
-  if (nsfw.always) return undefined;
-  const clear = sql`not (${posts.sensitive} or ${posts.nsfl} or exists (
-    select 1 from ${actors} as comment_community
-    where comment_community.id = ${posts.communityId} and (comment_community.sensitive or comment_community.nsfl)
-  ))`;
-  return nsfw.once.length === 0 ? clear : sql`(${clear} or ${inArray(posts.communityId, [...nsfw.once])})`;
-}
-
-/**
  * The person's live comments on posts the viewer may see, under Hide NSFW (the Comments tab and
  * its count); `posts` joined. `visible` applies the viewer's blocks to the post; the comment's own
  * author is checked too (actorBlockedBy: the person, or their instance), since a blocked person's
@@ -286,9 +367,14 @@ function ownComments(personId: Uuid, viewer: Viewer): SQL[] {
   return conditions;
 }
 
-/** shownComments's conditions on the comment's post: the viewer may see it, under Hide NSFW. */
+/**
+ * shownComments's conditions on the comment's post: the viewer may see it, under Hide NSFW.
+ * `visible` already keeps comments under a sensitive or NSFL post or community from signed-out
+ * and undeclared viewers; shownByChoice is Hide NSFW for declared ones, as the post page applies
+ * it. A comment has no cover to put its text behind, so a hidden one is not listed.
+ */
 function onShownPosts(viewer: Viewer, asOf: number, nsfw: NsfwChoice): SQL[] {
-  const shown = nsfwShown(nsfw);
+  const shown = shownByChoice(nsfw);
   return [...visible('all', viewer, asOf), ...(shown ? [shown] : [])];
 }
 

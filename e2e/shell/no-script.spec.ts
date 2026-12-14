@@ -24,7 +24,7 @@ function seedAdmin() {
 
 /** Signs in through the plain forms, as a browser without scripts does. */
 async function signInWithoutScripts(page: Page, admin: ReturnType<typeof seedAdmin>) {
-  await page.goto('/auth/sign-in');
+  await page.goto('/auth/password');
   await page.getByLabel('Email or handle').fill(`@${admin.name}`);
   await page.getByLabel('Password', { exact: true }).fill(admin.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -59,7 +59,7 @@ for (const [layout, viewport] of [
       // same name, to the account list under the page. A phone has no header: the list is under the page,
       // after the navigation, and You in the bottom bar is the You page.
       await expect(page.getByRole('button', { name: `Account: ${admin.name}` })).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Appearance' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Dark mode' })).toHaveCount(0);
       const account = banner.getByRole('link', { name: `Account: ${admin.name}` });
       if (layout === 'desktop') await expect(account).toBeVisible();
       else {
@@ -138,12 +138,14 @@ test("folded with scripts off, the rail keeps the site's pages, since its foot m
     await expect(side).toHaveAttribute('data-muxui-collapsed', '');
     await expect(side.getByRole('link', { name: 'Privacy' })).toBeVisible();
     await expect(side.locator('.pb-side__foot')).toBeHidden();
+    // Nor the dark mode switch's foot, which needs scripts too.
+    await expect(side.locator('.pb-side__theme')).toBeHidden();
   });
 });
 
 test('with scripts on, the account list and the no-script link are not shown and the menu is', async ({ page }) => {
   const admin = seedAdmin();
-  await gotoHydrated(page, '/auth/sign-in');
+  await gotoHydrated(page, '/auth/password');
   await page.getByLabel('Email or handle').fill(`@${admin.name}`);
   await page.getByLabel('Password', { exact: true }).fill(admin.password);
   await page.getByRole('button', { name: 'Sign in' }).click();

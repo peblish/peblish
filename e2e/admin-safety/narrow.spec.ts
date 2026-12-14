@@ -4,11 +4,11 @@ import { seedWorld, signedInAdmin, type World } from '../modlog/support.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
 import { postFromPage, seedSafetyRows } from './support.ts';
 
-// On a phone the Bans, Peers and Media tables and the report queue scroll inside their own card;
-// the page itself never scrolls sideways. A visually hidden label in a Mux Table is absolutely
-// positioned, so a card without its own positioning lets it escape and widen the page. The spec
-// seeds every row it measures (a peer, a site ban, a blocked hash, a quarantined upload and a
-// report), so it passes alone on an empty database and in any order.
+// The staff lists (Invites, Bans, the report queue, Peers, Media's Blocked hashes) are two-line rows
+// (admin/-rows.tsx) that fit the column: on a phone and on a computer every row stays inside it and
+// the page never scrolls sideways. The spec seeds every row it measures (a peer, a site ban, a
+// blocked hash, a quarantined upload and a report), so it passes alone on an empty database and in
+// any order.
 test.skip(Boolean(process.env.BASE_URL), 'needs the lane database and bucket for its seeds');
 
 let world: World;
@@ -51,77 +51,47 @@ const pages = [
 ];
 
 for (const width of [375, 320]) {
-  test(`at ${width}px the admin safety pages do not scroll sideways`, async ({ browser }) => {
+  test(`at ${width}px the admin safety pages do not scroll sideways, and each list's rows stay in the window`, async ({ browser }) => {
     test.setTimeout(90_000);
     const page = await (await browser.newContext({ storageState: session, viewport: { width, height: 800 } })).newPage();
     for (const path of pages) {
       await gotoHydrated(page, path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       const geometry = await page.evaluate(() => {
-        const tables = [...document.querySelectorAll('main .muxui-table')].map((table) => {
-          const card = table.parentElement!;
-          const box = card.getBoundingClientRect();
-          return { left: box.left, right: box.right, scrollsInside: card.scrollWidth > card.clientWidth };
-        });
+        const lists = [...document.querySelectorAll('main .adm-rows')].map((list) => ({
+          named: Boolean(list.getAttribute('aria-label')),
+          rows: list.children.length,
+          edges: [...list.children].map((row) => {
+            const box = row.getBoundingClientRect();
+            return [box.left, box.right];
+          }),
+        }));
         window.scrollTo(10_000, 0);
-        return { scroll: document.scrollingElement!.scrollWidth, scrolledBy: window.scrollX, width: window.innerWidth, tables };
+        return { scroll: document.scrollingElement!.scrollWidth, scrolledBy: window.scrollX, width: window.innerWidth, lists };
       });
       expect(geometry.scroll, path).toBeLessThanOrEqual(geometry.width);
       expect(geometry.scrolledBy, path).toBe(0);
-      // The review queue is a list, not a table: its seeded row is listed.
+      // The review queue is a list of its own, not a staff list: its seeded row is listed.
       if (path === '/admin/media?section=review') await expect(page.getByTestId('quarantine-row').first()).toBeVisible();
       else {
-        expect(geometry.tables.length, path).toBeGreaterThan(0);
-        expect(
-          geometry.tables.every((box) => box.scrollsInside),
-          path,
-        ).toBe(true);
-      }
-      for (const box of geometry.tables) {
-        expect(box.left, path).toBeGreaterThanOrEqual(0);
-        expect(box.right, path).toBeLessThanOrEqual(geometry.width);
-      }
-      // A card that scrolls is a region named like its table, and a keyboard stop (TableCard).
-      const grids = await page.getByRole('main').getByRole('grid').all();
-      expect(grids.length, path).toBe(geometry.tables.length);
-      for (const table of grids) {
-        const name = await table.getAttribute('aria-label');
-        const card = page.getByRole('region', { name: name!, exact: true });
-        await expect(card, path).toHaveAttribute('tabindex', '0');
-        await expect(card.getByRole('grid'), path).toHaveCount(1);
+        expect(geometry.lists.length, path).toBeGreaterThan(0);
+        for (const list of geometry.lists) {
+          expect(list.named, path).toBe(true);
+          expect(list.rows, path).toBeGreaterThan(0);
+          for (const [left, right] of list.edges) {
+            expect(left, path).toBeGreaterThanOrEqual(0);
+            expect(right, path).toBeLessThanOrEqual(geometry.width);
+          }
+        }
       }
     }
     await page.context().close();
   });
 }
 
-// The queue's card scrolls by keyboard on a phone; on a computer, where it fits, it is no stop.
-test('the report queue’s card is a keyboard stop only while it scrolls', async ({ browser }) => {
-  test.setTimeout(90_000);
-  const page = await (await browser.newContext({ storageState: session, viewport: { width: 375, height: 800 } })).newPage();
-  await gotoHydrated(page, '/admin/reports');
-  // The queue is grouped by community, one table each, named for its community: the first one's card.
-  const card = page.getByRole('region', { name: /^Reports in / }).first();
-  await expect(card).toHaveAttribute('tabindex', '0');
-  await card.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect.poll(() => card.evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(card).not.toHaveAttribute('tabindex');
-  // The server's page has no stop: the browser adds it when it measures.
-  const plain = await (
-    await browser.newContext({ storageState: session, viewport: { width: 375, height: 800 }, javaScriptEnabled: false })
-  ).newPage();
-  await plain.goto('/admin/reports');
-  await expect(plain.getByRole('region', { name: /^Reports in / }).first()).not.toHaveAttribute('tabindex');
-  await plain.context().close();
-  await page.context().close();
-});
-
 // The staff pages in the Commons frame: the page's name is the h1 in the frame's view header, the admin
 // tabs sit under it, and the rail holds the queue's communities and the modlog's filters beside a page
-// wide enough for it (the queue's wide centre and the rail need a 1600px window with the sidebar open);
-// where the rail gives way the modlog's filters show in the page.
+// wide enough for it; where the rail gives way the modlog's filters show in the page.
 test('the report queue and the modlog put their name in the view header and their places in the rail', async ({ browser }) => {
   test.setTimeout(90_000);
   const page = await (await browser.newContext({ storageState: session, viewport: { width: 1600, height: 900 } })).newPage();
@@ -176,11 +146,11 @@ test('a community chosen in the queue’s rail is the inline filter’s choice, 
   await page.context().close();
 });
 
-// At 1440 with the sidebar open the rail gives way (the queue's wide centre needs 1600): the inline filter
+// At 1080 the rail gives way even beside the folded sidebar (the page is narrower than 62rem): the inline filter
 // is the way to choose a community there, and Apply keeps the choice.
-test('at 1440px the queue’s inline filter chooses a community where the rail has given way', async ({ browser }) => {
+test('at 1080px the queue’s inline filter chooses a community where the rail has given way', async ({ browser }) => {
   test.setTimeout(90_000);
-  const page = await (await browser.newContext({ storageState: session, viewport: { width: 1440, height: 900 } })).newPage();
+  const page = await (await browser.newContext({ storageState: session, viewport: { width: 1080, height: 900 } })).newPage();
   await gotoHydrated(page, '/admin/reports');
   await expect(page.getByRole('complementary', { name: 'About this place' })).toBeHidden();
   const select = page.getByRole('main').getByRole('combobox', { name: 'Community' });
@@ -194,86 +164,59 @@ test('at 1440px the queue’s inline filter chooses a community where the rail h
   await page.context().close();
 });
 
-// On a computer the page never scrolls sideways, and each staff table either sits whole or scrolls inside its
-// card, a region named like its table that is a keyboard stop while it overflows (TableCard). With the sidebar
-// following the window (open at 1440 and 1280, folded at 1100) every table sits whole in the centre. At 1100
-// with the sidebar opened by hand the centre is narrower, and a table wider than it scrolls inside its card.
-// The spec seeds every table but the site pages list, which may hold nothing yet. The fold follows the window
-// from the page that is open when it narrows, and its cookie tells the server how to draw the next page, so
-// each state waits for the cookie and every page is measured with the fold it calls for.
-test('on a computer the page never scrolls sideways: the tables sit whole beside the sidebar as the window has it, and at 1100px beside the open sidebar a wider one scrolls in its named card, a keyboard stop', async ({
+// On a computer every admin tab keeps the site's one column: the centre column (between its hairlines, a rail's
+// left out) is as wide as Settings' and has its edges, at 1440 and 1280 with the sidebar open and folded. Beside
+// the report queue's rail it slides left where the rail would pass the page's gutter (shell.css), never wider. The
+// page never scrolls sideways, and every row of a staff list stays inside the column. The site pages list is a
+// table still (e2e/admin/staff-tables.serial.spec.ts), which may hold nothing yet. Each fold is the viewer's
+// choice, in the cookie the server draws by.
+test('on a computer every admin tab has the column of Settings and never scrolls sideways, and each list keeps its rows in the column', async ({
   browser,
+  baseURL,
 }) => {
   test.setTimeout(150_000);
-  const page = await (await browser.newContext({ storageState: session, viewport: { width: 1440, height: 900 } })).newPage();
-  const tables = {
-    '/admin/bans': true,
-    '/admin/peers': true,
-    '/admin/reports': true,
-    '/admin/media?section=hashes': true,
-    // Pages are seeded in e2e/admin/staff-tables.serial.spec.ts: a fresh instance has none (pages.serial).
-    '/admin/pages': false,
-    '/admin/registration': true,
-  };
-  const fold = async () => (await page.context().cookies()).find((cookie) => cookie.name === 'peblish_side')?.value ?? '';
-  /** The page's sideways overflow, and each table's card: how far it overflows, its role, its name and its stop. */
-  const measure = () =>
-    page.evaluate(() => ({
-      page: document.scrollingElement!.scrollWidth - window.innerWidth,
-      cards: [...document.querySelectorAll('main .muxui-table')].map((table) => {
-        const card = table.parentElement!;
-        return {
-          over: card.scrollWidth - card.clientWidth,
-          role: card.getAttribute('role'),
-          named: Boolean(card.getAttribute('aria-label')),
-          stop: card.getAttribute('tabindex'),
-        };
-      }),
-    }));
-
-  for (const width of [1440, 1280, 1100]) {
-    await page.setViewportSize({ width, height: 900 });
-    // WIDE_AT in packages/web/src/shell/side-state.ts.
-    await expect.poll(fold).toBe(width < 1264 ? 'narrow' : '');
-    for (const [path, seeded] of Object.entries(tables)) {
-      await gotoHydrated(page, path);
-      const geometry = await measure();
-      if (seeded) expect(geometry.cards.length, `${path} at ${width}px`).toBeGreaterThan(0);
-      expect(geometry, `${path} at ${width}px`).toEqual({
-        page: 0,
-        cards: geometry.cards.map(() => ({ over: 0, role: 'region', named: true, stop: null })),
-      });
+  const lists = ['/admin/bans', '/admin/peers', '/admin/reports', '/admin/media?section=hashes', '/admin/pages', '/admin/registration'];
+  for (const width of [1440, 1280])
+    for (const side of ['open', 'rail'] as const) {
+      const context = await browser.newContext({ storageState: session, viewport: { width, height: 900 } });
+      await context.addCookies([{ name: 'peblish_side', value: side, url: baseURL! }]);
+      const page = await context.newPage();
+      /** The page's sideways overflow, the centre column's edges, its list rows, and whether every one stays in the column. */
+      const measure = () =>
+        page.evaluate(() => {
+          const frame = document.querySelector('#pb-main')!;
+          const left = frame.getBoundingClientRect().left;
+          const column = parseFloat(getComputedStyle(frame).gridTemplateColumns.split(' ')[0]!) + 2;
+          const rows = [...document.querySelectorAll('main .adm-rows > li')];
+          return {
+            page: document.scrollingElement!.scrollWidth - window.innerWidth,
+            column: { left: Math.round(left), width: Math.round(column) },
+            rail: Boolean(frame.querySelector(':scope > .pb-rail')?.getClientRects().length),
+            rows: rows.length,
+            inside: rows.every((row) => {
+              const box = row.getBoundingClientRect();
+              return box.left >= left && box.right <= left + column;
+            }),
+          };
+        });
+      await gotoHydrated(page, '/admin/settings');
+      const { column } = await measure();
+      for (const path of lists) {
+        const at = `${path} at ${width}px, sidebar ${side}`;
+        await gotoHydrated(page, path);
+        await expect(page.getByRole('button', { name: 'Sidebar', exact: true })).toHaveAttribute('aria-expanded', String(side === 'open'));
+        const { rows, ...geometry } = await measure();
+        // Every list but the site pages' (a table, which may hold nothing) has the beforeAll's seeded rows to measure.
+        if (path !== '/admin/pages') expect(rows, at).toBeGreaterThan(0);
+        expect(geometry, at).toEqual({
+          page: 0,
+          column: { left: geometry.rail ? Math.min(geometry.column.left, column.left) : column.left, width: column.width },
+          rail: geometry.rail,
+          inside: true,
+        });
+      }
+      await context.close();
     }
-  }
-
-  // At 1100 the sidebar opened by hand: the chosen fold is kept in the cookie, and the server draws each page open.
-  await page.getByRole('button', { name: 'Sidebar', exact: true }).click();
-  await expect.poll(fold).toBe('open');
-  let scrolled = 0;
-  for (const [path, seeded] of Object.entries(tables)) {
-    await gotoHydrated(page, path);
-    await expect(page.getByRole('button', { name: 'Sidebar', exact: true })).toHaveAttribute('aria-expanded', 'true');
-    // A card takes its stop once the browser has measured it, an effect after hydration: measured until it has.
-    let geometry = await measure();
-    await expect(async () => {
-      geometry = await measure();
-      if (seeded) expect(geometry.cards.length, `${path} open at 1100px`).toBeGreaterThan(0);
-      expect(geometry, `${path} open at 1100px`).toEqual({
-        page: 0,
-        cards: geometry.cards.map(({ over }) => ({ over, role: 'region', named: true, stop: over > 0 ? '0' : null })),
-      });
-    }).toPass({ timeout: 5_000 });
-    const wide = geometry.cards.findIndex(({ over }) => over > 0);
-    if (wide < 0) continue;
-    scrolled += 1;
-    // The arrow keys scroll it from its stop.
-    const card = page.locator('main .muxui-table').nth(wide).locator('..');
-    await card.focus();
-    await page.keyboard.press('ArrowRight');
-    await expect.poll(() => card.evaluate((node) => node.scrollLeft), `${path} open at 1100px`).toBeGreaterThan(0);
-  }
-  expect(scrolled, 'a table wider than the centre beside the open sidebar').toBeGreaterThan(0);
-  await page.context().close();
 });
 
 for (const width of [320, 390]) {
@@ -281,7 +224,7 @@ for (const width of [320, 390]) {
     test.setTimeout(90_000);
     const page = await (await browser.newContext({ storageState: session, viewport: { width, height: 800 } })).newPage();
     await gotoHydrated(page, '/admin/reports');
-    const links = page.locator('.rq-table').getByRole('link', { name: /^(Open|Show|Hide|Reporters and details)$/ });
+    const links = page.locator('.rq-list').getByRole('link', { name: /^(Open|Show|Hide|Reporters and details)$/ });
     const sizes = await links.evaluateAll((nodes) =>
       nodes.map((node) => {
         const box = node.getBoundingClientRect();

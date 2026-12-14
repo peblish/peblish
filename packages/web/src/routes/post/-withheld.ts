@@ -46,9 +46,11 @@ export function commentForViewer(view: CommentView, moderator: boolean): Comment
   return { ...view, apId: '', author: withheldAuthor, authorBadge: null, contentHtml: null };
 }
 
-/** The word a tombstone's row prints (the thread's rule: both flags read as removed), for the reply bar to say the same. */
-export const tombstoneWord = (comment: Pick<CommentView, 'removed' | 'deleted'>, labels: { removed: string; deleted: string }) =>
-  comment.removed ? labels.removed : labels.deleted;
+/** The words a tombstone's row prints (the thread's rule: both flags read as removed), for the reply bar to say the same. */
+export const tombstoneWord = (
+  comment: Pick<CommentView, 'removed' | 'deleted' | 'mine'>,
+  labels: { removed: string; deleted: string; deletedMine?: string | undefined },
+) => (comment.removed ? labels.removed : comment.mine && labels.deletedMine ? labels.deletedMine : labels.deleted);
 
 /**
  * How the reply bar names the comment it answers: a tombstone by the word its row prints, for
@@ -56,7 +58,7 @@ export const tombstoneWord = (comment: Pick<CommentView, 'removed' | 'deleted'>,
  * handle as `handle` formats it.
  */
 export const replyTargetName = (
-  comment: Pick<CommentView, 'removed' | 'deleted' | 'author'>,
-  labels: { removed: string; deleted: string },
+  comment: Pick<CommentView, 'removed' | 'deleted' | 'mine' | 'author'>,
+  labels: { removed: string; deleted: string; deletedMine?: string | undefined },
   handle: (raw: string) => string,
 ) => (tombstone(comment) || isWithheld(comment.author) ? tombstoneWord(comment, labels) : handle(comment.author.handle));

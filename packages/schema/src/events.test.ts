@@ -40,6 +40,11 @@ describe('outbox event union', () => {
     expect(parseEvent(JSON.parse(JSON.stringify(created)))).toEqual(created);
   });
 
+  test('parses a settings change that names a key since taken out of the contract (site.width)', () => {
+    const changed = { type: 'settings.updated', v: 1, keys: ['site.width'], actorId: created.authorId, modlogId: created.postId };
+    expect(parseEvent(changed)).toEqual(changed);
+  });
+
   test('rejects unknown types, unknown versions and missing fields', () => {
     expect(() => parseEvent({ ...created, type: 'post.exploded' })).toThrow(/unknown event type/);
     expect(() => parseEvent({ ...created, v: 2 })).toThrow();

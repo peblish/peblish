@@ -4,8 +4,8 @@ import { expect, test } from '@playwright/test';
 import { landed, signIn } from '../auth/support.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
 
-// The Commons post page on the lane database: its view header, the exact date and time in the meta line and the
-// rail, Share and Copy link, the spoiler badge, and the gate standing in for a sensitive post. The thread under it
+// The Commons post page on the lane database: its view header, a feed row's age in the meta line and the exact
+// date and time in the rail (or the info button's panel), Share and Copy link, the spoiler badge, and the gate standing in for a sensitive post. The thread under it
 // is e2e/comments' (thread.spec.ts); the page's reading, voting and the author's actions are post.spec.ts's.
 test.skip(Boolean(process.env.BASE_URL), 'needs the lane database for its seed (DATABASE_URL)');
 test.describe.configure({ mode: 'serial' });
@@ -30,19 +30,34 @@ test.beforeAll(() => {
 const url = (id: string) => `/post/${id}`;
 const header = (handle: string) => ({ name: `Post in !${handle}` });
 
-test('the view header names the community, and the meta line and the rail give the exact date and time', async ({ page }) => {
+test('the view header names the community, the meta line gives the age as a feed row does, and the rail the exact date and time', async ({
+  page,
+}) => {
   // Wide enough for the rail beside the centre column and the open sidebar.
   await page.setViewportSize({ width: 1440, height: 900 });
   await gotoHydrated(page, url(seed.posts.plain));
   await expect(page.getByRole('link', header(seed.community.handle))).toHaveAttribute('href', `/c/${seed.community.handle}`);
-  const posted = page.locator('.post-meta time');
-  await expect(posted).toHaveText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{2}:\d{2} [AP]M UTC$/);
+  const age = page.locator('.post .pb-post__meta time');
+  await expect(age.locator('span').first()).toHaveText(/^\d+\s?[a-z]+$/);
   const rail = page.getByRole('complementary', { name: 'About this post' });
   await expect(rail.getByRole('link', { name: new RegExp(`!${seed.community.handle}`) })).toBeVisible();
   await expect(rail).toContainText('In this thread');
   await expect(rail.getByRole('link', { name: `@${seed.author.name}` })).toBeVisible();
-  // The first of the rail's times is the post's own; the thread's last activity follows it.
-  await expect(rail.locator('time').first()).toHaveText((await posted.textContent())!);
+  // The first of the rail's times is the post's own, the meta line's title; the thread's last activity follows it.
+  const posted = rail.locator('time').first();
+  await expect(posted).toHaveText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{2}:\d{2} [AP]M UTC$/);
+  await expect(age).toHaveAttribute('title', (await posted.textContent())!);
+});
+
+test('where the rail gives way, the info button beside the bell opens the thread’s facts the page does not show', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await gotoHydrated(page, url(seed.posts.plain));
+  await expect(page.getByRole('complementary', { name: 'About this post' })).toBeHidden();
+  await page.getByRole('button', { name: 'About this post', exact: true }).click();
+  const facts = page.getByRole('dialog', { name: 'About this post', exact: true });
+  await expect(facts.getByRole('heading', { name: 'In this thread' })).toBeVisible();
+  for (const label of ['Posted', 'People', 'Last activity', 'Language']) await expect(facts).toContainText(label);
+  await expect(facts.locator('time').first()).toHaveText(/ UTC$/);
 });
 
 test.describe('Share and Copy link', () => {

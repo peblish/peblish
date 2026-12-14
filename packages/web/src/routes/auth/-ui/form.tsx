@@ -39,6 +39,8 @@ const fieldOfError: Partial<Record<FormError, readonly string[]>> = {
   'password.too_long': ['password', 'next'],
   'password.wrong': ['password', 'current'],
   'two_factor.invalid_code': ['code'],
+  'code.invalid': ['code'],
+  'code.expired': ['code'],
   'confirm.mismatch': ['confirm'],
 };
 
@@ -221,6 +223,27 @@ export function Field({
         refusedMessage !== undefined && <Input.Error>{refusedMessage}</Input.Error>
       )}
     </Input.Root>
+  );
+}
+
+/**
+ * The 6-digit code field every code form uses (two-factor's app code, an emailed sign-in or action code):
+ * posts as `code`, a number pad on phones, and the browser offers a code it has read from a message.
+ */
+export function CodeField({ label, hint, aside, required }: { label: string; hint?: ReactNode; aside?: ReactNode; required?: boolean }) {
+  return (
+    <Field
+      label={label}
+      hint={hint}
+      aside={aside}
+      name="code"
+      required={required}
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      maxLength={6}
+      placeholder="123456"
+      className="auth-code"
+    />
   );
 }
 

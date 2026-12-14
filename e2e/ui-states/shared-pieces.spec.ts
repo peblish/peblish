@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { prefsCookie, skipWithoutKit } from '../support/kit.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
-import { galleryStates, stateProblems } from '../support/states.ts';
+import { galleryStates, settle, stateProblems } from '../support/states.ts';
 
 // The Commons shared pieces (PostRow, the pill vote, LinkPreview, NsfwCover, RailPanel with FactList,
 // CountBadge, the skeleton hosts) through the shared state helper, in light and dark, under forced
@@ -126,6 +126,11 @@ test('the skeleton hosts are inert: no control, nothing named but the one status
   const sample = page.locator('[data-kit-state="pending"] [data-kit-sample]');
   await expect(sample.locator('a, button, input, [tabindex]')).toHaveCount(0);
   await expect(sample.getByRole('status')).toHaveText('Loading posts');
+  // Nothing in the skeleton moves, even for a moment.
+  expect(await sample.evaluate((host) => host.getAnimations({ subtree: true }).length)).toBe(0);
+  // Nor does anything else once a first visit's sidebar fold has ended: a visit below 1289px folds it once hydrated
+  // (side-state.ts), a transition that ends.
+  await settle(page);
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 });
 
@@ -142,6 +147,8 @@ test('a row keeps its links separate in every density: title, community, author 
 
 test('selecting text on a row does not open the post', async ({ page }) => {
   await gotoHydrated(page, '/kit/post-row-card');
+  // A first visit below 1289px folds the sidebar once hydrated (side-state.ts), moving the row: measure it after.
+  await settle(page);
   const row = page.locator('[data-kit-state="rest"] article');
   const time = (await row.locator('.pb-post__meta time').boundingBox())!;
   const meta = (await row.locator('.pb-post__meta').boundingBox())!;

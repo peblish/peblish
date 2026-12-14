@@ -410,7 +410,7 @@ test.describe('the directory, signed in', () => {
   test('Join and Leave a local community, and Join a remote one that stays Pending', async ({ browser }) => {
     const { context, page } = await as(browser, viewerState);
     await gotoHydrated(page, search());
-    // "New community" is for site admins (e2e/communities checks they get it).
+    // "New community" is for site admins, and for members only while members may create (e2e/communities checks both).
     await expect(page.getByRole('link', { name: 'New community' })).toHaveCount(0);
     const local = row(page, seed.communities.local);
     await expect(local.getByRole('button', { name: 'Join', exact: true })).toBeVisible();

@@ -1,3 +1,4 @@
+import { threadFacts } from '@peblish/core/posts/facts';
 import { readPost, type Viewer } from '@peblish/core/posts/read';
 import { ThreadSortParam } from '@peblish/core/comments/sort';
 import { Uuid } from '@peblish/schema/ids';
@@ -7,6 +8,7 @@ import { pageSession } from '../../../../server/auth.ts';
 import { createMarkdownRenderer, siteMarkdown } from '../../../../server/markdown.ts';
 import { gateData, requestNsfw } from '../../../c/-gate.ts';
 import { commentPath } from '../../../../shell/paths.ts';
+import { postForViewer } from '../../-withheld.ts';
 import { loadThread, threadShown } from './-thread.ts';
 import { input } from '../../../../server/input.ts';
 
@@ -35,7 +37,9 @@ export const loadThreadFn = createServerFn({ method: 'GET' })
 
 /**
  * What the permalink page (/post/<id>/comments/<commentId>) shows: the post's title and
- * community for the way back, and the thread under the comment. While the NSFW gate withholds
+ * community for the way back, the thread under the comment, and what the post page's rail draws
+ * (post-rail.tsx: the post's community, author, comment count and times, and the thread's facts,
+ * as the post page's loader gives them). While the NSFW gate withholds
  * the post the answer is `kind: 'gate'` and nothing of the post or its comments, and it is null
  * when the post or the comment does not exist.
  */
@@ -59,10 +63,20 @@ export const loadPermalinkFn = createServerFn({ method: 'GET' })
     if (!threadShown(page)) return null;
     const thread = await loadThread({ page, session, renderer, sort: data.sort, after: data.after ?? null, rootId: data.commentId });
     if (!thread) return null;
+    const { community, author, counts, publishedAt, editedAt } = postForViewer(page, viewer?.actorId ?? null);
+    // As the post page has it (post/-load.ts): a deleted post, or one removed to a reader who does not moderate, is withheld.
+    const withheld = page.view.deleted || (page.view.removed && !page.moderator);
     return {
       kind: 'thread' as const,
+      /** The post this page adds to the browser's Recent posts: its id as stored, or null when it is removed or deleted (for moderators too). */
+      recent: page.view.deleted || page.view.removed ? null : page.view.id,
       postTitle: page.view.title,
       communityHandle: page.view.community.handle,
       thread,
+      rail: {
+        post: { community, author, counts, publishedAt, editedAt },
+        withheld,
+        facts: withheld ? null : await threadFacts(page.view.id, viewer),
+      },
     };
   });

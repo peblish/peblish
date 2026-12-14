@@ -1,4 +1,5 @@
 import { type } from 'arktype';
+import { storable } from '../storable.ts';
 
 // What a person may send when they write or edit a comment. Pure (ArkType only), so a form can
 // import the limit; the mutations assert the input again.
@@ -9,8 +10,8 @@ export const maxCommentDepth = 50;
 /** Characters (code points) in a comment's Markdown: Lemmy's limit for comments. Posts allow more (markdownMaxLength). */
 export const commentMaxLength = 10_000;
 
-/** A comment has something to read, and at most commentMaxLength characters. */
-const Body = type('string').narrow((body, ctx) => {
+/** A comment has something to read, at most commentMaxLength characters, and no NUL (storable.ts). */
+const Body = storable.narrow((body, ctx) => {
   // A code point is at most two UTF-16 units, so a longer string cannot fit and is not spread.
   if (body.length > 2 * commentMaxLength || [...body].length > commentMaxLength)
     return ctx.mustBe(`at most ${commentMaxLength} characters`);

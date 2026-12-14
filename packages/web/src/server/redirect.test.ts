@@ -39,7 +39,7 @@ vi.mock('./auth.ts', async (original) => {
     forwardedHeaders: () => new Headers(),
   };
 });
-const { Route: signIn } = await import('../routes/auth/sign-in.tsx');
+const { Route: signIn } = await import('../routes/auth/password.tsx');
 const { Route: twoFactor } = await import('../routes/auth/two-factor.tsx');
 const { Route: join } = await import('../routes/communities/follow.ts');
 const { Route: act } = await import('../routes/modlog/act.ts');
@@ -113,7 +113,7 @@ const entries: [name: string, redirects: boolean, send: (target: string, json: b
     true,
     (target, json) =>
       Promise.resolve(
-        postOf(signIn)({ request: form('/auth/sign-in', { identifier: 'mira', password: 'x'.repeat(12), redirect: target }, json) }),
+        postOf(signIn)({ request: form('/auth/password', { identifier: 'mira', password: 'x'.repeat(12), redirect: target }, json) }),
       ),
   ],
   [
@@ -204,7 +204,7 @@ test('the Bans tab goes back to itself, keeping the panel it came from', () => {
 test('two-factor: the way from sign-in carries only a checked address', async () => {
   api.signInEmail.mockResolvedValue({ headers: new Headers(), response: { twoFactorRedirect: true } });
   const to = location(
-    await postOf(signIn)({ request: form('/auth/sign-in', { identifier: 'mira', password: 'x', redirect: '/.//evil.example' }) }),
+    await postOf(signIn)({ request: form('/auth/password', { identifier: 'mira', password: 'x', redirect: '/.//evil.example' }) }),
   );
   expect(to).toBe('/auth/two-factor?redirect=%2F');
 });

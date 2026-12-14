@@ -13,7 +13,7 @@ test.beforeAll(() => {
 });
 
 async function signIn(page: Page, name: string) {
-  await page.goto('/auth/sign-in');
+  await page.goto('/auth/password');
   await page.getByLabel('Email or handle').fill(`@${name}`);
   await page.getByLabel('Password', { exact: true }).fill(world.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -162,6 +162,8 @@ test('a post sent after the session ended goes to sign-in and back to a form wit
   await page.getByRole('button', { name: 'Post', exact: true }).click();
   await page.waitForURL(/\/auth\/sign-in\?/);
   expect(page.url()).not.toMatch(/auth\.required|error/);
+  // The password is a step on from the sign-in page; it carries the way back the same.
+  await page.goto(`/auth/password?${new URLSearchParams({ redirect: new URL(page.url()).searchParams.get('redirect') ?? '' })}`);
   await page.getByLabel('Email or handle').fill(`@${world.people.poster}`);
   await page.getByLabel('Password', { exact: true }).fill(world.password);
   await page.getByRole('button', { name: 'Sign in' }).click();

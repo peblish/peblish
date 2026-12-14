@@ -10,7 +10,7 @@ import { truncateAll } from '../testing/db.ts';
 import { seedAccount, seedLocalInstance, seedTwoFactor, totpCode } from '../testing/seed-a.ts';
 import { auth } from './auth.ts';
 import { bootstrapAdmin } from './bootstrap.ts';
-import { sessionPassedTwoFactor } from './session-two-factor.ts';
+import { sessionPassedTwoFactor } from './second-factor.ts';
 import { currentSession, describeDevice, deviceSessions, maskIp, revokeSession } from './session.ts';
 import { changePasswordAs, confirmTotpSetup, pendingTotp, startTotpSetup, takeRecoveryCodes } from './two-factor.ts';
 

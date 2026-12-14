@@ -24,3 +24,14 @@ export const noGroupPage =
   ({ location }: { location: { pathname: string } }) => {
     if (location.pathname.replace(/\/+$/, '') === group) throw notFound();
   };
+
+/** A path with its query, leaving out the parts that are not set. */
+export function withQuery(path: string, query: Record<string, string | null | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) if (value) search.set(name, value);
+  const text = search.toString();
+  return text ? `${path}?${text}` : path;
+}
+
+/** The flash (core/identity/flash.ts) that has /auth/signed-in show the wiped notice once (-proven.ts). */
+export const WIPED_FLASH = 'sign-in-wiped';

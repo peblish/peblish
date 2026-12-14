@@ -30,7 +30,7 @@ test.describe('seeded', () => {
       await expect(mine.getByRole('heading', { level: 2 }).getByRole('link')).toHaveAttribute('href', `/c/${seed.community.handle}`);
       // Hate, sensitive, remove, escalate and dismiss: five groups wait in the community.
       await expect(mine).toContainText('5 waiting');
-      await expect(mine.locator('tbody tr', { hasText: seed.titles.hate })).toBeVisible();
+      await expect(mine.locator('.rq-list > li', { hasText: seed.titles.hate })).toBeVisible();
       await expect(section(page, 'People and admins-only reports')).toHaveCount(0);
       // The whole document and its loader data, less the router's echo of the address's own search.
       const html = (await page.content()).replaceAll(`{\\"community\\":\\"${named}\\"}`, '');
@@ -58,7 +58,7 @@ test.describe('seeded', () => {
     await gotoHydrated(page, `${queue}?tab=admins&community=${seed.community.handle}`);
     const admins = section(page, 'People and admins-only reports');
     await expect(admins).toContainText('1 waiting');
-    await expect(admins.locator('tbody tr', { hasText: 'Admins only. Open it to review.' })).toHaveCount(1);
+    await expect(admins.locator('.rq-list > li', { hasText: 'Admins only. Open it to review.' })).toHaveCount(1);
     // The child-safety report is filed in the community, yet the community has no section for it here.
     await expect(section(page, `!${seed.community.handle}`)).toHaveCount(0);
     await gotoHydrated(page, `${queue}?community=${seed.community.handle}`);

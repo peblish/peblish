@@ -7,8 +7,8 @@ import { actorTag, commentTag, hashTag, hostTag, postTag, type Purge } from './t
 
 // Which outbox events can stop a signed-out visitor seeing an image the edge may hold, and what
 // each purges (tags.ts). Content, a peer domain and an image hash are purged by their tags; only
-// the kill switch purges every public proxy answer. A host that becomes denied by being
-// discovered (remote/instances.ts ensureInstance) owes its purge where its row is written.
+// the kill switch purges every public proxy answer. Discovering a host denies it nothing
+// (remote/instances.ts ensureInstance): a peer's media is shown until an admin acts.
 
 /** The event types the edge purge consumer reads. */
 export const takedownEvents = [
@@ -51,9 +51,10 @@ export async function purgeFor(event: TakedownEvent, q: Queryable): Promise<Purg
     case 'actor.updated':
       return (await publicTags({ kind: 'actor', id: event.actorId }, q)) ? null : [actorTag(event.actorId)];
     case 'peer.updated':
-      // Only an approved peer that is not blocked has its media proxied. Every public answer carries
-      // the tags of its supplier's and its hosts' domains at every level, so this one tag reaches
-      // every image hosted at or under the domain and every image of content it supplied.
+      // Only a peer whose media is shown (approved, every peer's default) and not blocked has it
+      // proxied. Every public answer carries the tags of its supplier's and its hosts' domains at
+      // every level, so this one tag reaches every image hosted at or under the domain and every
+      // image of content it supplied.
       return event.media === 'approved' && !event.blocked ? null : [hostTag(event.domain)];
     case 'media.hash_listed': {
       const [entry] = await q.select({ value: mediaBlocklist.value }).from(mediaBlocklist).where(eq(mediaBlocklist.id, event.entryId));

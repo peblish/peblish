@@ -93,7 +93,7 @@ describe('community.set_moderator policy', () => {
     });
   });
 
-  test('targets: a live Person other than the actor, not banned when appointed, and the role must change', async () => {
+  test('targets: a live Person other than the actor, not banned when appointed, the role must change and owners stay as they are', async () => {
     const { instances, people, admin, owner, community } = await setup();
     const instanceActor = await seedActor(instances.local, 'Application', 'feddit.test');
     const technology = await seedActor(instances.lemmy, 'Group', 'technology');
@@ -112,12 +112,15 @@ describe('community.set_moderator policy', () => {
       ['a deleted person', admin, gone.id, 'moderator', 'target.deleted'],
       ['a banned person, appointed', admin, banned.id, 'moderator', 'target.banned'],
       ['a moderator, made a moderator again', admin, people.moderator.id, 'moderator', 'community.role_unchanged'],
-      ['an owner, made an owner again', admin, people.member.id, 'owner', 'community.role_unchanged'],
+      ['an owner, made an owner again', admin, people.member.id, 'owner', 'community.owner_change_unavailable'],
+      ['an owner, made a moderator', admin, people.member.id, 'moderator', 'community.owner_change_unavailable'],
+      ['an owner, removed', admin, people.member.id, null, 'community.owner_change_unavailable'],
+      ['a user who is no moderator, made an owner', admin, people.user.id, 'owner', 'community.owner_change_unavailable'],
       ['a user who is no moderator, removed', admin, people.user.id, null, 'community.role_unchanged'],
       ['a person whose moderator row expired, appointed', admin, expired.id, 'moderator', null],
       ['a person whose moderator row expired, removed', admin, expired.id, null, 'community.role_unchanged'],
       ['a remote person, appointed', owner, people.remoteUser.id, 'moderator', null],
-      ['a moderator, promoted', owner, people.moderator.id, 'owner', null],
+      ['a moderator, promoted', owner, people.moderator.id, 'owner', 'community.owner_change_unavailable'],
       ['a moderator, removed', owner, people.moderator.id, null, null],
     ];
     for (const [what, principal, actorId, role, reason] of table) {
@@ -128,7 +131,7 @@ describe('community.set_moderator policy', () => {
 });
 
 describe('community.set_moderator', () => {
-  test('appoints, promotes and removes; each change is logged, emitted as mod.role and takes effect for the moderation actions', async () => {
+  test('appoints and removes; each change is logged, emitted as mod.role and takes effect for the moderation actions', async () => {
     const { instances, people, admin, owner, community } = await setup();
     const post = await seedPost(instances.local, community, people.user);
     const lock = () => authorize('mod.lock', person(people.other.id), { postId: post.id });
@@ -146,26 +149,22 @@ describe('community.set_moderator', () => {
     expect(row?.verifiedAt).toBeInstanceOf(Date);
     expect(await lock()).toMatchObject({ ok: true });
 
-    const promoted = await setModeratorAs(owner, { communityId: community.id, actorId: people.other.id, role: 'owner' });
-    expect(await roleOf(community.id, people.other.id)).toBe('owner');
-    expect(
-      await authorize('community.set_moderator', person(people.other.id), {
-        communityId: community.id,
-        actorId: people.moderator.id,
-        role: null,
-      }),
-    ).toMatchObject({ ok: true });
+    // Owners stay as they are: the promotion is refused and writes nothing.
+    expect(await setModeratorAs(owner, { communityId: community.id, actorId: people.other.id, role: 'owner' })).toEqual({
+      ok: false,
+      reason: 'community.owner_change_unavailable',
+    });
+    expect(await roleOf(community.id, people.other.id)).toBe('moderator');
 
     // The web process forgets the removed role at once; without that its cache would keep granting the precheck for up to a minute.
     const removed = await setModeratorAs(admin, { communityId: community.id, actorId: people.other.id, role: null });
     expect(await roleOf(community.id, people.other.id)).toBeNull();
     expect(await lock()).toEqual({ ok: false, reason: 'mod.moderator_required' });
 
-    if (!appointed.ok || !promoted.ok || !removed.ok) throw new Error('a change was refused');
+    if (!appointed.ok || !removed.ok) throw new Error('a change was refused');
     const log = await readModlog({ communityId: community.id, action: 'community.set_moderator' }, { audience: 'public' });
     expect(log.map(({ id, action, actorId, targetActorId, reason }) => ({ id, action, actorId, targetActorId, reason }))).toEqual([
       { id: removed.modlogId, action: 'community.set_moderator', actorId: people.admin.id, targetActorId: people.other.id, reason: null },
-      { id: promoted.modlogId, action: 'community.set_moderator', actorId: people.member.id, targetActorId: people.other.id, reason: null },
       {
         id: appointed.modlogId,
         action: 'community.set_moderator',
@@ -174,11 +173,10 @@ describe('community.set_moderator', () => {
         reason: 'Welcome aboard',
       },
     ]);
-    expect(log[2]?.authority).toEqual({ kind: 'local-role', actorId: people.member.id, role: 'owner', communityId: community.id });
+    expect(log[1]?.authority).toEqual({ kind: 'local-role', actorId: people.member.id, role: 'owner', communityId: community.id });
     const event = { type: 'mod.role', v: 1, local: true, communityId: community.id, actorId: people.other.id };
     expect(await outboxEvents()).toEqual([
       { ...event, modlogId: appointed.modlogId, moderatorId: people.member.id, role: 'moderator' },
-      { ...event, modlogId: promoted.modlogId, moderatorId: people.member.id, role: 'owner' },
       { ...event, modlogId: removed.modlogId, moderatorId: people.admin.id, role: null },
     ]);
   });
@@ -205,8 +203,8 @@ describe('community.set_moderator', () => {
       updateCommunityAs(admin, communityId, { postingRestrictedToMods: true }),
       setModeratorAs(owner, { communityId, actorId: people.moderator.id, role: null }),
       setModeratorAs(admin, { communityId, actorId: people.other.id, role: 'moderator' }),
-      setModeratorAs(owner, { communityId, actorId: people.other.id, role: 'owner' }),
-      setModeratorAs(admin, { communityId, actorId: people.moderator.id, role: 'owner' }),
+      setModeratorAs(owner, { communityId, actorId: people.other.id, role: null }),
+      setModeratorAs(admin, { communityId, actorId: people.moderator.id, role: 'moderator' }),
     ]);
     // A refusal is a result (the order decides which); a deadlock (40P01) would have thrown.
     expect(results.filter((result) => result.ok).length).toBeGreaterThanOrEqual(3);

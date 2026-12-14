@@ -12,8 +12,14 @@ export const commentPath = (postId: string, commentId: string) => `/post/${postI
 export const communityPath = ({ handle }: Pick<ActorRef, 'handle'>) => `/c/${handlePath(handle)}`;
 export const userPath = ({ handle }: Pick<ActorRef, 'handle'>) => `/u/${handlePath(handle)}`;
 
-/** The feeds in the sidebar (lane C1 builds the pages). `/` is Subscribed when signed in, Local when signed out. */
-export const feedPaths = { subscribed: '/', local: '/local', all: '/all', popular: '/popular', moderating: '/moderating' } as const;
+/** The feeds in the sidebar, by their page (routes/index/-feed/names.ts). Home is `/`, for everyone. */
+export const feedPaths = { home: '/', subscribed: '/subscribed', local: '/local', moderating: '/moderating' } as const;
+
+/**
+ * A page's Atom feed (routes/-atom): `/feed.atom` below the page's own path, so a handle with a dot or an
+ * @host keeps its segment. Home, Local, a community and a person have one.
+ */
+export const atomPath = (pagePath: string) => `${pagePath === '/' ? '' : pagePath}/feed.atom`;
 
 /** The directory and the resolver (lane DISC). */
 export const directoryPaths = { browse: '/communities', find: '/resolve' } as const;
@@ -26,6 +32,8 @@ export const createPostPath = '/submit';
 /** The community form (lane COMM): a new community (admins) and the edit page of one. */
 export const newCommunityPath = '/c/new';
 export const editCommunityPath = (handle: string) => `${communityPath({ handle })}/edit`;
+// Not /moderators: federation answers /c/<name>/moderators, an imported community's moderators collection (federation/src/http.ts).
+export const moderatorsPath = (handle: string) => `${communityPath({ handle })}/mods`;
 
 /** The modlog (lane MODF), the whole of it or one community's, by its handle. */
 export const modlogPath = (handle?: string) => (handle ? `/modlog?${new URLSearchParams({ community: handle })}` : '/modlog');
@@ -44,7 +52,7 @@ export const inboxPath = '/notifications';
 export const savedPath = '/saved';
 export const instancesPath = '/instances';
 
-/** The You page (Commons' You tab): the viewer, their account's pages, Appearance and the site's pages. */
+/** The You page (Commons' You tab): the viewer, their account's pages and the site's pages. */
 export const youPath = '/you';
 
 /** The admin tabs (admin-tabs), in their order; each tab's lane owns its route directory. */
@@ -56,4 +64,7 @@ export const adminPaths = {
   peers: '/admin/peers',
   media: '/admin/media',
   registration: '/admin/registration',
+  signIn: '/admin/sign-in',
+  customCode: '/admin/custom-code',
+  admins: '/admin/admins',
 } as const;

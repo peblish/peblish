@@ -19,6 +19,16 @@
        profile card does), since 40% of a shrink-wrapped list can be narrower than the label. */
     grid-template-columns: fit-content(max(40%, 8em)) minmax(0, 1fr);
     gap: var(--muxui-semantic-layout-tight-gap) var(--muxui-semantic-layout-action-gap);
+    /* Each row is at least one line of the list's own body text, as tall as a 24px link value, so plain and
+       link rows keep one rhythm. */
+    grid-auto-rows: minmax(1lh, auto);
+    /* Each label shares its value's first baseline, whatever their line-heights, and when the value is a 24px link. */
+    align-items: baseline;
+  }
+
+  /* The label is its own line box. As an inline span it sat in the dt's, sized by inherited body text, below its value. */
+  .pb-facts--rows dt > * {
+    display: block;
   }
 
   .pb-facts--rows .pb-facts__item {

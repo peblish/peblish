@@ -11,6 +11,7 @@ import {
   isPackSheet,
   isThemeSheet,
   muxBuild,
+  muxColourTokens,
   muxPackage,
   muxTokens,
   parseExceptions,
@@ -734,11 +735,12 @@ test('a brand pack sets only its --pb-brand-* properties on :root and adds faces
 test('the feddit pack passes with only its focus ring excepted; the app reads its brand properties as tokens', () => {
   const file = 'packages/ui/src/brand/feddit/pack.css';
   const feddit = readFileSync(join(import.meta.dirname, '..', file), 'utf8');
-  const context: CssContext = { aliases: new Set(), defined: muxTokens(), mux: muxTokens() };
+  const context: CssContext = { aliases: new Set(), defined: muxTokens(), mux: muxTokens(), colours: muxColourTokens() };
   const { violations } = scanCss(file, feddit, context);
-  // The focus ring is caught as a Mux token in a pack, and only the exceptions file lets it through.
+  // The focus ring is caught as a Mux token in a pack and as a colour token, and only the exceptions file lets it through.
   expect(violations.map(({ rule, detail }) => `${rule} ${detail.split(':')[0]}`)).toEqual([
     'css-brand-pack --muxui-semantic-focus-neutral-ring',
+    'css-mux-colour-token --muxui-semantic-focus-neutral-ring',
   ]);
   const exceptions = parseExceptions(readFileSync(join(import.meta.dirname, 'mux-guard.exceptions.json'), 'utf8'));
   expect(applyExceptions(violations, exceptions).kept).toEqual([]);
@@ -749,8 +751,71 @@ test('the feddit pack passes with only its focus ring excepted; the app reads it
   expect(read(new Set(['--pb-brand-wordmark-font']))).toEqual([]);
 });
 
-// Any Mux token beside the themed context's spacing and radius tokens.
-const anyToken: CssContext = { ...packed, defined: anyMux, mux: anyMux };
+test("Mux UI's colour tokens are read from its stylesheet's values, through the tokens they read", () => {
+  const colours = muxColourTokens();
+  for (const token of [
+    '--muxui-reference-color-brand-60',
+    '--muxui-semantic-surface-raised',
+    '--muxui-semantic-content-default',
+    '--muxui-semantic-border-default',
+    '--muxui-semantic-focus-ring',
+    '--muxui-semantic-focus-neutral-ring',
+    '--muxui-component-button-background',
+    // c15's new semantic colours, aliases and color-mix() alike.
+    '--muxui-semantic-action-nav-background-current',
+    '--muxui-semantic-action-nav-background-hover',
+    '--muxui-semantic-action-neutral-background-subtle',
+    '--muxui-semantic-border-divider',
+    '--muxui-semantic-content-label',
+    '--muxui-semantic-content-label-muted',
+    '--muxui-semantic-content-muted-dim',
+    '--muxui-semantic-focus-neutral-halo',
+  ])
+    expect(colours.has(token), token).toBe(true);
+  for (const token of [
+    '--muxui-semantic-typography-strong-font-weight',
+    '--muxui-control-size-sm',
+    '--muxui-component-button-radius',
+    '--muxui-reference-effect-shadow-s',
+  ])
+    expect(colours.has(token), token).toBe(false);
+  expect(muxColourTokens()).toBe(colours);
+});
+
+// Mux's colour tokens beside the themed context's spacing and radius tokens.
+const coloured: CssContext = {
+  ...packed,
+  defined: anyMux,
+  mux: anyMux,
+  colours: new Set(['--muxui-reference-color-brand-60', '--muxui-semantic-surface-raised', '--muxui-component-button-background']),
+};
+
+test('css-mux-colour-token reports a sheet that sets a Mux colour token, a pack included', () => {
+  const sheet = lines(
+    '.x {', // 1
+    '  --muxui-semantic-surface-raised: var(--muxui-semantic-surface-subtle);', // 2: a surface
+    '  --muxui-component-button-background: var(--muxui-semantic-action-background);', // 3: a component colour
+    '  --muxui-reference-color-brand-60: var(--muxui-reference-color-brand-70);', // 4: a ramp outside a pack
+    '  --muxui-component-button-radius: var(--muxui-semantic-layout-group-gap);', // 5: not a colour, legal
+    '  background: var(--muxui-semantic-surface-raised);', // 6: reading, legal
+    '}', // 7
+  );
+  expect(css(sheet, coloured)).toEqual(['css-mux-colour-token:2', 'css-mux-colour-token:3', 'css-mux-colour-token:4']);
+  const packSheet = lines(
+    '@layer app {', // 1
+    '  :root {', // 2
+    '    --muxui-reference-color-brand-60: #007ba7;', // 3: the ramp, now theme.json's
+    '    --muxui-semantic-surface-raised: var(--muxui-reference-color-brand-60);', // 4
+    '  }', // 5
+    '}', // 6
+  );
+  expect(css(packSheet, coloured, pack)).toEqual([
+    'css-brand-pack:3',
+    'css-mux-colour-token:3',
+    'css-brand-pack:4',
+    'css-mux-colour-token:4',
+  ]);
+});
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 /** A theme sheet as Mux's theme:css writes it, for `id`, over `body`, with these header fields. */
@@ -774,7 +839,7 @@ test("a pack's theme sheet skips the CSS rules only while its header vouches for
   const file = 'packages/ui/src/brand/acme/theme.css';
   const document = '{"id":"muxui:theme:acme"}\n';
   const build = { tokenSource: 'a'.repeat(64), commit: 'c'.repeat(40) };
-  const context: CssContext = { ...anyToken, build, document: () => document };
+  const context: CssContext = { ...coloured, build, document: () => document };
   const body = "@layer muxui.tokens {\n[data-muxui-theme='acme'] {\n  --muxui-semantic-surface-raised: #f2f4f5;\n}\n}\n";
   const fields = { source: build.tokenSource, document: sha(document), commit: build.commit };
   const good = themeFile('acme', body, fields);
@@ -782,7 +847,7 @@ test("a pack's theme sheet skips the CSS rules only while its header vouches for
   const problems = (sheet: string, with_ = context) => themeSheetProblems(file, sheet, with_);
   // A hand edit below the content hash, the header's own fields included.
   expect(problems(good.replace('#f2f4f5', '#f2f4f6'))).toEqual([expect.stringMatching(/^edited by hand/)]);
-  expect(css(good.replace('#f2f4f5', '#f2f4f6'), context, file)).toEqual(['css-theme-sheet:1', 'css-colour:11']);
+  expect(css(good.replace('#f2f4f5', '#f2f4f6'), context, file)).toEqual(['css-theme-sheet:1', 'css-colour:11', 'css-mux-colour-token:11']);
   // Regenerated against another token source, at another commit, from another document, or for another pack.
   expect(problems(themeFile('acme', body, { ...fields, source: 'b'.repeat(64) }))).toEqual([
     expect.stringMatching(/another Mux UI token source/),
@@ -802,7 +867,7 @@ test("a pack's theme sheet skips the CSS rules only while its header vouches for
 
 test("the feddit theme sheet is Mux UI's output for its theme.json at the installed release", () => {
   const build = muxBuild();
-  // 0.0.5 records the commit it was built from (Mux UI's main); its token source is the one theme:css hashed.
+  // 0.0.5 records the commit it was built from (Mux UI's main); its token source is the one theme:css hashed (0.0.3's).
   expect(build).toEqual({
     tokenSource: '098d05f1c0b07ccf418cca3d137bbb567a4f99a0e31bddc206c298b317962a4b',
     commit: '7a346e24c3ace0c5f06b5141ddf2df4a69473162',
@@ -814,11 +879,24 @@ test("the feddit theme sheet is Mux UI's output for its theme.json at the instal
     aliases: new Set(),
     defined: muxTokens(),
     mux: muxTokens(),
+    colours: muxColourTokens(),
     build,
     document: () => read('packages/ui/src/brand/feddit/theme.json'),
   };
   expect(themeSheetProblems(file, sheet, context)).toEqual([]);
   expect(scanCss(file, sheet, context).violations).toEqual([]);
+});
+
+test('an inline style may not set a Mux colour token, even to a token', () => {
+  const source = lines(
+    'export const A = () => (', // 1
+    '  <>', // 2
+    "    <div style={{ '--muxui-semantic-surface-raised': 'var(--muxui-semantic-surface-subtle)' }} />", // 3
+    "    <div style={{ '--muxui-component-button-radius': 'var(--muxui-reference-dimension-radius-m)' }} />", // 4: legal
+    '  </>', // 5
+    ');', // 6
+  );
+  expect(tsx(source)).toEqual(['inline-style:3']);
 });
 
 test("@property may not register a --muxui-* name; another registration's initial-value is checked as its definition", () => {

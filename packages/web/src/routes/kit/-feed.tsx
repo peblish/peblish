@@ -95,10 +95,10 @@ function End({ state }: { state: FeedEndState }) {
         density="classic"
         labels={{ failed: t('feeds', 'more.failed'), retry: t('feeds', 'more.retry'), end: t('feeds', 'end') }}
         onRetry={() => undefined}
-        fallback={<Link href="/all?cursor=sample">{t('feeds', 'next')}</Link>}
+        fallback={<Link href="/?cursor=sample">{t('feeds', 'next')}</Link>}
       />
       {/* At the end of a list opened at a later page (an address with a cursor), the way back to its first. */}
-      {state === 'end' && <Pager aria-label={t('feeds', 'pages.label')} first={{ href: '/all', label: t('feeds', 'first') }} />}
+      {state === 'end' && <Pager aria-label={t('feeds', 'pages.label')} first={{ href: '/', label: t('feeds', 'first') }} />}
     </div>
   );
 }

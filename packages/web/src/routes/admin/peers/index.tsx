@@ -7,12 +7,12 @@ import { EmptyState } from '@peblish/ui/components/empty-state';
 import { BidiText } from '@peblish/ui/components/handle';
 import { Link } from '@peblish/ui/components/link';
 import { Notice } from '@peblish/ui/components/notice';
-import { Table } from '@peblish/ui/components/table';
 import { Text } from '@peblish/ui/components/text';
 import { TextField } from '@peblish/ui/components/text-field';
 import { createFileRoute, useRouter } from '@tanstack/react-router';
 import { type } from 'arktype';
 import { useRef, useState, type FormEvent } from 'react';
+import { translatePlural } from '../../../i18n/translate.ts';
 import { useTranslate } from '../../../i18n/use-translate.ts';
 import { forbidden, formSession, principalOf, privateResponses, readForm, sameOrigin } from '../../../server/auth.ts';
 import { useRouteHydrated } from '../../../shell/hydration.ts';
@@ -23,22 +23,26 @@ import { useDate } from '../../auth/-ui/page.tsx';
 import { errorKey } from '../../modlog/-ui/panels.tsx';
 import { Denial } from '../-denial.tsx';
 import { NoEnterSubmit } from '../-no-enter-submit.tsx';
-import { changes, hostFrom, Body } from './-act.ts';
+import { changes, hostFrom, readBody } from './-act.ts';
 import { loadPeers } from './-load.ts';
 import peersCss from './-ui/peers.css?url';
 import { headTitle } from '../../../shell/title.ts';
-import { AdminPage, ownHeaderWide } from '../-page.tsx';
-import { TableCard } from '../-table-card.tsx';
+import { AdminPage, ownHeader } from '../-page.tsx';
+import { adminPending } from '../-pending.tsx';
+import { AdminRow, AdminRows } from '../-rows.tsx';
+import { alwaysFresh } from '../../../shell/kept-pages.ts';
 
 // /admin/peers: the Peers tab (R2 pick admin-tabs). Every instance we know of, with what this
-// server does about it: its media (quarantined until approved, approved, purged), its inbox
-// (paused: the peer retries), blocked (everything stops). A new peer starts with its media
-// quarantined: its text shows, its images do not. Trusted-for-modlog is the settings tab's.
+// server does about it: its media (shown, or quarantined until approved again), its inbox
+// (paused: the peer retries), blocked (everything stops). A new peer's media is shown, as on
+// most fediverse servers, until an admin quarantines it. A peer purged before Purge was removed
+// shows "media purged" and is offered Approve media like a quarantined one. Trusted-for-modlog
+// is the settings tab's.
 //
-// The table only reads; a peer's controls (a reason box and one button per change, as before)
-// open below it for the peer chosen with ?peer=<host>. A text field cannot sit in a Mux Table
-// cell: the grid takes the arrow keys and typed letters for its own navigation. A host in the
-// address that is not in the list opens nothing and says so; anything but one host opens nothing.
+// The list only reads (two-line rows, ../-rows.tsx); a peer's controls (a reason box and one
+// button per change) open below it for the peer chosen with ?peer=<host>, from the row's Controls
+// link. A host in the address that is not in the list opens nothing and says so; anything but one
+// host opens nothing.
 
 const Search = (raw: Record<string, unknown>): { error?: string; peer?: string } => ({
   ...(typeof raw.error === 'string' ? { error: raw.error } : {}),
@@ -47,9 +51,12 @@ const Search = (raw: Record<string, unknown>): { error?: string; peer?: string }
 
 export const Route = createFileRoute('/admin/peers/')({
   validateSearch: Search,
+  // Always fresh (shell/kept-pages.ts): every arrival asks for the peers as they are now.
+  ...alwaysFresh,
   loader: () => loadPeers(),
   head: (context) => ({ meta: headTitle(context, 'peers', 'title'), links: [{ rel: 'stylesheet', href: peersCss }] }),
-  staticData: ownHeaderWide,
+  staticData: ownHeader,
+  pendingComponent: adminPending((t) => t('peers', 'title'), 'list'),
   component: Peers,
   server: {
     middleware: [privateResponses],
@@ -60,8 +67,8 @@ export const Route = createFileRoute('/admin/peers/')({
         const cookies = session?.setCookies ?? [];
         const back = adminPaths.peers;
         if (!session) return answer(request, cookies, { ok: false, reason: 'auth.required' }, back);
-        const body = Body(await readForm(request));
-        if (body instanceof type.errors) return answer(request, cookies, { ok: false, reason: 'target.not_found' }, back);
+        const body = readBody(await readForm(request));
+        if (typeof body === 'string') return answer(request, cookies, { ok: false, reason: body }, back);
         const reason = body.reason?.trim();
         const result = await updatePeerAs(principalOf(session.view), hostFrom(body.domain), {
           ...changes[body.intent],
@@ -89,7 +96,7 @@ function PeerForm({
   const router = useRouter();
   const [error, setError] = useState(initialError);
   const [busy, setBusy] = useState(false);
-  // From a press until its answer and the reload are in, a second press posts nothing (Purge twice).
+  // From a press until its answer and the reload are in, a second press posts nothing (Block twice).
   const sending = useRef(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -126,17 +133,26 @@ function PeerForm({
   );
 }
 
-/** The peer's state as badges: its media always, then paused, blocked and dormant when they hold, then the reason. */
-function PeerState({ peer }: { peer: PeerRow }) {
+/** The peer's state as badges: its media always, then paused, blocked and dormant when they hold. */
+function PeerBadges({ peer }: { peer: PeerRow }) {
   const { t } = useTranslate();
   return (
-    <span className="peers-state">
+    <>
       <Badge tone={peer.media === 'approved' ? 'success' : 'warning'} data-testid="peer-media">
         {t('peers', `media.${peer.media}`)}
       </Badge>
       {peer.inboxPaused && <Badge tone="warning">{t('peers', 'state.paused')}</Badge>}
       {peer.blocked && <Badge tone="danger">{t('peers', 'state.blocked')}</Badge>}
       {peer.dormant && <Badge tone="neutral">{t('peers', 'state.dormant')}</Badge>}
+    </>
+  );
+}
+
+/** The peer's state: its badges, then the reason. */
+function PeerState({ peer }: { peer: PeerRow }) {
+  return (
+    <span className="peers-state">
+      <PeerBadges peer={peer} />
       {peer.reason && (
         <Text size="sm" color="muted">
           {peer.reason}
@@ -159,7 +175,7 @@ function PeerControls({ peer }: { peer: PeerRow }) {
       <Card.Body>
         <PeerState peer={peer} />
         <PeerForm className="peers-form">
-          {/* Enter in the reason box presses nothing: the first button here would be Approve media. */}
+          {/* Enter in the reason box presses nothing: the first button here would be Quarantine media (Approve media once quarantined). */}
           <NoEnterSubmit />
           <input type="hidden" name="domain" value={peer.domain} />
           <TextField name="reason" label={t('peers', 'reason')} maxLength={10000} />
@@ -173,9 +189,6 @@ function PeerControls({ peer }: { peer: PeerRow }) {
                 {t('peers', 'approve')}
               </Button>
             )}
-            <Button type="submit" name="intent" value="purge" variant="neutral" size="sm" disabled={peer.media === 'denied'}>
-              {t('peers', 'purge')}
-            </Button>
             <Button type="submit" name="intent" value={peer.inboxPaused ? 'resume' : 'pause'} variant="neutral" size="sm">
               {t('peers', peer.inboxPaused ? 'resume' : 'pause')}
             </Button>
@@ -194,7 +207,6 @@ function Peers() {
   const data = Route.useLoaderData();
   const { error, peer: chosen } = Route.useSearch();
   const date = useDate();
-  const number = new Intl.NumberFormat(locale);
   useRouteHydrated();
   if (data.access !== 'ok')
     return (
@@ -225,38 +237,36 @@ function Peers() {
       {data.peers.length === 0 ? (
         <EmptyState title={t('peers', 'empty')} />
       ) : (
-        <TableCard label={t('peers', 'title')} className="peers-table">
-          <Table
-            aria-label={t('peers', 'title')}
-            columns={[
-              { id: 'host', label: t('peers', 'colHost'), isRowHeader: true },
-              { id: 'software', label: t('peers', 'colSoftware') },
-              { id: 'people', label: t('peers', 'colPeople') },
-              { id: 'heard', label: t('peers', 'colHeard') },
-              { id: 'state', label: t('peers', 'colState') },
-              { id: 'actions', label: t('peers', 'colActions') },
-            ]}
-            rows={data.peers.map((peer) => ({
-              id: peer.instanceId,
-              values: {
-                host: <BidiText text={peer.domain} />,
-                software: peer.software ? <BidiText text={peer.software} /> : <Text color="muted">{t('peers', 'unknown')}</Text>,
-                people: number.format(peer.people),
-                heard: peer.lastHeardAt ? date(peer.lastHeardAt) : <Text color="muted">{t('peers', 'never')}</Text>,
-                state: <PeerState peer={peer} />,
-                actions: (
-                  <Link
-                    href={`${adminPaths.peers}?${new URLSearchParams({ peer: peer.domain })}#peer-controls`}
-                    aria-label={t('peers', 'controlsFor', { host: peer.domain })}
-                    className="peers-controls-link"
-                  >
-                    {t('peers', 'controls')}
-                  </Link>
-                ),
-              },
-            }))}
-          />
-        </TableCard>
+        <AdminRows label={t('peers', 'title')} className="peers-list">
+          {data.peers.map((peer) => (
+            <AdminRow
+              key={peer.instanceId}
+              title={<BidiText text={peer.domain} />}
+              full={peer.domain}
+              status={<PeerBadges peer={peer} />}
+              details={[
+                peer.software ? <BidiText key="software" text={peer.software} /> : t('peers', 'unknownSoftware'),
+                translatePlural(locale, 'peers', 'people', peer.people),
+                peer.lastHeardAt ? t('peers', 'heard', { date: date(peer.lastHeardAt) }) : t('peers', 'neverHeard'),
+              ]}
+              end={
+                <Link
+                  href={`${adminPaths.peers}?${new URLSearchParams({ peer: peer.domain })}#peer-controls`}
+                  aria-label={t('peers', 'controlsFor', { host: peer.domain })}
+                  className="peers-controls-link"
+                >
+                  {t('peers', 'controls')}
+                </Link>
+              }
+            >
+              {peer.reason && (
+                <Text as="p" size="sm">
+                  {peer.reason}
+                </Text>
+              )}
+            </AdminRow>
+          ))}
+        </AdminRows>
       )}
       {selected && <PeerControls key={selected.domain} peer={selected} />}
       {chosen && !selected && (

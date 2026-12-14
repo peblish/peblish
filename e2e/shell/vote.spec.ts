@@ -36,6 +36,10 @@ test('a press on a vote arrow while the page is still hydrating makes exactly on
   // pointerdown at once but delivers pointerup only after the route has hydrated, and the click
   // returns only then, so it gets the test's time, not a cap of its own: with a 10 s cap it timed
   // out on slow runners while the page was still hydrating.
+  // A wide window: a first visit below 1289px (side-state.ts WIDE_AT; Playwright's default is 1280) folds the
+  // sidebar from the shell's first effect, and that update hydrates the route content in the same task, so the
+  // two markers land together and there is no moment between them to press in.
+  await page.setViewportSize({ width: 1440, height: 900 });
   await throttled(page, 20);
   await page.addInitScript(() => {
     document.addEventListener(

@@ -138,8 +138,9 @@ test('a public answer needs every fact true in one read after the fetch: ready, 
   );
   expect(new Set(tags).size).toBe(tags?.length);
 
-  // A redirect host that is quarantined (a known peer without approval).
-  await seedInstance('other.test', false);
+  // A redirect host whose media an admin quarantined.
+  const other = await seedInstance('other.test', false);
+  await writer().insert(peerControls).values({ instanceId: other.id, media: 'quarantined' });
   expect(await decide({ ...check, hosts: [...check.hosts, 'img.other.test'] })).toBeNull();
   // The supplier no longer approved.
   await writer().update(peerControls).set({ media: 'quarantined' }).where(eq(peerControls.instanceId, peer.id));

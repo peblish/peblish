@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { seedWorld, signedIn, type World } from '../modlog/support.ts';
+import { commentRow, rowTool, seedWorld, signedIn, type World } from '../modlog/support.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
 
 // A field corrected after a blocked submit keeps the next press on the submit button. The
@@ -65,20 +65,21 @@ test('the modlog reason (text area): after the fix is typed, one press removes t
   const page = await pageAs(browser, world.moderator.name);
   const sent = posts(page, '/modlog/act');
   await gotoHydrated(page, `/post/${world.posts.author}`);
-  const comment = page.locator(`#comment-${world.comments.spam}`);
-  await comment.getByRole('button', { name: 'Remove comment', exact: true }).click();
-  const remove = comment.getByRole('button', { name: 'Remove', exact: true });
+  // The comment's Remove comment, from its More actions menu, in a dialog.
+  const dialog = await rowTool(page, world.comments.spam, 'Remove comment');
+  const remove = dialog.getByRole('button', { name: 'Remove', exact: true });
   await remove.click();
-  const reason = comment.getByRole('textbox', { name: 'Reason' });
+  const reason = dialog.getByRole('textbox', { name: 'Reason' });
   await expect(reason).toBeFocused();
-  await expect(comment.getByRole('alert').filter({ hasText: message })).toHaveCount(1);
+  await expect(dialog.getByRole('alert').filter({ hasText: message })).toHaveCount(1);
   // Typing the fix clears the message while the field still has focus.
   await reason.fill('Spam, affiliate links');
-  await expect(comment.getByRole('alert')).toHaveCount(0);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
   await expect(reason).toBeFocused();
   expect(sent()).toBe(0);
   await slowPress(page, remove);
-  await expect(comment.getByRole('button', { name: 'Restore comment', exact: true })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(commentRow(page, world.comments.spam)).toContainText('Removed by moderators');
   expect(sent()).toBe(1);
   await page.context().close();
 });
@@ -103,8 +104,8 @@ test('the blocks handle (text field): after the fix is typed, one press blocks t
 
 test('sign-in (the auth field): after the fixes are typed, one press signs in', async ({ browser }) => {
   const page = await pageAs(browser);
-  const sent = posts(page, '/auth/sign-in');
-  await gotoHydrated(page, '/auth/sign-in');
+  const sent = posts(page, '/auth/password');
+  await gotoHydrated(page, '/auth/password');
   const signIn = page.getByRole('button', { name: 'Sign in' });
   await signIn.click();
   await expect(page.getByLabel('Email or handle')).toBeFocused();

@@ -133,4 +133,16 @@
     gap: var(--muxui-semantic-layout-tight-gap);
     align-items: center;
   }
+
+  /* Appearance (account/-appearance.tsx): the choice keeps its own width, at the start of the column. */
+  .settings__appearance .muxui-toggle-button-group {
+    justify-self: start;
+  }
+
+  /* Without scripts the choice cannot be made (the stored scheme still renders): no section, heading and all. */
+  @media (scripting: none) {
+    .settings__appearance {
+      display: none;
+    }
+  }
 }

@@ -52,9 +52,9 @@ test('a low-score comment starts folded, a removed one shows a note, and badges 
   await expect(thread.getByText('Buy followers cheap.')).toBeHidden();
   await thread.getByRole('button', { name: 'Expand comment and 1 reply' }).click();
   await expect(thread.getByText('Buy followers cheap.')).toBeVisible();
-  await expect(thread.getByText('[removed by a moderator]')).toBeVisible();
+  await expect(thread.getByText('Removed by moderators')).toBeVisible();
   // A tombstone says what it was once, in place of its author.
-  await expect(thread.getByText('[deleted]')).toHaveCount(1);
+  await expect(thread.getByText('Deleted by its author')).toHaveCount(1);
   await expect(thread.locator('.pb-badge--op').first()).toHaveText('OP');
   await expect(thread.locator('.pb-badge--moderator').first()).toHaveText('MOD');
 });

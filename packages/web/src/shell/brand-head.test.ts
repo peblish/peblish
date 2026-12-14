@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { brandLinks, brandMeta } from './brand-head.ts';
+import { brandPack } from '@peblish/ui/brand/packs.ts';
+import { brandLinks, brandMeta, servedBrandPack } from './brand-head.ts';
 
 test('no pack adds nothing to the head', () => {
   expect(brandLinks('')).toEqual([]);
@@ -17,4 +18,12 @@ test("a pack links its compiled theme, then its sheet, and its icons, and gives 
     '(prefers-color-scheme: light)',
     '(prefers-color-scheme: dark)',
   ]);
+});
+
+test("the shell's pack is the pack with its mark's shadow file served; no pack, none", () => {
+  expect(servedBrandPack('')).toBeNull();
+  const { mark, ...rest } = servedBrandPack('feddit')!;
+  const { mark: plain, ...pack } = brandPack('feddit')!;
+  expect(rest).toEqual(pack);
+  expect(mark).toEqual({ ...plain, shadow: expect.stringMatching(/mark-shadow.*\.svg/) });
 });

@@ -1,8 +1,12 @@
 import { randomBytes } from 'node:crypto';
+import type { Uuid } from '@peblish/schema/ids';
 import { PASSWORD_MAX } from '@peblish/schema/identity';
 import { auth, authErrorCode } from './auth.ts';
 import { loginEmail } from './handles.ts';
+import type { SignInRefusal } from './sign-in-plugin.ts';
 import { addressKey, attempt } from './throttle.ts';
+
+export type { SignInRefusal } from './sign-in-plugin.ts';
 
 export type SignedIn = {
   ok: true;
@@ -12,16 +16,37 @@ export type SignedIn = {
   twoFactor: boolean;
 };
 
+const refusals: ReadonlySet<string> = new Set<SignInRefusal>(['target.not_found', 'target.deleted']);
+const isRefusal = (code: string | undefined): code is SignInRefusal => code !== undefined && refusals.has(code);
+
+/**
+ * Signs `userId` in after a proof that was not a password (an emailed code or link, Google, a
+ * passwordless sign-up), through the server-only endpoint of sign-in-plugin.ts. `headers` are the
+ * browser's (forwardedHeaders): the session records their device and address. Refuses the
+ * accounts a password sign-in cannot reach (signInState).
+ */
+export async function completeSignIn(userId: Uuid, headers: Headers): Promise<SignedIn | { ok: false; reason: SignInRefusal }> {
+  try {
+    const { headers: answer, response } = await (await auth()).api.completeSignIn({ body: { userId }, headers, returnHeaders: true });
+    return { ok: true, cookies: answer.getSetCookie(), twoFactor: response.twoFactor };
+  } catch (error) {
+    const code = authErrorCode(error);
+    if (isRefusal(code)) return { ok: false, reason: code };
+    throw error;
+  }
+}
+
 /** No address is longer; a longer identifier would make a throttle key too large for its index. */
 const MAX_IDENTIFIER = 320;
 
 export type PasswordRefusal = 'credentials.invalid' | 'rate.limited';
 
 /**
- * Signs in with an address or handle and a password (the sign-in page). `headers` are the browser's
- * (forwardedHeaders): the session records their device and address. The budget that answers rate.limited counts the
- * client address, and what was typed from that client address. The account's own budget (sign-in-account) refuses
- * like a wrong password: past it every password reads as wrong, the right one too. A success refunds both.
+ * Signs in with an address or handle and a password (the password page); `headers` as for completeSignIn. Like the
+ * emailed sign-in (proof.ts), the reply never tells whose address a handle is: the budget that answers rate.limited
+ * counts what was typed from this client address and the client address, never the account a handle resolves to.
+ * The account's own budget (sign-in-account) is silent: past it every password reads as wrong, the right one too.
+ * A success refunds both.
  */
 export async function signInWithPassword({
   identifier,
@@ -36,14 +61,14 @@ export async function signInWithPassword({
 }): Promise<SignedIn | { ok: false; reason: PasswordRefusal }> {
   const wrong = { ok: false, reason: 'credentials.invalid' } as const;
   const typed = identifier.trim();
-  // An over-long password is refused unhashed on every path, as better-auth refuses it.
+  // An over-long password is refused unhashed on every path, as better-auth refuses it, so its cost tells nothing.
   if (typed.length > MAX_IDENTIFIER || password.length > PASSWORD_MAX) return wrong;
   const visible = await attempt('sign-in', { ip, id: ip ? `${typed} ${addressKey(ip)}` : typed });
   if (!visible.allowed) return { ok: false, reason: 'rate.limited' };
   const email = await loginEmail(typed);
   const account = await attempt('sign-in-account', { id: email ?? typed });
   const instance = await auth();
-  // Every refusal from here costs one scrypt run, the one better-auth spends on an address with no account.
+  // Every wrong answer from here costs one scrypt run, the one better-auth spends on an address with no account.
   const refuse = async () => {
     await (await instance.$context).password.hash(password);
     return wrong;

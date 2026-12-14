@@ -51,7 +51,7 @@ test('a row on the second page keeps that page, with scripts off', async ({ page
 
   // A row with a quote: its Show and Reporters and details links, and its forms' way back.
   const first = plain
-    .locator('tbody tr')
+    .locator('.rq-list > li')
     .filter({ has: plain.getByRole('link', { name: 'Show' }) })
     .first();
   const details = first.getByRole('link', { name: 'Reporters and details' });
@@ -71,13 +71,13 @@ test('a row on the second page keeps that page, with scripts off', async ({ page
   expect(cursorOf(plain.url())).toBe(cursor);
   // The one row shown open is the row followed (its Show link names the same group). Mux Link drops
   // aria-expanded, so the open row is found by its list.
-  const same = plain.locator('tbody tr').filter({ has: plain.locator('.rq-reporters:not([hidden])') });
+  const same = plain.locator('.rq-list > li').filter({ has: plain.locator('.rq-reporters:not([hidden])') });
   await expect(same).toHaveCount(1);
   expect(await showOf(same)).toBe(group);
   const other = await browser.newContext({ storageState: await page.context().storageState(), javaScriptEnabled: false });
   const tab = await other.newPage();
   await tab.goto(href);
-  await expect(tab.locator('tbody tr').filter({ has: tab.locator('.rq-reporters:not([hidden])') })).toHaveCount(1);
+  await expect(tab.locator('.rq-list > li').filter({ has: tab.locator('.rq-reporters:not([hidden])') })).toHaveCount(1);
   await other.close();
 
   // The tabs and the filter go back to page one.
@@ -91,7 +91,7 @@ test('a row on the second page keeps that page, with scripts off', async ({ page
   // A decision on page two comes back to page two.
   await plain.goto(`${queue}&cursor=${cursor}`);
   const dismiss = plain
-    .locator('tbody tr')
+    .locator('.rq-list > li')
     .filter({ has: plain.getByRole('button', { name: 'Dismiss' }) })
     .first();
   await dismiss.getByRole('button', { name: 'Dismiss' }).click();

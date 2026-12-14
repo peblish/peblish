@@ -162,9 +162,9 @@ test('an imported account signs in once a password reset has set its first passw
 
 test("blocks PieFed's banned instances as peers, keeping a peer's other controls, once", async () => {
   const bundle = await testBundle();
-  // threads.test is already known here, with its media approved and not blocked.
+  // threads.test is already known here, with its media quarantined and not blocked.
   const [known] = await writer().insert(instances).values({ domain: 'threads.test', origin: 'https://threads.test' }).returning();
-  await writer().insert(peerControls).values({ instanceId: known!.id, media: 'approved' });
+  await writer().insert(peerControls).values({ instanceId: known!.id, media: 'quarantined' });
   const first = await importBundle(bundle, { publicOrigin: testOrigin });
   expect(first.peerBlocks).toEqual({ created: 2, present: 0, domains: ['spam.test', 'threads.test'] });
   const rows = await db()
@@ -173,8 +173,8 @@ test("blocks PieFed's banned instances as peers, keeping a peer's other controls
     .innerJoin(instances, eq(instances.id, peerControls.instanceId))
     .orderBy(instances.domain);
   expect(rows).toEqual([
-    { domain: 'spam.test', blocked: true, media: 'quarantined' },
-    { domain: 'threads.test', blocked: true, media: 'approved' },
+    { domain: 'spam.test', blocked: true, media: 'approved' },
+    { domain: 'threads.test', blocked: true, media: 'quarantined' },
   ]);
   const logged = await db()
     .select({ action: modlog.action, public: modlog.public, targetApId: modlog.targetApId })

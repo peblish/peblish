@@ -1,11 +1,12 @@
 import type { Uuid } from '@peblish/schema/ids';
 import type { ActorRef, ReportQueueGroup } from '@peblish/schema/views';
-import { count, sql, type SQL } from 'drizzle-orm';
+import { and, count, sql, type SQL } from 'drizzle-orm';
 import { db, type Queryable } from '../db/read.ts';
 import { reports } from '../db/tables/moderation.ts';
 import type { Result } from '../identity/result.ts';
-import { readActors, readQueue, readQueueCommunities, type QueueGroup, type QueueSort } from './read.ts';
+import { readActors, readQueue, readQueueCommunities, readReportGroup, type QueueGroup, type QueueSort } from './read.ts';
 import { targetKey, visibleRows, type QueueTab, type ReportViewer } from './scope.ts';
+import type { ReportGroupKey } from './types.ts';
 
 // The report queue by community (Commons, branch 5): the page readQueue returns, its rows filed
 // under the community each belongs to. Everything is read through `visibleRows`, the scope the
@@ -93,6 +94,30 @@ export async function readQueueByCommunity(viewer: ReportViewer, request: Reques
     }
   }
   return { ok: true, communities, community: chosen?.id ?? null, groups: [...groups.values()], next: page.next };
+}
+
+/**
+ * One target's group under a tab (readReportGroup) with the community the queue files it under,
+ * as readQueueByCommunity files it (null: the admins' own, which only an admin is shown).
+ */
+export async function readFiledReportGroup(
+  viewer: ReportViewer,
+  request: { tab: QueueTab; group: ReportGroupKey },
+  q: Queryable = db(),
+): Promise<Result<{ group: QueueGroup; community: ActorRef | null }>> {
+  const read = await readReportGroup(viewer, request, q);
+  if (!read.ok) return read;
+  const rows = visibleRows(viewer, request.tab, undefined, q);
+  if (!rows) return { ok: false, reason: 'auth.admin_required' };
+  const { group } = read;
+  const totals = await countByCommunity(q, and(rows, sql`${targetKey} = ${group.target.id}::uuid`)!, [group.target.id]);
+  const filed = totals.find((row) => row.page?.includes(group.key));
+  const id = filed?.community ?? null;
+  const community = id === null ? null : (await readActors(q, [id])).get(id);
+  // As the queue: a group that moved between the reads, or a null group for anyone but an admin, is not there.
+  if (!filed || community === undefined || (community === null && viewer.siteRole !== 'admin'))
+    return { ok: false, reason: 'target.not_found' };
+  return { ok: true, group, community };
 }
 
 /**

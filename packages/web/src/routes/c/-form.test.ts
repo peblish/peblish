@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { translate } from '../../i18n/translate.ts';
 import { communityRulesMax, emptyValues, problemsOf, readFormValues, toPatch, type FormValues } from './-form.ts';
 
 const values = (extra: Partial<FormValues>): FormValues => ({ ...emptyValues, name: 'news', ...extra });
@@ -68,5 +69,20 @@ describe('the community form', () => {
       rules: true,
     });
     expect(problemsOf(values({ rules: [{ title: 'x'.repeat(201), body: '' }] }), false)).toEqual({ rules: true });
+    // Text the database cannot store (U+0000), in any text field.
+    expect(problemsOf(values({ displayName: 'a\u0000b' }), false)).toEqual({ displayName: true });
+    expect(problemsOf(values({ description: '\u0000' }), false)).toEqual({ description: true });
+    expect(problemsOf(values({ rules: [{ title: 'Rule', body: 'x\u0000' }] }), false)).toEqual({ rules: true });
+  });
+
+  test('the rules and field-limit messages ask only for what the form has: a rule title and the count, no rule text or posting warning', () => {
+    for (const locale of ['en-US', 'de-DE'] as const) {
+      for (const key of ['form.error.rules', 'error.community.invalid'] as const) {
+        const text = translate(locale, 'communities', key);
+        expect(text).toMatch(/200/);
+        expect(text).toMatch(/15/);
+        expect(text).not.toMatch(/5[.,]000|500\b/);
+      }
+    }
   });
 });

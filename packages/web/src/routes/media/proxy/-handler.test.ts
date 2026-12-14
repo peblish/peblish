@@ -2,6 +2,8 @@ import { proxyUrlBuilder } from '@peblish/core/media/proxy-url';
 import { EDGE_MAX_AGE_SECONDS } from '@peblish/core/edge/config';
 import { PUBLIC_BODY_MS } from '@peblish/core/edge/timing';
 import { imageSha256 } from '@peblish/core/media/blocked';
+import { proxyLimits } from '@peblish/core/media/proxy';
+import type { SafeFetchInit, SafeResponse } from '@peblish/core/net/fetch';
 import { describe, expect, test, vi } from 'vitest';
 // The peer gate reads the database; these tests are about the handler, so every peer is approved unless a test says otherwise.
 vi.mock('@peblish/core/peers/gate', () => ({ mediaAllowed: async () => true, supplierMediaAllowed: async () => true }));
@@ -35,6 +37,24 @@ test('a signed URL is fetched and answered with the sniffed type, a private, sho
     'referrer-policy': 'no-referrer',
   });
   expect(PROXY_MAX_AGE_SECONDS).toBeLessThanOrEqual(3600);
+});
+
+test("the viewer's address and request signal reach the fetch: one viewer runs only its share at once", async () => {
+  const calls: { init: SafeFetchInit; answer: () => void }[] = [];
+  const fetch = (url: string, init: SafeFetchInit) =>
+    new Promise<SafeResponse>((resolve) => {
+      calls.push({ init, answer: () => resolve({ status: 200, headers: new Headers(), body: png, url }) });
+    });
+  const { signal } = new AbortController();
+  const ask = () => proxyResponse(signature, target, { key, enabled: true, contentShown, fetch, signal, client: '192.0.2.1' });
+  const responses = Array.from({ length: proxyLimits.perClient + 1 }, ask);
+  await vi.waitFor(() => expect(calls).toHaveLength(proxyLimits.perClient));
+  expect(calls.every(({ init }) => init.signal !== undefined)).toBe(true);
+  // The last one waits in the viewer's line until one of the first finishes.
+  calls[0]?.answer();
+  await vi.waitFor(() => expect(calls).toHaveLength(proxyLimits.perClient + 1));
+  for (const call of calls.slice(1)) call.answer();
+  expect((await Promise.all(responses)).map((response) => response.status)).toEqual(responses.map(() => 200));
 });
 
 test('an unsigned, altered or foreign URL is a 404 and fetches nothing', async () => {
@@ -370,5 +390,119 @@ describe('edge caching', () => {
     const off = await proxyResponse(bound, boundTarget, { ...base, enabled: false, contentShown, edge, fetchImage: image() });
     expect([off.status, off.headers.get('cache-control')]).toEqual([404, 'no-store']);
     expect(publicTags).not.toHaveBeenCalled();
+  });
+});
+
+describe('a URL with the avatar mark', () => {
+  const actor = { kind: 'actor', id: '0195f0a0-0000-7000-8000-00000000000a', supplier: 'lemmy.test' } as const;
+  const original = 'https://lemmy.test/pictrs/image/a.png';
+  const small = `${original}?format=webp&thumbnail=96`;
+  const [marked, markedTarget] = proxyUrlBuilder(key)(original, actor, { avatar: true }).split('/').slice(3) as [string, string];
+  const [unmarked, unmarkedTarget] = proxyUrlBuilder(key)(original, actor).split('/').slice(3) as [string, string];
+  const webp = Buffer.from(
+    'UklGRnIAAABXRUJQVlA4IGYAAAAQBACdASoYABAAPrVOoUmnJKOhMAgA4BaJbDuAGMeQswjkoCK+pwP3gAD+4h/x3/7Vav02f/49PHBnPZkSovB5+TDej8wlnEOxsRrnshO2OZDQgwlzM65EDeZ3QiA7dbUMC/DQAAA=',
+    'base64',
+  );
+  const answer = (status: number, body: Uint8Array = new Uint8Array(), headers: Record<string, string> = {}) => ({
+    status,
+    headers: new Headers(headers),
+    body: new Uint8Array(body),
+    url: '',
+  });
+  /** A stubbed remote host: `routes` maps each address to its answer, cut at the size asked for as safeFetch cuts it, and every address asked for is kept. */
+  const upstream = (routes: Record<string, ReturnType<typeof answer>>) => {
+    const asked: string[] = [];
+    const fetch = vi.fn(async (url: string, init: { maxBytes: number }) => {
+      asked.push(url);
+      const reply = routes[url] ?? answer(404);
+      return reply.body.length > init.maxBytes
+        ? { ...reply, body: reply.body.subarray(0, init.maxBytes), truncated: true as const }
+        : reply;
+    });
+    return { fetch, asked };
+  };
+  const base = { key, enabled: true, contentShown, mediaAllowed: async () => true, supplierAllowed: async () => true };
+
+  test('the small copy is served, with the headers of any image', async () => {
+    const host = upstream({ [small]: answer(200, webp), [original]: answer(200, png) });
+    const response = await proxyResponse(marked, markedTarget, { ...base, fetch: host.fetch });
+    expect([response.status, response.headers.get('content-type'), response.headers.get('cache-control')]).toEqual([
+      200,
+      'image/webp',
+      `private, max-age=${PROXY_MAX_AGE_SECONDS}`,
+    ]);
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(webp);
+    expect(host.asked).toEqual([small]);
+  });
+
+  test('when the remote host has no small copy, the original is served', async () => {
+    const host = upstream({ [small]: answer(400), [original]: answer(200, png) });
+    const response = await proxyResponse(marked, markedTarget, { ...base, fetch: host.fetch });
+    expect([response.status, response.headers.get('content-type')]).toEqual([200, 'image/png']);
+    expect(host.asked).toEqual([small, original]);
+  });
+
+  test('too large or not a picture is a refusal the browser keeps for a while; other failures are not kept', async () => {
+    const huge = Buffer.concat([png, Buffer.alloc(256 * 1024)]);
+    const tooLarge = await proxyResponse(marked, markedTarget, { ...base, fetch: upstream({ [small]: answer(200, huge) }).fetch });
+    expect([tooLarge.status, tooLarge.headers.get('cache-control')]).toEqual([413, `private, max-age=${PROXY_MAX_AGE_SECONDS}`]);
+    const html = Buffer.from('<html></html>');
+    const wrongType = await proxyResponse(marked, markedTarget, { ...base, fetch: upstream({ [small]: answer(200, html) }).fetch });
+    expect([wrongType.status, wrongType.headers.get('cache-control')]).toEqual([415, `private, max-age=${PROXY_MAX_AGE_SECONDS}`]);
+    for (const status of [502, 503, 504] as const) {
+      const fetchImage = vi.fn(async () => ({ ok: false as const, status, why: 'upstream' as const }));
+      const response = await proxyResponse(marked, markedTarget, { ...base, fetchImage });
+      expect(fetchImage).toHaveBeenCalledWith(original, undefined, true);
+      expect([response.status, response.headers.get('cache-control')]).toEqual([status, 'no-store']);
+    }
+    // The same refusals for the same picture without the mark are not kept, and its fetch is asked for as before.
+    const fetchImage = vi.fn(async () => ({ ok: false as const, status: 413 as const, why: 'too_large' as const }));
+    const plain = await proxyResponse(unmarked, unmarkedTarget, { ...base, fetchImage });
+    expect(fetchImage).toHaveBeenCalledWith(original, undefined);
+    expect([plain.status, plain.headers.get('cache-control')]).toEqual([413, 'no-store']);
+  });
+
+  test('the blocked-image list is consulted on the bytes actually served', async () => {
+    const asked: string[] = [];
+    const hashListed = async (sha256: string) => (asked.push(sha256), false);
+    const host = upstream({ [small]: answer(200, webp), [original]: answer(200, png) });
+    expect((await proxyResponse(marked, markedTarget, { ...base, fetch: host.fetch, hashListed })).status).toBe(200);
+    const fallback = upstream({ [small]: answer(500), [original]: answer(200, png) });
+    expect((await proxyResponse(marked, markedTarget, { ...base, fetch: fallback.fetch, hashListed })).status).toBe(200);
+    expect(asked).toEqual([imageSha256(webp), imageSha256(png)]);
+    const listed = await proxyResponse(marked, markedTarget, { ...base, fetch: host.fetch, hashListed: async () => true });
+    expect([listed.status, listed.headers.get('cache-control')]).toEqual([404, 'no-store']);
+  });
+
+  test('every hop of the small copy is gated, and a refused hop is a 404 without asking for the original', async () => {
+    const host = upstream({
+      [small]: answer(302, undefined, { location: 'https://quarantined.example/a.webp' }),
+      [original]: answer(200, png),
+    });
+    const mediaAllowed = vi.fn(async (name: string) => name !== 'quarantined.example');
+    const response = await proxyResponse(marked, markedTarget, { ...base, fetch: host.fetch, mediaAllowed });
+    expect([response.status, response.headers.get('cache-control')]).toEqual([404, 'no-store']);
+    expect(host.asked).toEqual([small]);
+    expect(mediaAllowed.mock.calls.map(([name]) => name)).toEqual(['lemmy.test', 'quarantined.example']);
+  });
+
+  test('every hop of the original is gated too: a refused hop on the second attempt is a 404', async () => {
+    const host = upstream({
+      [small]: answer(404),
+      [original]: answer(302, undefined, { location: 'https://quarantined.example/a.png' }),
+    });
+    const mediaAllowed = vi.fn(async (name: string) => name !== 'quarantined.example');
+    const response = await proxyResponse(marked, markedTarget, { ...base, fetch: host.fetch, mediaAllowed });
+    expect([response.status, response.headers.get('cache-control')]).toEqual([404, 'no-store']);
+    expect(host.asked).toEqual([small, original]);
+    expect(mediaAllowed.mock.calls.map(([name]) => name)).toContain('quarantined.example');
+  });
+
+  test('the content checks run first, as for any URL', async () => {
+    const host = upstream({ [small]: answer(200, webp) });
+    const hidden = await proxyResponse(marked, markedTarget, { ...base, fetch: host.fetch, contentShown: async () => false });
+    const supplier = await proxyResponse(marked, markedTarget, { ...base, fetch: host.fetch, supplierAllowed: async () => false });
+    expect([hidden.status, supplier.status]).toEqual([404, 404]);
+    expect(host.asked).toEqual([]);
   });
 });

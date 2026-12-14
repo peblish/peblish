@@ -2,13 +2,14 @@ import type { Queryable } from '@peblish/core/db/read';
 import { actors } from '@peblish/core/db/tables/actors';
 import { authSession } from '@peblish/core/db/tables/auth';
 import { comments, posts } from '@peblish/core/db/tables/content';
+import { readSetting } from '@peblish/core/settings/read';
 import { and, count, eq, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { software } from '../federation.ts';
 
 // NodeInfo 2.1 and 2.0 for this server and the discovery document that points at them. The
 // fields are the ones Lemmy and PieFed read: software name, usage (PieFed marks an instance
 // dormant without recent activity, Lemmy dead) and the node name, which equals the instance
-// actor's name.
+// actor's name; trackers such as FediDB also show the node description, the site description.
 
 const schemas = {
   '2.0': 'http://nodeinfo.diaspora.software/ns/schema/2.0',
@@ -41,7 +42,7 @@ async function activeSince(db: Queryable, since: Date): Promise<number> {
 
 /** The NodeInfo document of `version`. Counts are live; the caller caches them. */
 export async function nodeInfo(db: Queryable, version: NodeInfoVersion, now = new Date()) {
-  const [users, posts_, comments_, instanceActor, activeMonth, activeHalfyear] = await Promise.all([
+  const [users, posts_, comments_, instanceActor, activeMonth, activeHalfyear, description] = await Promise.all([
     db
       .select({ n: count() })
       .from(actors)
@@ -60,6 +61,7 @@ export async function nodeInfo(db: Queryable, version: NodeInfoVersion, now = ne
       .where(and(eq(actors.local, true), eq(actors.kind, 'Application'))),
     activeSince(db, new Date(now.getTime() - 30 * day)),
     activeSince(db, new Date(now.getTime() - 182 * day)),
+    readSetting('site.description', db),
   ]);
   const site = instanceActor[0];
   return {
@@ -78,7 +80,8 @@ export async function nodeInfo(db: Queryable, version: NodeInfoVersion, now = ne
       localComments: comments_[0]?.n ?? 0,
     },
     // The instance actor's name is the host; Lemmy and PieFed show the node name beside it.
-    metadata: { nodeName: site?.displayName ?? site?.name ?? '' },
+    // nodeDescription is the key Misskey and Pleroma use; it is '' when the site has none.
+    metadata: { nodeName: site?.displayName ?? site?.name ?? '', nodeDescription: description },
   };
 }
 

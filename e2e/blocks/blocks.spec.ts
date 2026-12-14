@@ -57,22 +57,19 @@ const blocked = (page: Page, kind: string) =>
  * Walks All by New page by page and reports which of `titles` it saw. The lane database is shared
  * with the other specs, so a seeded post is not always on the first page: the walk goes on until
  * every title in `present` has been seen, then one page more (a post older than those would be on
- * it), at most 12 pages.
+ * it), at most 12 pages. It reads each page as the server sent it: once a feed hydrates it loads
+ * more by itself and drops its Next link.
  */
 async function walkAll(page: Page, { present, absent = [] }: { present: string[]; absent?: string[] }) {
   const watched = [...present, ...absent];
   const seen = new Set<string>();
-  let href: string | null = '/all?sort=new';
+  let href: string | null = '/?sort=new';
   let more = 1;
   for (let pages = 0; href && pages < 12; pages += 1) {
-    await page.goto(href);
-    const html = await page.content();
+    const html: string = (await (await page.goto(href))?.text()) ?? '';
     for (const title of watched) if (html.includes(title)) seen.add(title);
-    href = await page
-      .locator('a[rel="next"]')
-      .first()
-      .getAttribute('href', { timeout: 1_000 })
-      .catch(() => null);
+    const next = /<a\b[^>]*\brel="next"[^>]*>/.exec(html)?.[0];
+    href = next ? (/\bhref="([^"]*)"/.exec(next)?.[1]?.replaceAll('&amp;', '&') ?? null) : null;
     if (present.every((title) => seen.has(title)) && (more -= 1) < 0) break;
   }
   return seen;

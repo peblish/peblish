@@ -95,42 +95,23 @@ test.describe('the log boundary', () => {
     }
   });
 
-  test('a signed-in post whose title the database refuses: the error that escapes to Start is one line without the title', async () => {
-    const server = await boot(laneDatabase());
-    const world = JSON.parse(execFileSync('node', ['e2e/composer/seed.ts'], { cwd: root, encoding: 'utf8' })) as {
-      password: string;
-      people: { poster: string };
-      communities: { open: { id: string } };
-    };
+  test('a form post while the database is down: the error that escapes a route to Start is one labelled line, and the answer is JSON', async () => {
+    // Nothing listens on this port: every query fails, and the sign-in route lets the error go to Start. (A database
+    // error quoting what was typed is log-boundary.test.ts's case: the forms now refuse text Postgres cannot store.)
+    const server = await boot(`postgres://peblish:peblish@127.0.0.1:${await freePort()}/peblish`);
     const client = await request.newContext({ baseURL: server.origin, extraHTTPHeaders: { origin: server.origin } });
     try {
-      const signedIn = await client.post('/auth/sign-in', {
-        form: { identifier: `@${world.people.poster}`, password: world.password },
-        maxRedirects: 0,
-      });
-      expect(signedIn.status()).toBe(303);
-      // The session cookie is __Secure-: the request client keeps it off plain HTTP, so it is sent by hand.
-      const cookie = signedIn
-        .headersArray()
-        .filter((header) => header.name.toLowerCase() === 'set-cookie')
-        .map((header) => header.value.split(';')[0])
-        .join('; ');
-      // A NUL passes the form's own checks; Postgres refuses it, and its error quotes the parameter.
-      const posted = await client.post('/submit', {
-        headers: { cookie },
-        form: {
-          community: world.communities.open.id,
-          type: 'text',
-          title: `x\u0000${marker}\n    at /app/packages/${marker}.ts:1:1`,
-          body: '',
-        },
+      const posted = await client.post('/auth/password', {
+        form: { identifier: `${marker}\n    at /app/packages/${marker}.ts:1:1`, password: marker },
         maxRedirects: 0,
       });
       expect(posted.status()).toBe(500);
       // Start's own answer, JSON with no cause in it.
+      expect(posted.headers()['content-type']).toContain('application/json');
       expect(await posted.text()).not.toContain(marker);
       await expect.poll(() => logLines(server).length).toBeGreaterThan(0);
       expectCleanLog(server);
+      expect(logLines(server).join('\n')).toMatch(/^\[POST \/auth\/password\] DrizzleQueryError /m);
     } finally {
       await client.dispose();
       await stop(server);
@@ -141,11 +122,15 @@ test.describe('the log boundary', () => {
     const smtp = await refusingSmtp();
     const name = `markerreset_${Date.now().toString(36)}`;
     execFileSync('node', ['packages/core/src/testing/seed-a.ts', 'e2e-person', name], { cwd: root, encoding: 'utf8' });
-    const server = await boot(laneDatabase(), { SMTP_URL: smtp.url });
-    const client = await request.newContext({ baseURL: server.origin, extraHTTPHeaders: { origin: server.origin } });
+    // Its own client address: 127.0.0.1's reset budget may be spent by other specs, and a refused request sends no mail.
+    const server = await boot(laneDatabase(), { SMTP_URL: smtp.url, PEBLISH_TRUSTED_PROXY: 'traefik' });
+    const client = await request.newContext({
+      baseURL: server.origin,
+      extraHTTPHeaders: { origin: server.origin, 'x-forwarded-for': '203.0.113.20' },
+    });
     try {
       const asked = await client.post('/auth/reset', { form: { intent: 'request', email: `${name}@example.test` }, maxRedirects: 0 });
-      expect(asked.status()).toBeLessThan(500);
+      expect(asked.headers().location).toBe('/auth/reset?sent=yes');
       await expect.poll(() => logLines(server).join('\n'), { timeout: 10_000 }).toContain('Better Auth');
       expect(server.output()).not.toContain(name);
       for (const line of logLines(server)) expect(line).not.toMatch(/^\s/);

@@ -1,4 +1,4 @@
-/* A choice in a feed menu's list (feed-menus.tsx, and the post row's menu): glyph, name,
+/* A choice in a feed menu's list (feed-menus.tsx, and the post row's and name card's menus): glyph, name,
    and the tick of the one in force at the end. The triggers are Mux's own (Menu.Trigger's variant, size
    and iconOnly). */
 @layer app {

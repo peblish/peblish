@@ -25,6 +25,16 @@
       margin-block-end: var(--muxui-semantic-layout-section-gap);
     }
   }
+  /* The same below WIDE_AT (side-state.ts, 1289px), where shell.css drops the rail too: keep the two equal. */
+  @media (width < 1289px) {
+    .modlog-facets {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+      align-items: start;
+      gap: var(--muxui-semantic-layout-group-gap);
+      margin-block-end: var(--muxui-semantic-layout-section-gap);
+    }
+  }
   .modlog .modlog-day {
     margin-block: var(--muxui-semantic-layout-section-gap) var(--muxui-semantic-layout-tight-gap);
     padding-block-end: var(--muxui-semantic-layout-description-gap);
@@ -61,5 +71,29 @@
     .modlog-l2 {
       margin-inline-start: 0;
     }
+  }
+  /* A custom code change's text before and after (admins only): side by side where both fit. */
+  .modlog-changes {
+    padding-block-start: var(--muxui-semantic-layout-description-gap);
+    min-inline-size: 0;
+  }
+  .modlog-diff {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: var(--muxui-semantic-layout-group-gap);
+  }
+  .modlog-change {
+    display: grid;
+    gap: var(--muxui-semantic-layout-description-gap);
+    min-inline-size: 0;
+  }
+  .modlog-code {
+    display: block;
+    padding: var(--muxui-semantic-layout-inset-small);
+    max-block-size: 24rem;
+    overflow: auto;
+    white-space: pre;
+    border: 1px solid var(--muxui-semantic-border-faint);
+    border-radius: var(--muxui-semantic-shape-radius-s);
   }
 }

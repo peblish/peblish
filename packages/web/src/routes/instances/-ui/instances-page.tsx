@@ -5,6 +5,7 @@ import { translatePlural } from '../../../i18n/translate.ts';
 import { useTranslate } from '../../../i18n/use-translate.ts';
 import { useRouteHydrated } from '../../../shell/hydration.ts';
 import { softwareName } from '../-software.ts';
+import { PageHeader } from '../../../shell/view-header.tsx';
 
 const root = getRouteApi('__root__');
 
@@ -48,9 +49,7 @@ export function InstancesPage({ instances }: { instances: readonly InstanceRow[]
   useRouteHydrated();
   return (
     <main className="pb-page instances-page">
-      <Text as="h1" variant="heading" size="md">
-        {t('facts', 'instances.title')}
-      </Text>
+      <PageHeader title={t('facts', 'instances.title')} />
       <InstancesList instances={instances} />
     </main>
   );

@@ -87,4 +87,27 @@
     flex-direction: column;
     gap: var(--muxui-semantic-layout-group-gap);
   }
+
+  /* A page of text, a list and a form (PageSkeleton, ListSkeleton, FormSkeleton): spaced as the page, the rows
+     and the fields they stand for. */
+  .pb-skeleton--page .pb-skeleton__shapes,
+  .pb-skeleton--form .pb-skeleton__shapes {
+    gap: var(--muxui-semantic-layout-section-gap);
+  }
+
+  .pb-skel__item {
+    padding-block: var(--muxui-semantic-layout-group-gap);
+    border-block-end: 1px solid var(--muxui-semantic-border-faint);
+  }
+
+  .pb-skel__field {
+    gap: var(--muxui-semantic-layout-tight-gap);
+    max-inline-size: 24rem;
+  }
+
+  /* A text field: as tall as Mux's field (its large control size), with a picture's corners. */
+  .pb-skel-field {
+    block-size: var(--muxui-semantic-control-size-lg);
+    border-radius: var(--muxui-semantic-shape-option-radius);
+  }
 }

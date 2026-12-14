@@ -15,12 +15,18 @@ const actor = {
 } as const;
 const postId = '0192f2c0-0000-7000-8000-000000000002';
 const commentId = '0192f2c0-0000-7000-8000-000000000003';
-const who: Who = { actorId: 'a1', emailVerified: true, declared: true, ip: '203.0.113.7' };
+const who: Who = { principal: { kind: 'local', actorId: '0192f2c0-0000-7000-8000-0000000000a1', siteRole: 'user' }, ip: '203.0.113.7' };
+/** Core's answer for someone who may resolve; `declared` is their 16+ declaration. */
+const may = (declared: boolean): Pick<Deps, 'resolver'> => ({
+  resolver: async () => ({ ok: true, actorId: '0192f2c0-0000-7000-8000-0000000000a1', declared }),
+});
+const minor = may(false);
 
 /** Deps that record the order they are called in, with everything permitted unless a test changes it. */
 function world(change: Partial<Deps> = {}, counted: { allowed: number } = { allowed: Infinity }) {
   const calls: string[] = [];
   const deps: Deps = {
+    ...may(true),
     held: async () => (calls.push('held'), null),
     here: async () => (calls.push('here'), false),
     enabled: async () => (calls.push('enabled'), true),
@@ -38,7 +44,8 @@ describe('the steps of a resolve, cheapest first', () => {
   test('a visitor, an unverified account and text that is no lookup are refused before anything else is asked', async () => {
     const { deps, calls } = world();
     expect(await resolveForm(null, '!lab@lemmy.test', deps)).toEqual({ ok: false, error: 'auth.required' });
-    expect(await resolveForm({ ...who, emailVerified: false }, '!lab@lemmy.test', deps)).toEqual({
+    const unverified = world({ resolver: async () => ({ ok: false, reason: 'auth.email_unverified' }) }).deps;
+    expect(await resolveForm(who, '!lab@lemmy.test', unverified)).toEqual({
       ok: false,
       error: 'auth.email_unverified',
     });
@@ -61,14 +68,13 @@ describe('the steps of a resolve, cheapest first', () => {
   });
 
   test('something age-gated, held or found, is not there for a person who has not declared 16+', async () => {
-    const minor: Who = { ...who, declared: false };
-    const gated = world({ held: async () => ({ kind: 'post', postId }), gated: async () => true });
-    expect(await resolveForm(minor, 'https://lemmy.test/post/7', gated.deps)).toEqual({ ok: false, error: 'target.not_found' });
+    const gated = world({ ...minor, held: async () => ({ kind: 'post', postId }), gated: async () => true });
+    expect(await resolveForm(who, 'https://lemmy.test/post/7', gated.deps)).toEqual({ ok: false, error: 'target.not_found' });
     expect(gated.calls).toEqual(['blocked lemmy.test']);
-    const found = world({ gated: async () => true });
-    expect(await resolveForm(minor, '!lab@lemmy.test', found.deps)).toEqual({ ok: false, error: 'target.not_found' });
+    const found = world({ ...minor, gated: async () => true });
+    expect(await resolveForm(who, '!lab@lemmy.test', found.deps)).toEqual({ ok: false, error: 'target.not_found' });
     // Not gated, it opens as before; a declared person is never asked about.
-    expect(await resolveForm(minor, '!lab@lemmy.test', world().deps)).toEqual({ ok: true, redirect: '/c/lab@lemmy.test' });
+    expect(await resolveForm(who, '!lab@lemmy.test', world(minor).deps)).toEqual({ ok: true, redirect: '/c/lab@lemmy.test' });
     const declared = world({ gated: async () => true });
     expect(await resolveForm(who, '!lab@lemmy.test', declared.deps)).toEqual({ ok: true, redirect: '/c/lab@lemmy.test' });
     expect(declared.calls).not.toContain('gated');
@@ -87,8 +93,10 @@ describe('the steps of a resolve, cheapest first', () => {
 
   test('a sensitive post the resolver refuses is not found for a person who has not declared 16+', async () => {
     const refusing = { resolve: async () => ({ ok: false, error: 'content.nsfw_rejected' }) as const };
-    const minor: Who = { ...who, declared: false };
-    expect(await resolveForm(minor, 'https://lemmy.test/post/7', world(refusing).deps)).toEqual({ ok: false, error: 'target.not_found' });
+    expect(await resolveForm(who, 'https://lemmy.test/post/7', world({ ...refusing, ...minor }).deps)).toEqual({
+      ok: false,
+      error: 'target.not_found',
+    });
     expect(await resolveForm(who, 'https://lemmy.test/post/7', world(refusing).deps)).toEqual({
       ok: false,
       error: 'content.nsfw_rejected',

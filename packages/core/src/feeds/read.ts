@@ -7,7 +7,9 @@ import { actors } from '../db/tables/actors.ts';
 import { follows } from '../db/tables/follows.ts';
 import { posts } from '../db/tables/content.ts';
 import { communityModerators } from '../db/tables/moderation.ts';
+import type { NsfwChoice } from '../communities/gate.ts';
 import { communityRemovals } from '../moderation/tables.ts';
+import { shownByChoice } from '../posts/feed-predicate.ts';
 import { postViews, type PostRow, type Viewer } from '../posts/read.ts';
 import { feedPredicates } from '../registry/feed-predicates.gen.ts';
 import { decodeCursor, encodeCursor, periodMs, type Cursor } from './cursor.ts';
@@ -33,6 +35,18 @@ export type FeedRequest = {
   limit?: number;
   /** One community's posts (its page) or one author's (a profile), on top of the feed's own conditions; use with feed 'all'. */
   scope?: FeedScope;
+  /**
+   * A Hide NSFW choice the list narrows by. Absent (the website), a feed lists every post the
+   * viewer's declaration allows, each under its own cover; the API passes its caller's choice,
+   * so every post it lists can be opened with the same choice.
+   */
+  nsfw?: NsfwChoice;
+  /**
+   * Lead the first page (no cursor) with the list's pinned posts (readPinned), and leave those out of every page's
+   * rows, so each post shows once: Home and Local take a site admin's pins, a community's scope its moderators'.
+   * Other lists (Subscribed, Moderating, a profile) have none. Lemmy does the same with its first sort key.
+   */
+  pinned?: boolean;
 };
 
 export type FeedScope = { communityId: Uuid } | { authorId: Uuid };
@@ -49,8 +63,6 @@ export type Key = {
 
 /** Lemmy ranks the posts of the last week and gives every older one a rank of zero. */
 const hotWindowMs = 7 * 24 * 3_600_000;
-/** Popular is the All feed ranked by Hot, without the posts nobody has voted for. */
-const popularMinimumScore = 2;
 
 const msToInstant = (ms: number) => sql`('epoch'::timestamptz + ${ms}::bigint * interval '1 millisecond')`;
 const microsToInstant = (micros: number) => sql`('epoch'::timestamptz + ${micros}::bigint * interval '1 microsecond')`;
@@ -131,9 +143,21 @@ export function visible(feed: FeedName, viewer: Viewer, asOf: number, scope?: Fe
       )`,
     );
   if (scope) conditions.push('communityId' in scope ? eq(posts.communityId, scope.communityId) : eq(posts.authorId, scope.authorId));
-  if (feed === 'popular') conditions.push(sql`${score} >= ${popularMinimumScore}`);
   conditions.push(...shownTo(viewer));
   return conditions;
+}
+
+/**
+ * Whether `viewer` would see any post at all in `feed`, by the feed's own rules and no sort or period: one row,
+ * read only when a first page came back empty, to tell a server with no local posts yet from a quiet window.
+ */
+export async function feedHasPosts(feed: Exclude<FeedName, 'subscribed'>, viewer: Viewer, q: Queryable = db()): Promise<boolean> {
+  const rows = await q
+    .select({ id: posts.id })
+    .from(posts)
+    .where(and(...visible(feed, viewer, Date.now())))
+    .limit(1);
+  return rows.length > 0;
 }
 
 type Reading = {
@@ -147,7 +171,19 @@ type Reading = {
   scope?: FeedScope | undefined;
   /** Subscribed only: followedCommunities(viewer). */
   followed?: readonly Uuid[] | undefined;
+  nsfw?: NsfwChoice | undefined;
+  /** The pinned posts that lead the list, which its rows leave out. */
+  without?: readonly Uuid[] | undefined;
 };
+
+/** `visible` for one key query, narrowed by the request's Hide NSFW choice when it gave one, less the pins that lead it. */
+function listed({ feed, viewer, asOf, scope, followed, nsfw, without }: Reading): SQL[] {
+  const conditions = visible(feed, viewer, asOf, scope, followed);
+  const chosen = nsfw && shownByChoice(nsfw);
+  if (chosen) conditions.push(chosen);
+  if (without?.length) conditions.push(sql`${posts.id} <> all(${sql.param(without)}::uuid[])`);
+  return conditions;
+}
 
 const keyColumns = (rank: SQL | null) => ({
   id: posts.id,
@@ -157,8 +193,9 @@ const keyColumns = (rank: SQL | null) => ({
 });
 
 /** New and Old: by date, then id. */
-function byDate({ q, feed, viewer, asOf, cursor, scope, followed }: Reading, direction: 'new' | 'old', want: number) {
-  const conditions = visible(feed, viewer, asOf, scope, followed);
+function byDate(reading: Reading, direction: 'new' | 'old', want: number) {
+  const { q, cursor } = reading;
+  const conditions = listed(reading);
   if (cursor) conditions.push(beyond(direction === 'new' ? 'before' : 'after', cursor.pub, cursor.id));
   return q
     .select(keyColumns(null))
@@ -169,8 +206,9 @@ function byDate({ q, feed, viewer, asOf, cursor, scope, followed }: Reading, dir
 }
 
 /** Top: by score, then id, inside the period before `asOf`. */
-function byScore({ q, feed, viewer, period, asOf, cursor, scope, followed }: Reading, want: number) {
-  const conditions = visible(feed, viewer, asOf, scope, followed);
+function byScore(reading: Reading, want: number) {
+  const { q, period, asOf, cursor } = reading;
+  const conditions = listed(reading);
   if (period !== 'all') conditions.push(sql`${posts.publishedAt} > ${msToInstant(asOf - periodMs[period])}`);
   if (cursor && cursor.score !== undefined)
     conditions.push(sql`${score} <= ${cursor.score} and (${score}, ${posts.id}) < (${cursor.score}, ${cursor.id}::uuid)`);
@@ -183,8 +221,9 @@ function byScore({ q, feed, viewer, period, asOf, cursor, scope, followed }: Rea
 }
 
 /** Hot, first phase: the posts of the last week by rank, then date, then id. */
-function byRank({ q, feed, viewer, asOf, cursor, scope, followed }: Reading, want: number) {
-  const conditions = visible(feed, viewer, asOf, scope, followed);
+function byRank(reading: Reading, want: number) {
+  const { q, asOf, cursor } = reading;
+  const conditions = listed(reading);
   conditions.push(sql`${posts.publishedAt} > ${msToInstant(asOf - hotWindowMs)}`);
   const rank = hotRank(asOf);
   if (cursor && typeof cursor.rank === 'number')
@@ -200,8 +239,9 @@ function byRank({ q, feed, viewer, asOf, cursor, scope, followed }: Reading, wan
 }
 
 /** Hot, second phase: posts older than the window have no rank, so they follow newest first. */
-function afterWindow({ q, feed, viewer, asOf, cursor, scope, followed }: Reading, want: number) {
-  const conditions = visible(feed, viewer, asOf, scope, followed);
+function afterWindow(reading: Reading, want: number) {
+  const { q, asOf, cursor } = reading;
+  const conditions = listed(reading);
   conditions.push(lte(posts.publishedAt, msToInstant(asOf - hotWindowMs)));
   if (cursor && cursor.rank === null) conditions.push(beyond('before', cursor.pub, cursor.id));
   return q
@@ -256,6 +296,12 @@ function cursorAfter(key: Key, sort: Sort, period: Period, asOf: number): Cursor
  * follow the ones already read, except for the score of a post still ahead of the cursor.
  */
 export async function readFeed(request: FeedRequest, viewer: Viewer, q: Queryable = db()): Promise<Page<PostView>> {
+  const { items, next } = await readFeedRows(request, viewer, q);
+  return { items: items.length === 0 ? [] : await postViews(items, viewer, q), next };
+}
+
+/** readFeed's rows before they become views, in the page's order: for a reader that describes them another way (postPages). */
+export async function readFeedRows(request: FeedRequest, viewer: Viewer, q: Queryable = db()): Promise<Page<PostRow>> {
   const limit = Math.min(Math.max(Math.trunc(request.limit ?? defaultPageSize), 1), maxDepth);
   const period = request.sort === 'top' ? (request.period ?? defaultPeriod) : 'all';
   const decoded = decodeCursor(request.cursor);
@@ -266,14 +312,26 @@ export async function readFeed(request: FeedRequest, viewer: Viewer, q: Queryabl
   if (followed?.length === 0) return { items: [], next: null };
 
   const asOf = cursor?.asOf ?? Date.now();
-  const keys = await readKeys(
-    { q, feed: request.feed, sort: request.sort, period, viewer, asOf, cursor, scope: request.scope, followed },
-    limit + 1,
-  );
+  const reading: Reading = {
+    q,
+    feed: request.feed,
+    sort: request.sort,
+    period,
+    viewer,
+    asOf,
+    cursor,
+    scope: request.scope,
+    followed,
+    nsfw: request.nsfw,
+  };
+  // Every page reads the pins again, at its first page's clock, to leave the same ones out of its rows.
+  const pins = request.pinned ? await readPinned(reading) : [];
+  const lead = cursor ? [] : pins;
+  const keys = await readKeys({ ...reading, without: pins.map(({ id }) => id) }, limit + 1);
   const page = keys.slice(0, limit);
   const last = page.at(-1);
   const next = keys.length > limit && last ? encodeCursor(cursorAfter(last, request.sort, period, asOf)) : null;
-  if (page.length === 0) return { items: [], next: null };
+  if (page.length === 0) return { items: lead, next: null };
 
   const rows = await q
     .select()
@@ -285,8 +343,56 @@ export async function readFeed(request: FeedRequest, viewer: Viewer, q: Queryabl
       ),
     );
   const byId = new Map<string, PostRow>(rows.map((row) => [row.id, row]));
-  const ordered = page.flatMap(({ id }) => byId.get(id) ?? []);
-  return { items: await postViews(ordered, viewer, q), next };
+  return { items: [...lead, ...page.flatMap(({ id }) => byId.get(id) ?? [])], next };
+}
+
+/**
+ * At most this many pinned posts lead a feed. Lemmy sets no cap: its pins are the first key of the list's own
+ * order, so they take the first page's places and each post shows once.
+ */
+export const maxPinned = 5;
+
+/**
+ * A list's pinned posts, newest post first, at most `maxPinned`: on Home and Local a site admin's pins
+ * (featured_local), on a community's scope its own (featured_community); none for any other list. Each passes the
+ * list's own conditions (`listed`, at its clock), so a removed or deleted post, one past a block, a gate, the API's
+ * NSFW choice or a closed community stays out, and Local keeps only the pins Local would list. No sort or period
+ * applies: a pin leads every sort.
+ */
+async function readPinned(reading: Reading): Promise<PostRow[]> {
+  const { feed, scope } = reading;
+  const pin = scope
+    ? 'communityId' in scope && eq(posts.featuredCommunity, true)
+    : (feed === 'all' || feed === 'local') && eq(posts.featuredLocal, true);
+  if (!pin) return [];
+  return reading.q
+    .select()
+    .from(posts)
+    .where(and(...listed(reading), pin))
+    .orderBy(newestFirst, desc(posts.id))
+    .limit(maxPinned);
+}
+
+/**
+ * The posts among `ids` that the All feed would show `viewer` now, as views in the order asked: a browser's
+ * recently viewed posts (web: routes/index/-feed/recent.ts). The feed's own conditions (`visible`) decide, so a
+ * deleted or removed post, one in a closed community, one past a block or a blocked peer, and a flagged one for
+ * a viewer without a 16+ declaration are left out as if they did not exist; a post that is shown is withheld as
+ * in a feed (postViews). Duplicates are read once.
+ */
+export async function readPostsById(ids: readonly Uuid[], viewer: Viewer, q: Queryable = db()): Promise<PostView[]> {
+  const asked = [...new Set(ids)];
+  if (asked.length === 0) return [];
+  const rows = await q
+    .select()
+    .from(posts)
+    .where(and(inArray(posts.id, asked), ...visible('all', viewer, Date.now())));
+  const byId = new Map<string, PostRow>(rows.map((row) => [row.id, row]));
+  return postViews(
+    asked.flatMap((id) => byId.get(id) ?? []),
+    viewer,
+    q,
+  );
 }
 
 /**

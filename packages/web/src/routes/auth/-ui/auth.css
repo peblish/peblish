@@ -14,6 +14,13 @@
     gap: var(--muxui-semantic-layout-group-gap);
     margin: 0;
   }
+  /* A page's form keeps to a reading measure (mock A's 520px column), centred in the centre column rather
+     than spreading its fields over it. Narrower columns (a phone) give it their full width. */
+  .auth-body > .auth-form {
+    inline-size: 100%;
+    max-inline-size: 30rem;
+    justify-self: center;
+  }
   /* Paragraph Text keeps no browser margin: the form's gap spaces its parts. */
   .auth-form :where(.muxui-text) {
     margin: 0;
@@ -92,6 +99,15 @@
   .auth-dob__parts .muxui-select-native__label::after {
     content: none;
   }
+  /* Kept for password managers, out of sight (password.tsx): what was typed, posted as the username. */
+  .auth-visually-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   /* A code field is as wide as the code. Mux has no letter-spacing token for spaced digits, so
      the code keeps the face's own spacing. */
   .auth-code {
@@ -99,6 +115,103 @@
   }
   .auth-code--mono {
     font-family: var(--muxui-semantic-typography-mono-font-family);
+  }
+  /* Google's sign-in button (GoogleButton): a third-party mark in Google's own colours, pill and spacing
+     (12px before the G, 10px after it, 12px after the label), as its branding guidelines require, not a
+     Mux variant. Only the focus ring is the app's. */
+  .gsi-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    inline-size: 100%;
+    block-size: 40px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    border: 1px solid #747775;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #1f1f1f;
+    font:
+      500 14px / 20px 'Google Sans',
+      var(--muxui-semantic-typography-text-font-family, system-ui),
+      sans-serif;
+    letter-spacing: 0.25px;
+    cursor: pointer;
+  }
+  [data-muxui-color-scheme='dark'] .gsi-button {
+    border-color: #8e918f;
+    background: #131314;
+    color: #e3e3e3;
+  }
+  .gsi-button:focus-visible {
+    outline: 2px solid var(--muxui-semantic-focus-ring);
+    outline-offset: 2px;
+  }
+  .gsi-button__g {
+    inline-size: 20px;
+    block-size: auto;
+    flex: none;
+  }
+  .gsi-button--medium {
+    inline-size: auto;
+    block-size: 32px;
+  }
+  /* Hover and disabled, as Google's own button draws them: an 8% state layer and a lift on hover; the fill,
+     the stroke and the contents faded when disabled. No transition, so nothing repaints while it rests. */
+  .gsi-button:hover:not(:disabled) {
+    background-image: linear-gradient(rgb(48 48 48 / 8%), rgb(48 48 48 / 8%));
+    box-shadow:
+      0 1px 2px 0 rgb(60 64 67 / 30%),
+      0 1px 3px 1px rgb(60 64 67 / 15%);
+  }
+  [data-muxui-color-scheme='dark'] .gsi-button:hover:not(:disabled) {
+    background-image: linear-gradient(rgb(255 255 255 / 8%), rgb(255 255 255 / 8%));
+  }
+  .gsi-button:disabled {
+    border-color: rgb(31 31 31 / 12%);
+    background-color: rgb(255 255 255 / 38%);
+    cursor: default;
+  }
+  [data-muxui-color-scheme='dark'] .gsi-button:disabled {
+    border-color: rgb(142 145 143 / 12%);
+    background-color: rgb(19 19 20 / 38%);
+  }
+  .gsi-button:disabled > * {
+    opacity: 0.38;
+  }
+  /* On a phone the large button is the app's 44px control, scaled whole (Google allows it, proportions kept):
+     the G half the height, the label 0.35 of it, the padding and gap as at 40px. */
+  @media (max-width: 859.98px) {
+    .gsi-button:not(.gsi-button--medium) {
+      block-size: var(--pb-touch);
+      gap: calc(var(--pb-touch) / 4);
+      padding-inline: calc(var(--pb-touch) * 0.3);
+      font-size: calc(var(--pb-touch) * 0.35);
+      line-height: calc(var(--pb-touch) / 2);
+    }
+    .gsi-button:not(.gsi-button--medium) .gsi-button__g {
+      inline-size: calc(var(--pb-touch) / 2);
+    }
+  }
+  /* Continue with Google's form (GoogleDoor) holds only the button. */
+  .auth-google {
+    display: grid;
+    margin: 0;
+  }
+  /* The or rule between Google and the page's own form: a line each side of the word. */
+  .auth-or {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--muxui-semantic-layout-group-gap);
+  }
+  /* The password step: what was typed on the sign-in page, and the link to change it. */
+  .auth-who {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--muxui-semantic-layout-tight-gap) var(--muxui-semantic-layout-group-gap);
   }
   .auth-tone--ok {
     color: var(--pb-ok);

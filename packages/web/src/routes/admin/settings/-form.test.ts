@@ -1,6 +1,6 @@
 import { siteSettings } from '@peblish/schema/site-settings';
 import { expect, test } from 'vitest';
-import { bannerPatch, savePatch, switchPatch, widthPatch } from './-form.ts';
+import { bannerPatch, savePatch, switchPatch } from './-form.ts';
 
 test('the save form becomes a patch of known keys, with lines split, CRLF folded and a bad cap left for the contract to refuse', () => {
   const patch = savePatch({
@@ -8,6 +8,7 @@ test('the save form becomes a patch of known keys, with lines split, CRLF folded
     'operator.address': 'Main Street 1\r\n10115 Berlin',
     'registration.cap': '40',
     'remote_nsfw.accepted': 'on',
+    'communities.member_create': 'on',
     'modlog.trusted_instances': 'lemmy.world\r\n\r\n  piefed.social \n',
   });
   expect(Object.keys(patch).every((key) => key in siteSettings)).toBe(true);
@@ -16,10 +17,12 @@ test('the save form becomes a patch of known keys, with lines split, CRLF folded
     'operator.address': 'Main Street 1\n10115 Berlin',
     'registration.cap': 40,
     'remote_nsfw.accepted': true,
+    'communities.member_create': true,
     'modlog.trusted_instances': ['lemmy.world', 'piefed.social'],
   });
   expect(savePatch({ 'registration.cap': '4x' })['registration.cap']).toBeNaN();
   expect(savePatch({})['remote_nsfw.accepted']).toBe(false);
+  expect(savePatch({})['communities.member_create']).toBe(false);
 });
 
 test('the post limit fields become whole numbers; anything else is left for the contract to refuse', () => {
@@ -109,10 +112,4 @@ test('a banner post that carries a banner field the form does not have is refuse
   expect(bannerPatch({ ...banner, 'banner.extra': 'x' })).toEqual({ field: null });
   // Fields of the page's other forms are no banner fields.
   expect(bannerPatch({ ...banner, intent: 'banner', 'site.name': 'x' })).toHaveProperty('patch');
-});
-
-test('the width form names one of the three presets', () => {
-  expect(widthPatch({ 'site.width': 'wide' })).toEqual({ 'site.width': 'wide' });
-  expect(widthPatch({ 'site.width': 'full' })).toBeNull();
-  expect(widthPatch({})).toBeNull();
 });

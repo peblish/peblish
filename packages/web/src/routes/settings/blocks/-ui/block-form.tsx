@@ -10,6 +10,25 @@ const Answer = type({ 'redirect?': 'string', 'error?': 'string' });
 type Kind = 'person' | 'community' | 'instance';
 
 /**
+ * Posts a block form's fields to /settings/blocks by fetch, as BlockForm does once hydrated: the
+ * address the server names to go to next, or the refusal's code ('generic' for an answer it cannot
+ * read). A failed request throws. A hover card's Block sends `{ intent: 'add', kind, target, back }`.
+ */
+export async function sendBlock(
+  fields: Record<string, string>,
+  body = new URLSearchParams(),
+): Promise<{ redirect?: string } | { error: string }> {
+  const response = await fetch(`${blocksPath}?${new URLSearchParams(fields)}`, {
+    method: 'POST',
+    body,
+    headers: { accept: 'application/json' },
+  });
+  const answer = Answer(await response.json());
+  if (answer instanceof type.errors) return { error: 'generic' };
+  return answer.error ? { error: answer.error } : { ...(answer.redirect !== undefined && { redirect: answer.redirect }) };
+}
+
+/**
  * A form that posts to /settings/blocks and works without JavaScript (the server answers 303).
  * Once hydrated it posts by fetch (Accept: application/json), shows a refusal in place with
  * what was typed kept, and on success goes where the server says (the blocks page's tab, or
@@ -49,10 +68,8 @@ export function BlockForm({
     const from = here();
     setBusy(true);
     try {
-      const response = await fetch(action, { method: 'POST', body, headers: { accept: 'application/json' } });
-      const answer = Answer(await response.json());
-      if (answer instanceof type.errors) return fail('generic');
-      if (answer.error) return fail(answer.error);
+      const answer = await sendBlock(fields, body);
+      if ('error' in answer) return fail(answer.error);
       setError(undefined);
       // Go to the address the server names, then load its data again: a new address can keep the
       // same loader inputs (/settings/blocks becomes ?tab=people), and the router would keep the

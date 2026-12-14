@@ -34,6 +34,23 @@ test('the settings page loads for an admin, in the shell, with no hydration prob
   expect(console.hydrationProblems()).toEqual([]);
 });
 
+test('at 1028px wide no field or section rule reaches past the column', async () => {
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 1028, height: 900 });
+  try {
+    await gotoHydrated(page, '/admin/settings');
+    const past = await page.locator('main .pb-page').evaluate((column) => {
+      const edge = column.getBoundingClientRect().right - parseFloat(getComputedStyle(column).paddingRight);
+      return [...column.querySelectorAll('input:not([type="hidden"]), textarea, select, .adm-section')]
+        .filter((field) => field.getBoundingClientRect().width > 0 && field.getBoundingClientRect().right > edge + 0.5)
+        .map((field) => field.getAttribute('name') || field.id || field.className);
+    });
+    expect(past).toEqual([]);
+  } finally {
+    if (before) await page.setViewportSize(before);
+  }
+});
+
 test('the saved name is the sidebar brand and the title suffix, and the software name appears nowhere', async () => {
   await gotoHydrated(page, '/admin/settings');
   await page.getByLabel('Site name').fill('Test Feddit');
@@ -90,6 +107,7 @@ test('every kill switch is a row with its state, what pausing does and one butto
     ['remote_media.enabled', 'Remote media'],
     ['inbox.enabled', 'Inbox'],
     ['delivery.enabled', 'Sending and fetching'],
+    ['api.enabled', 'API'],
   ] as const) {
     const row = page.locator(`[data-switch="${key}"]`);
     await expect(row.getByText(label, { exact: true })).toBeVisible();
@@ -155,7 +173,10 @@ const switchKeys = [
   'remote_media.enabled',
   'inbox.enabled',
   'delivery.enabled',
+  'api.enabled',
 ];
+/** The switches that start off: uploads until scanning is live, the API until an admin turns it on. */
+const offByDefault = new Set(['uploads.enabled', 'api.enabled']);
 /** Each switch row's badge and button, in page order. */
 const switchStates = (on: Page) =>
   on.locator('[data-switch]').evaluateAll((rows) => rows.map((row) => row.textContent?.replace(/\s+/g, ' ').trim() ?? ''));
@@ -181,9 +202,7 @@ test('a refused switch post changes nothing, and every row keeps showing its sto
     await page.waitForURL(/error=/);
     await expect(page.getByRole('alert').filter({ hasText: 'Nothing was saved.' })).toBeVisible();
     expect(await switchStates(page)).toEqual(before);
-    await expect(
-      page.locator(`[data-switch="${key}"]`).getByText(key === 'uploads.enabled' ? 'Paused' : 'On', { exact: true }),
-    ).toBeVisible();
+    await expect(page.locator(`[data-switch="${key}"]`).getByText(offByDefault.has(key) ? 'Paused' : 'On', { exact: true })).toBeVisible();
   }
 });
 
@@ -224,7 +243,7 @@ test('with scripts off an invite is created and revoked by plain posts', async (
   await plain.getByLabel('Label').fill(label);
   await plain.getByRole('button', { name: 'Create' }).click();
   await expect(plain.getByTestId('invite-code')).toBeVisible();
-  const row = () => plain.getByRole('row').filter({ hasText: label });
+  const row = () => plain.getByRole('list', { name: 'Invites' }).getByRole('listitem').filter({ hasText: label });
   await expect(row()).toContainText('Active');
   await row().getByRole('button', { name: 'Revoke' }).click();
   await expect(plain.getByTestId('invite-code')).toHaveCount(0);
@@ -233,7 +252,7 @@ test('with scripts off an invite is created and revoked by plain posts', async (
   await context.close();
 });
 
-test('a long invite label at phone width scrolls inside the table, never the page', async ({ browser }) => {
+test('a long invite label at phone width is cut short in its row, never widening the page', async ({ browser }) => {
   const context = await asAdmin(browser, { viewport: { width: 375, height: 800 } });
   const phone = await context.newPage();
   await gotoHydrated(phone, '/admin/registration');
@@ -241,7 +260,7 @@ test('a long invite label at phone width scrolls inside the table, never the pag
   await phone.getByLabel('Label').fill(label);
   await phone.getByRole('button', { name: 'Create' }).click();
   await expect(phone.getByTestId('invite-code')).toBeVisible();
-  await expect(phone.getByRole('row').filter({ hasText: label })).toBeAttached();
+  await expect(phone.getByRole('list', { name: 'Invites' }).getByRole('listitem').filter({ hasText: label })).toBeAttached();
   const overflow = await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBe(0);
   await context.close();

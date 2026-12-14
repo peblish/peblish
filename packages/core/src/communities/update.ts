@@ -20,8 +20,9 @@ import { communityRules } from './tables.ts';
  * row, which this updates, so two edits take turns. actor.updated with kind 'Group' is what
  * federation turns into Update(Group). A modlog row (action community.update) names whoever
  * edited, owner, moderator or admin, with `details.fields` naming the fields whose stored value
- * changed (an edit form sends every field, so a field is listed only when it differs). Not safe for life implies the age gate, whichever of the
- * two the patch names, so the stored pair is read first.
+ * changed (an edit form sends every field, so a field is listed only when it differs); an edit
+ * that changes no field writes and emits nothing. Not safe for life implies the age gate,
+ * whichever of the two the patch names, so the stored pair is read first.
  */
 export const updateCommunity = defineMutation({
   action: 'community.update',
@@ -64,6 +65,8 @@ export const updateCommunity = defineMutation({
     if (patch.discoverable !== undefined) set.discoverable = patch.discoverable;
     if (patch.indexable !== undefined) set.indexable = patch.indexable;
     const fields = await changedFields(t.db, communityId, current, set, patch);
+    // An edit that changes nothing writes nothing: no row, no modlog entry, no Update(Group).
+    if (fields.length === 0) return;
     await t.db.update(actors).set(set).where(eq(actors.id, communityId));
     if (patch.languages) await replaceLanguages(t.db, communityId, patch.languages);
     if (patch.rules) await replaceRules(t.db, communityId, origin, patch.rules);

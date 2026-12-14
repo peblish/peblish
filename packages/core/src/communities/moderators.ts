@@ -14,7 +14,7 @@ import { defineMutation } from '../tx/mutation.ts';
 
 /**
  * Makes `actorId` an owner or a moderator of the community, or removes them (role null), and
- * logs it. The grant's subject names the community, the actor and the role, so a grant to
+ * logs it with the role, so the modlog tells an appointment from a removal. The grant's subject names the community, the actor and the role, so a grant to
  * appoint a moderator cannot make an owner. The row is local, confirmed now and without an
  * expiry. mod.role makes the worker drop the cached role (authz/consumer.ts); the policy read
  * the row FOR NO KEY UPDATE after the community's actor row, so this write waits for nobody.
@@ -40,7 +40,13 @@ export const setModerator = defineMutation({
         .values({ communityId, moderatorId: actorId, ...row })
         .onConflictDoUpdate({ target: [communityModerators.communityId, communityModerators.moderatorId], set: row });
     }
-    const modlogId = await writeModlog(t.db, grant, { community, target: { actorId, apId: target.apId }, reason, details, activityApId });
+    const modlogId = await writeModlog(t.db, grant, {
+      community,
+      target: { actorId, apId: target.apId },
+      reason,
+      details: { ...details, role },
+      activityApId,
+    });
     await t.emit({
       type: 'mod.role',
       v: 1,

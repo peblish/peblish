@@ -46,6 +46,10 @@ async function sameSession(browser: Browser, page: Page, options: { javaScriptEn
 }
 
 const profile = (name: string) => `/u/${name}`;
+const wide = { width: 1440, height: 900 };
+const phone = { width: 390, height: 844 };
+/** The profile's rail: a complementary landmark beside the person. */
+const railOf = (on: Page) => on.getByRole('complementary', { name: 'About this person' });
 /** The person at the top of a profile and of its edit page: a region named Profile (the rail beside it is a complementary landmark of its own). */
 const personOf = (on: Page) => on.getByRole('region', { name: 'Profile' });
 
@@ -227,6 +231,8 @@ test.describe('signed in', () => {
     await page.getByRole('button', { name: 'Unblock' }).click();
     await expect(page.getByRole('navigation', { name: 'Activity' })).toBeVisible();
     await expect(page.getByText(seed.posts.owner[0]!)).toBeVisible();
+    // Off the spot where Unblock was, which the Top sort tab now fills, so the tab is measured at rest rather than hovered.
+    await page.mouse.move(0, 0);
     await expectAccessible(page);
     // A member's comment rows carry the action slots (the Block form among them): they hydrate cleanly.
     const log = recordConsole(page);
@@ -337,7 +343,10 @@ type Review = {
   suffix: string;
   password: string;
   long: { handle: string; name: string; host: string; displayName: string };
-  prolific: { name: string; posts: string[] };
+  prolific: { name: string; id: string; posts: string[] };
+  target: { name: string; id: string };
+  banned: { name: string; id: string };
+  other: { name: string };
   visitor: { name: string };
   moderator: { name: string };
   admin: Admin;
@@ -486,26 +495,142 @@ test.describe('review cases', () => {
     await german.context().close();
   });
 
-  test('a moderator sees the community ban, an admin the instance ban, and a visitor neither', async ({ page, browser }) => {
-    const moderateOf = (on: Page) => personOf(on).getByTestId('profile-moderate');
+  test('a moderator sees the community ban, an admin the instance ban, and a visitor neither, in the aside', async ({ page, browser }) => {
+    const moderationOf = (on: Page) => railOf(on).getByRole('region', { name: 'Moderation' });
 
+    await page.setViewportSize(wide);
     await signedIn(page, review.visitor.name);
     await gotoHydrated(page, profile(review.prolific.name));
     await expect(personOf(page).getByRole('button', { name: 'Block' })).toBeVisible();
-    await expect(moderateOf(page)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Moderation' })).toHaveCount(0);
+    await expect(page.locator('.mod-menu')).toHaveCount(0);
 
-    const moderator = await (await browser.newContext()).newPage();
+    const moderator = await (await browser.newContext({ viewport: wide })).newPage();
     await signedIn(moderator, review.moderator.name);
     await gotoHydrated(moderator, profile(review.prolific.name));
-    await expect(moderateOf(moderator).getByRole('button', { name: `Ban from !${review.community.name}`, exact: true })).toBeVisible();
-    await expect(moderateOf(moderator).getByText('Ban from this instance', { exact: true })).toHaveCount(0);
+    // First in the aside, as on a post; Block and Report stay in the header, and the forms in place are gone.
+    await expect(railOf(moderator).getByRole('heading').first()).toHaveText('Moderation');
+    await expect(moderationOf(moderator).getByRole('button', { name: `Ban from !${review.community.name}`, exact: true })).toBeVisible();
+    await expect(moderationOf(moderator).getByText('Ban from this instance', { exact: true })).toHaveCount(0);
+    await expect(personOf(moderator).getByRole('button', { name: 'Block' })).toBeVisible();
+    await expect(personOf(moderator).getByRole('link', { name: 'Report' })).toBeVisible();
+    await expect(personOf(moderator).getByRole('button', { name: 'Mod tools' })).toBeHidden();
+    await expect(moderator.getByTestId('profile-moderate')).toHaveCount(0);
     await moderator.context().close();
 
-    const admin = await (await browser.newContext()).newPage();
+    const admin = await (await browser.newContext({ viewport: wide })).newPage();
     await signInAdmin(admin, review.admin);
     await gotoHydrated(admin, profile(review.prolific.name));
-    await expect(moderateOf(admin).getByRole('button', { name: 'Ban from this instance', exact: true })).toBeVisible();
-    await expect(moderateOf(admin).getByText(/^Ban from !/)).toHaveCount(0);
+    await expect(moderationOf(admin).getByRole('button', { name: 'Ban from this instance', exact: true })).toBeVisible();
+    await expect(moderationOf(admin).getByText(/^Ban from !/)).toHaveCount(0);
     await admin.context().close();
+  });
+
+  test('at 1440 a moderator bans from the aside, Lift ban takes its place, and lifting it brings Ban back', async ({ page }) => {
+    const moderation = railOf(page).getByRole('region', { name: 'Moderation' });
+    const ban = moderation.getByRole('button', { name: `Ban from !${review.community.name}`, exact: true });
+    const lift = moderation.getByRole('button', { name: `Lift ban in !${review.community.name}`, exact: true });
+    await page.setViewportSize(wide);
+    await signedIn(page, review.moderator.name);
+    await gotoHydrated(page, profile(review.target.name));
+    await expect(lift).toHaveCount(0);
+
+    await ban.click();
+    const banDialog = page.getByRole('dialog', { name: `Ban @${review.target.name} from !${review.community.name}` });
+    await banDialog.getByRole('textbox', { name: 'Reason' }).fill('Rule 2: be kind');
+    await banDialog.getByRole('button', { name: 'Ban', exact: true }).click();
+    await expect(banDialog).toHaveCount(0);
+    // Banned: no Ban for that community any more, and Lift ban beside where it was.
+    await expect(lift).toBeVisible();
+    await expect(ban).toHaveCount(0);
+
+    await lift.click();
+    const liftDialog = page.getByRole('dialog', { name: `Lift the ban on @${review.target.name} in !${review.community.name}` });
+    await expect(
+      liftDialog.getByText(`@${review.target.name} can post, comment and vote in !${review.community.name} again.`),
+    ).toBeVisible();
+    // The reason is optional, and there is no length to choose.
+    await expect(liftDialog.getByRole('radio')).toHaveCount(0);
+    await liftDialog.getByRole('button', { name: 'Lift ban', exact: true }).click();
+    await expect(liftDialog).toHaveCount(0);
+    await expect(ban).toBeVisible();
+    await expect(lift).toHaveCount(0);
+  });
+
+  test('a person banned from one community: Ban offers only the other, Lift ban the one', async ({ page }) => {
+    const moderation = railOf(page).getByRole('region', { name: 'Moderation' });
+    await page.setViewportSize(wide);
+    await signedIn(page, review.moderator.name);
+    await gotoHydrated(page, profile(review.banned.name));
+    await expect(moderation.getByRole('button')).toHaveText([`Ban from !${review.other.name}`, `Lift ban in !${review.community.name}`]);
+  });
+
+  test('where the rail gives way (1000, and a phone at 390) Mod tools in the header has the same, and lifts a ban', async ({ page }) => {
+    const modTools = personOf(page).getByRole('button', { name: 'Mod tools' });
+    const liftDialog = page.getByRole('dialog', { name: `Lift the ban on @${review.banned.name} in !${review.community.name}` });
+    await signedIn(page, review.moderator.name);
+    for (const size of [{ width: 1000, height: 800 }, phone]) {
+      await page.setViewportSize(size);
+      await gotoHydrated(page, profile(review.banned.name));
+      await expect(railOf(page)).toBeHidden();
+      // In the header's action row, after Block and Report.
+      await expect(personOf(page).getByRole('button', { name: 'Block' })).toBeVisible();
+      await expect(personOf(page).getByRole('link', { name: 'Report' })).toBeVisible();
+      await modTools.click();
+      await expect(page.getByRole('menuitem')).toHaveText([`Ban from !${review.other.name}`, `Lift ban in !${review.community.name}`]);
+      await page.getByRole('menuitem', { name: `Lift ban in !${review.community.name}` }).click();
+      await expect(liftDialog).toBeVisible();
+      await liftDialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(liftDialog).toHaveCount(0);
+      await expect(modTools).toBeFocused();
+    }
+  });
+
+  test('the address a card’s Ban or a refusal sets (?modFor) opens the ban, or Lift ban, in its dialog', async ({ page }) => {
+    const banDialog = page.getByRole('dialog', { name: `Ban @${review.prolific.name} from !${review.community.name}` });
+    const liftDialog = page.getByRole('dialog', { name: `Lift the ban on @${review.banned.name} in !${review.community.name}` });
+    const address = (name: string, modFor: string, fragment = '') => `${profile(name)}?${new URLSearchParams({ modFor })}${fragment}`;
+    await signedIn(page, review.moderator.name);
+    for (const size of [wide, phone]) {
+      await page.setViewportSize(size);
+      for (const fragment of ['', `#mod-ban-${review.prolific.id}`]) {
+        await gotoHydrated(page, address(review.prolific.name, `ban:${review.prolific.id}`, fragment));
+        await expect(banDialog).toBeVisible();
+        await expect(banDialog.getByRole('button', { name: 'Ban', exact: true })).toBeInViewport();
+        await banDialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect(banDialog).toHaveCount(0);
+        await expect(page).not.toHaveURL(/modFor=/);
+      }
+      await gotoHydrated(page, address(review.banned.name, `unban:${review.banned.id}`));
+      await expect(liftDialog).toBeVisible();
+      await liftDialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(liftDialog).toHaveCount(0);
+    }
+  });
+
+  test('without scripts the header keeps the forms in place, and Lift ban’s address lands on its open form; the aside’s and the menu are not drawn', async ({
+    page,
+    browser,
+  }) => {
+    await signedIn(page, review.moderator.name);
+    const plain = await sameSession(browser, page, { javaScriptEnabled: false });
+    for (const size of [wide, { width: 1000, height: 800 }]) {
+      await plain.setViewportSize(size);
+      await plain.goto(profile(review.banned.name));
+      const inPlace = personOf(plain).getByTestId('profile-moderate');
+      await expect(inPlace.getByRole('link', { name: `Ban from !${review.other.name}`, exact: true })).toBeVisible();
+      await expect(inPlace.getByRole('link', { name: `Lift ban in !${review.community.name}`, exact: true })).toBeVisible();
+      await expect(personOf(plain).getByRole('button', { name: 'Block' })).toBeVisible();
+      // Sent, and not drawn.
+      for (const tools of [plain.locator('.mod-rail'), plain.locator('.mod-menu')]) {
+        await expect(tools).toHaveCount(1);
+        await expect(tools).toBeHidden();
+      }
+    }
+    await plain.goto(`${profile(review.banned.name)}?${new URLSearchParams({ modFor: `unban:${review.banned.id}` })}`);
+    const form = plain.locator(`#mod-unban-${review.banned.id}`);
+    await expect(form.getByRole('textbox', { name: 'Reason' })).toBeVisible();
+    await expect(form.getByRole('button', { name: 'Lift ban', exact: true })).toBeVisible();
+    await plain.context().close();
   });
 });

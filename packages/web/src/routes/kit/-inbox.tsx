@@ -9,14 +9,15 @@ import type { InboxNotice } from '../notifications/-load.ts';
 import { NoticeGroups } from '../notifications/-ui/groups.tsx';
 import { NoticeRow } from '../notifications/-ui/inbox.tsx';
 import { MarkedStatus } from '../notifications/-ui/marked.tsx';
-import { FollowBellButton, FollowSwitchControl } from '../post/-ui/follow-thread.tsx';
+import { FollowBellButton } from '../post/-ui/follow-thread.tsx';
+import postCss from '../post/-ui/post.css?url';
 import { communities, now, people } from './-samples.ts';
 import type { Composition } from './-states.tsx';
 
 // The inbox's state pages (/kit/<key>), registered in -states.tsx: every kind of notice as the inbox
 // draws it (NoticeRow, its real row, whose forms post to the real endpoints: a spec answers for them),
 // and InboxRow's inline reply in each of its states; then the date groups, Mark all read's status row
-// with its Undo, and the post's Follow thread bell and rail switch (lane f-notify). Sample content is
+// with its Undo, and the post's Follow thread bell (lane f-notify). Sample content is
 // invented; the words come from the notifications and watches catalogues.
 
 const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
@@ -263,13 +264,37 @@ function Undo({ pending = false }: { pending?: boolean }) {
   );
 }
 
-/** The post's Follow thread, off, on, or with a change on its way: the view header's bell, or the rail's switch. */
-function Follow({ on, pending = false, rail = false }: { on: boolean; pending?: boolean; rail?: boolean }) {
-  const postId = id(100);
-  return rail ? (
-    <FollowSwitchControl postId={postId} on={on} pending={pending} />
-  ) : (
-    <FollowBellButton postId={postId} on={on} pending={pending} onSubmit={stay} />
+/** The post's Follow thread bell in the view header: off, on, or with a change on its way. With the post's sheet, as on the page. */
+function Follow({ on, pending = false }: { on: boolean; pending?: boolean }) {
+  return (
+    <>
+      <link rel="stylesheet" href={postCss} />
+      <FollowBellButton postId={id(100)} on={on} pending={pending} onSubmit={stay} />
+    </>
+  );
+}
+
+/** The bell pressed: it follows and unfollows here (no request), and rings or settles as on a post. */
+function PressedFollow() {
+  const [on, setOn] = useState(false);
+  const [changed, setChanged] = useState<boolean>();
+  const press = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setOn(!on);
+    setChanged(!on);
+  };
+  return (
+    <>
+      <link rel="stylesheet" href={postCss} />
+      <FollowBellButton
+        postId={id(100)}
+        on={on}
+        pending={false}
+        changed={changed}
+        onSubmit={press}
+        onSettled={() => setChanged(undefined)}
+      />
+    </>
   );
 }
 
@@ -296,14 +321,7 @@ export const inboxPieces: Readonly<Record<string, Composition>> = {
       pending: () => <Follow on pending />,
     },
   },
-  'thread-follow-rail': {
-    name: 'Post, Follow thread switch in the rail',
-    states: {
-      rest: () => <Follow rail on={false} />,
-      selected: () => <Follow rail on />,
-      pending: () => <Follow rail on pending />,
-    },
-  },
+  'thread-follow-press': { name: 'Post, Follow thread bell, pressed', states: { rest: () => <PressedFollow /> } },
   'inbox-reply': {
     name: 'InboxRow, inline reply',
     states: {

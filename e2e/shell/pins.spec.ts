@@ -47,14 +47,16 @@ async function signedIn(
   seed: Seed,
   options: { javaScriptEnabled?: boolean; viewport?: { width: number; height: number }; hasTouch?: boolean } = {},
 ) {
-  const login = await browser.newContext();
+  // Wide enough for the open sidebar (WIDE_AT), as the pages below are unless a test names its own viewport.
+  const wide = { width: 1440, height: 900 };
+  const login = await browser.newContext({ viewport: wide });
   const first = await login.newPage();
   await gotoHydrated(first, '/auth/sign-in');
   await signIn(first, `@${seed.name}`, seed.password);
   await landed(first, '/');
   const storageState = await login.storageState();
   await login.close();
-  const context = await browser.newContext({ storageState, ...options });
+  const context = await browser.newContext({ storageState, viewport: wide, ...options });
   return { context, page: await context.newPage() };
 }
 
@@ -90,7 +92,7 @@ test.describe('seeded', () => {
   test('the sidebar draws the same rows in the same places with scripts off and once hydrated', async ({ browser }) => {
     const seed = seedWorld();
     const places = async (javaScriptEnabled: boolean) => {
-      const { context, page } = await signedIn(browser, seed, { javaScriptEnabled, viewport: { width: 1280, height: 900 } });
+      const { context, page } = await signedIn(browser, seed, { javaScriptEnabled });
       await page.goto('/local');
       if (javaScriptEnabled) await page.locator('html[data-hydrated="1"]').waitFor({ state: 'attached' });
       // From the sidebar's own top: without scripts the frame lists the account pages above the sidebar.

@@ -9,6 +9,7 @@ import { PASSWORD, seedAccount } from '../../packages/core/src/testing/seed-a.ts
 import { seedCommunityRemoval } from '../../packages/core/src/testing/seed-az.ts';
 import { seedFollow } from '../../packages/core/src/testing/seed-c1.ts';
 import { seedActor, seedInstance } from '../../packages/core/src/testing/seed.ts';
+import { pickerName } from '../support/picker-name.ts';
 
 // The finder's cast (e2e/shell/finder.spec.ts), on the lane database: `node e2e/shell/finder-seed.ts` prints it as
 // JSON. One person who joined a local community and asked to join a remote one, and two communities they did not
@@ -28,7 +29,7 @@ async function cast() {
   const oven = await seedInstance(`oven-${word}.test`, false);
   const person = await seedAccount(`finder_${word}`);
   const brew = await seedActor(local, 'Group', `brew_${word}`, { displayName: `Brewing ${word}` });
-  const bake = await seedActor(local, 'Group', `bake_${word}`, { displayName: `Baking ${word}` });
+  const bake = await seedActor(local, 'Group', pickerName('bake', word), { displayName: `Baking ${word}` });
   const kiln = await seedActor(oven, 'Group', `kiln_${word}`, { displayName: `Kilns ${word}`, fetchedAt: new Date() });
   const glaze = await seedActor(oven, 'Group', `glaze_${word}`, { displayName: `Glazes ${word}`, fetchedAt: new Date() });
   await seedFollow({ id: person.actorId }, brew);

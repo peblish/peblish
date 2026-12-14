@@ -61,6 +61,8 @@ test('an unknown community answers 404 with its own page, and a remote one offer
 });
 
 test('Try again reruns the failed loader once, and shows the page when it loads', async ({ page }) => {
+  // Wide enough for the open sidebar (WIDE_AT), whose foot lists the site's pages.
+  await page.setViewportSize({ width: 1440, height: 900 });
   await gotoHydrated(page, '/');
   // A site page's loader is a server function; fail every call until released.
   let calls = 0;

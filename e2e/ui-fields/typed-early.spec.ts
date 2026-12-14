@@ -64,14 +64,16 @@ test('the ban reason (text area) typed before the page hydrates, and while the c
   const posted = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/modlog/act'));
   await confirm.getByRole('button', { name: 'Ban', exact: true }).click();
   expect(new URLSearchParams((await posted).postData() ?? '').get('reason')).toBe('Spam links');
-  await expect(page.getByRole('row').filter({ hasText: world.bot.name })).toContainText('Spam links');
+  await expect(
+    page.getByRole('list', { name: 'Banned from this instance' }).getByRole('listitem').filter({ hasText: world.bot.name }),
+  ).toContainText('Spam links');
   await page.context().close();
 });
 
 test('sign-in (text inputs) typed before the page hydrates signs in', async ({ browser }) => {
   const page = await pageAs(browser);
   const scripts = await hold(page, '**/assets/**/*.js');
-  await page.goto('/auth/sign-in', { waitUntil: 'commit' });
+  await page.goto('/auth/password', { waitUntil: 'commit' });
   await page.getByLabel('Email or handle').pressSequentially(`@${world.bystander.name}`);
   await page.getByLabel('Password', { exact: true }).pressSequentially(world.password);
   await notHydrated(page);
@@ -103,14 +105,14 @@ test('a reply (a field its caller controls) typed before the page hydrates is po
   await page.context().close();
 });
 
-/** The author's own comment on its permalink page, with its edit form open (?edit=1). */
-const commentEdit = () => `/post/${world.posts.author}/comments/${world.comments.spam}?edit=1`;
+/** The author's own comment on its permalink page, with the field open in its row (?edit=<id>). */
+const commentEdit = () => `/post/${world.posts.author}/comments/${world.comments.spam}?edit=${world.comments.spam}`;
 
 test('a comment edit (a text area that holds saved text, uncontrolled) typed before the page hydrates is saved', async ({ browser }) => {
   const page = await pageAs(browser, world.spammer.name);
   const scripts = await hold(page, '**/assets/**/*.js');
   await page.goto(commentEdit(), { waitUntil: 'commit' });
-  const own = page.getByRole('group', { name: 'Your comment' });
+  const own = page.getByRole('form', { name: 'Edit your comment' });
   const box = own.getByRole('textbox', { name: 'Edit your comment' });
   const saved = await box.inputValue();
   expect(saved).not.toBe('');
@@ -131,7 +133,7 @@ test('the same edit form with nothing typed keeps its saved text and changes not
   const saved = await page.getByRole('textbox', { name: 'Edit your comment' }).inputValue();
   const scripts = await hold(page, '**/assets/**/*.js');
   await page.goto(commentEdit(), { waitUntil: 'commit' });
-  const box = page.getByRole('group', { name: 'Your comment' }).getByRole('textbox', { name: 'Edit your comment' });
+  const box = page.getByRole('form', { name: 'Edit your comment' }).getByRole('textbox', { name: 'Edit your comment' });
   await box.waitFor();
   await box.focus();
   await notHydrated(page);
@@ -219,7 +221,7 @@ test('a caret placed inside saved text before the page hydrates stays where the 
   const page = await pageAs(browser, world.spammer.name);
   const scripts = await hold(page, '**/assets/**/*.js');
   await page.goto(commentEdit(), { waitUntil: 'commit' });
-  const box = page.getByRole('group', { name: 'Your comment' }).getByRole('textbox', { name: 'Edit your comment' });
+  const box = page.getByRole('form', { name: 'Edit your comment' }).getByRole('textbox', { name: 'Edit your comment' });
   await box.waitFor();
   const saved = await typeAcrossHydration(page, box, 3);
   await notHydrated(page);

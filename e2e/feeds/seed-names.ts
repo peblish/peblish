@@ -4,7 +4,7 @@ import { seedActor, seedInstance } from '../../packages/core/src/testing/seed.ts
 
 // Remote names as other servers send them, for the feed's layout and bidi checks, on the lane
 // database (DATABASE_URL from scripts/lane.sh): `node e2e/feeds/seed-names.ts` prints them as
-// JSON, on fresh names every run. Specs find the posts by title, on /all?sort=new.
+// JSON, on fresh names every run. Specs find the posts by title, on /?sort=new.
 // - `long`: a link post with a long title, whose community and author have long names on a long
 //   host, and whose link is on that long host;
 // - `title`: a link post with the same long title, on an ordinary domain;

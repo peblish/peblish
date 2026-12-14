@@ -7,6 +7,7 @@ import { media } from '../db/tables/media.ts';
 import { logEvidence } from '../evidence/log.ts';
 import { holdAuthorities, mediaEvidence, type HoldAuthority } from '../evidence/tables.ts';
 import { refusedAsResult, type Result } from '../identity/result.ts';
+import { storable } from '../storable.ts';
 import { removeContent } from '../moderation/remove.ts';
 import { writeModlog } from '../modlog/write.ts';
 import type { WriteTx } from '../db/write.ts';
@@ -127,6 +128,7 @@ export const recordHold = defineMutation({
       !holdAuthorities.includes(input.authority) ||
       reference.length === 0 ||
       reference.length > maxReferenceLength ||
+      !storable.allows(reference) ||
       !(input.until > input.now)
     )
       throw new Refused('media.review', 'media.hold_invalid');

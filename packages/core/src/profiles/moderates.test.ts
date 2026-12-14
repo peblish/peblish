@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from 'vitest';
 import { communityBlocks, instanceBlocks } from '../blocks/tables.ts';
+import { hideNsfw, showNsfw } from '../communities/gate.ts';
 import { writer } from '../db/write.ts';
 import { ageDeclarations } from '../identity/tables.ts';
 import { peerControls } from '../peers/tables.ts';
@@ -60,6 +61,11 @@ test('Moderates lists only roles that grant here, in communities the viewer may 
   // A 16+ declaration opens the flagged community, as the feeds' gate does.
   await writer().insert(ageDeclarations).values({ actorId: w.viewer.id });
   expect(handles(await readModerates(w.subject.id, signedIn))).toEqual(['after_dark', 'bikes']);
+  // A Hide NSFW choice (the API's) narrows it again, and never opens it without the declaration.
+  expect(handles(await readModerates(w.subject.id, signedIn, undefined, hideNsfw))).toEqual(['bikes']);
+  expect(handles(await readModerates(w.subject.id, signedIn, undefined, showNsfw))).toEqual(['after_dark', 'bikes']);
+  await writer().delete(ageDeclarations);
+  expect(handles(await readModerates(w.subject.id, signedIn, undefined, showNsfw))).toEqual(['bikes']);
 });
 
 test('a remote sensitive or NSFL community stays out, as the directory never lists one; a local one still opens with 16+', async () => {

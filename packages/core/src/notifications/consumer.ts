@@ -38,6 +38,8 @@ import type { NotificationKind } from './view.ts';
 //   week old (a backfill must not flood the inbox), or a recipient who blocks the author.
 // - A moderator's removal or restore of someone's content and a ban or unban are told to the
 //   affected local person whatever blocks and age say: they are owed the statement of reasons.
+// - Being made a site admin or removed as one (admin.changed) is told to that person, unless
+//   they stepped down themselves.
 // - A deleted person's notices are purged.
 
 /** Replies and mentions older than this are not news (a backfill or an old edit). */
@@ -200,6 +202,7 @@ export const consumer = defineConsumer({
     'mod.ban',
     'actor.deleted',
     'follow.accepted',
+    'admin.changed',
   ],
   emits: ['notification.created', 'notification.purged'],
   startAt: 'beginning',
@@ -239,6 +242,15 @@ export const consumer = defineConsumer({
           kind: event.banned ? 'ban' : 'unban',
           refId: event.modlogId,
           context: { actorId: event.moderatorId, communityId: event.communityId, postId: null, commentId: null, modlogId: event.modlogId },
+        });
+        return;
+      case 'admin.changed':
+        if (event.targetActorId === event.actorId) return;
+        await writeNotice(t, await systemPrincipal(t.db, 'scheduled'), {
+          recipientId: event.targetActorId,
+          kind: event.admin ? 'admin_grant' : 'admin_revoke',
+          refId: event.modlogId,
+          context: { actorId: event.actorId, communityId: null, postId: null, commentId: null, modlogId: event.modlogId },
         });
         return;
       case 'follow.accepted':

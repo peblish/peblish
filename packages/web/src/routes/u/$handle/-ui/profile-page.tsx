@@ -6,6 +6,7 @@ import { Link } from '@peblish/ui/components/link';
 import { Notice } from '@peblish/ui/components/notice';
 import { RailPanel } from '@peblish/ui/components/rail-panel';
 import { getRouteApi } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
 import { useTranslate } from '../../../../i18n/use-translate.ts';
 import { useRouteHydrated } from '../../../../shell/hydration.ts';
 import { userPath } from '../../../../shell/paths.ts';
@@ -15,6 +16,7 @@ import type { ProfileActionProps } from '../../../-actions/props.ts';
 import { ProfileBlock } from '../../-ui/actions/block.tsx';
 import { ProfileModerate } from '../../-ui/actions/moderate.tsx';
 import { ProfileReport } from '../../-ui/actions/report.tsx';
+import { ModDialogs, ModMenu, ModRailPanel, profileModForms, useModDialog, type ModForm } from '../../../modlog/-ui/mod-tools.tsx';
 import type { ProfileData } from '../-load.ts';
 import { softwareName } from '../../../instances/-software.ts';
 import { ModeratesPanel } from './moderates-panel.tsx';
@@ -23,8 +25,39 @@ import { ProfileHero } from './profile-hero.tsx';
 
 const root = getRouteApi('__root__');
 
-/** The actions under the person for a signed-in viewer: Edit profile and Settings on one's own page, else the three slots. */
-function Actions({ data, path }: { data: ProfileData & { viewer: NonNullable<ProfileData['viewer']> }; path: string }) {
+/** What the action slots get on another person's page for a signed-in viewer; null on one's own, signed out, or a deleted account. */
+function actionProps(data: ProfileData, path: string): ProfileActionProps | null {
+  if (!data.viewer || data.state === 'deleted' || data.badges.you) return null;
+  return {
+    person: data.person,
+    viewer: {
+      actorId: data.viewer.actorId,
+      moderator: data.moderatedCommunities.length > 0 || data.bannedFrom.length > 0,
+      admin: data.viewer.admin,
+    },
+    moderatedCommunities: data.moderatedCommunities,
+    bannedFrom: data.bannedFrom,
+    back: path,
+  };
+}
+
+/**
+ * The actions under the person for a signed-in viewer: Edit profile and Settings on one's own page, else Block,
+ * Report and, for a moderator, Mod tools where the rail gives way (its forms in place without scripts).
+ */
+function Actions({
+  data,
+  path,
+  props,
+  modForms,
+  onOpen,
+}: {
+  data: ProfileData;
+  path: string;
+  props: ProfileActionProps | null;
+  modForms: readonly ModForm[];
+  onOpen: (form: ModForm) => void;
+}) {
   const { t } = useTranslate();
   if (data.badges.you)
     return (
@@ -38,16 +71,12 @@ function Actions({ data, path }: { data: ProfileData & { viewer: NonNullable<Pro
         </ButtonLink>
       </>
     );
-  const props: ProfileActionProps = {
-    person: data.person,
-    viewer: { actorId: data.viewer.actorId, moderator: data.moderatedCommunities.length > 0, admin: data.viewer.admin },
-    moderatedCommunities: data.moderatedCommunities,
-    back: path,
-  };
+  if (!props) return null;
   return (
     <>
       {data.blocked === null && <ProfileBlock {...props} />}
       <ProfileReport {...props} />
+      <ModMenu items={modForms} onOpen={onOpen} />
       <ProfileModerate {...props} />
     </>
   );
@@ -79,15 +108,17 @@ function BlockedNotice({ data }: { data: ProfileData }) {
 }
 
 /**
- * The rail beside a profile (Commons, the mock's person panels): the person's home instance, this site for
- * a local person, and for a remote one how fresh this copy is and its software ("Unknown" when this
- * server has not learnt it); then the communities they moderate. A deleted account has none.
+ * The rail beside a profile (Commons, the mock's person panels): a moderator's tools first, as on a post
+ * (`moderation`, modlog/-ui/mod-tools.tsx); the person's home instance, this site for a local person, and for a
+ * remote one how fresh this copy is and its software ("Unknown" when this server has not learnt it); then the
+ * communities they moderate. A deleted account has none.
  */
-function ProfileRail({ data }: { data: ProfileData }) {
+function ProfileRail({ data, moderation }: { data: ProfileData; moderation: ReactNode }) {
   const { t } = useTranslate();
   const { shell } = root.useLoaderData();
   return (
     <Rail label={t('profiles', 'rail.label')}>
+      {moderation}
       <RailPanel title={t('profiles', 'rail.home')}>
         <FactList
           size="xs"
@@ -116,10 +147,16 @@ export function ProfilePage({ data }: { data: ProfileData }) {
   useRouteHydrated();
   const path = userPath(data.person);
   const viewer = data.state === 'deleted' ? null : data.viewer;
+  const props = actionProps(data, path);
+  // A moderator's tools, in the aside and (where it gives way) the action row, opening dialogs (modlog/-ui/mod-tools.tsx).
+  const modForms = props ? profileModForms(t, props) : [];
+  const modDialog = useModDialog(modForms);
   return (
     <>
       <main className="pb-page prof">
-        <ProfileHero data={data}>{viewer && <Actions data={{ ...data, viewer }} path={path} />}</ProfileHero>
+        <ProfileHero data={data}>
+          {viewer && <Actions data={data} path={path} props={props} modForms={modForms} onOpen={modDialog.open} />}
+        </ProfileHero>
         <section className="prof-main" aria-label={t('profiles', 'tabs.label')}>
           {data.state === 'deleted' ? (
             <Notice role="status">{t('profiles', 'deleted')}</Notice>
@@ -130,7 +167,8 @@ export function ProfilePage({ data }: { data: ProfileData }) {
           )}
         </section>
       </main>
-      {data.state !== 'deleted' && <ProfileRail data={data} />}
+      {data.state !== 'deleted' && <ProfileRail data={data} moderation={<ModRailPanel items={modForms} onOpen={modDialog.open} />} />}
+      <ModDialogs forms={modForms} shown={modDialog.shown} onClose={modDialog.close} />
     </>
   );
 }

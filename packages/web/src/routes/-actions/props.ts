@@ -21,6 +21,10 @@ export type ContentActionProps = {
   viewer: SlotViewer;
   /** Where a form posted from the slot sends the viewer back to (a path on this site). */
   back: string;
+  /** A post's pins, for the pin forms: in its community, and to the site's Home. Absent on a comment. */
+  pins?: { community: boolean; home: boolean };
+  /** Whether a post is locked, for the lock form. Absent on a comment. */
+  locked?: boolean;
 };
 
 /** A person's profile (lane E1's page). `moderatedCommunities` are the viewer's communities where the person has live content (E1's readProfile). */
@@ -28,6 +32,8 @@ export type ProfileActionProps = {
   person: ActorRef;
   viewer: SlotViewer;
   moderatedCommunities: ActorRef[];
+  /** Communities the viewer may lift this person's ban in (as /modlog/act's `unban` allows) where the person is banned now. */
+  bannedFrom: ActorRef[];
   back: string;
 };
 

@@ -171,6 +171,19 @@ export async function readCommunity(
 }
 
 /**
+ * A live community's reference and whether it is flagged (sensitive or NSFL), by readCommunity's
+ * rule (deleted or removed reads as absent), without its text, rules, languages or counts.
+ */
+export async function readCommunityRef(id: Uuid, q: Queryable = readDb()): Promise<{ actor: ActorRef; flagged: boolean } | null> {
+  const [row] = await q
+    .select({ ...refColumns, sensitive: actors.sensitive, nsfl: actors.nsfl })
+    .from(actors)
+    .innerJoin(instances, eq(instances.id, actors.instanceId))
+    .where(and(eq(actors.id, id), eq(actors.kind, 'Group'), isNull(actors.deletedAt), notRemoved));
+  return row ? { actor: actorRef(row), flagged: row.sensitive || row.nsfl } : null;
+}
+
+/**
  * The id of the community a path names: `name` (any case) is a local community, `name@host` a
  * remote one, and `name@<this instance's domain>` the local one again. Null when nothing matches.
  * It does not look at deletion or removal: readCommunity and readCommunityPage answer for that.

@@ -25,6 +25,8 @@ export interface LinkedDisclosureProps extends Omit<ComponentPropsWithoutRef<'di
    * through the router given to `LocaleProvider`. Pass the app's router link to get its preloading.
    */
   link?: ComponentType<LinkedDisclosureLinkProps>;
+  /** Called when the reader opens or closes it (with scripts on); the server-rendered state is `defaultExpanded`. */
+  onExpandedChange?: (expanded: boolean) => void;
 }
 
 /** The Disclosure's key in its group; each LinkedDisclosure has a group of its own. */
@@ -49,6 +51,7 @@ export function LinkedDisclosure({
   defaultExpanded = false,
   children,
   link: As,
+  onExpandedChange,
   className,
   ...rest
 }: LinkedDisclosureProps) {
@@ -67,7 +70,10 @@ export function LinkedDisclosure({
           {title}
         </Link>
       )}
-      <DisclosureGroup defaultExpandedIds={defaultExpanded ? [key] : []}>
+      <DisclosureGroup
+        defaultExpandedIds={defaultExpanded ? [key] : []}
+        onExpandedChange={onExpandedChange && ((ids) => onExpandedChange(ids.includes(key)))}
+      >
         <Disclosure id={key} title={title}>
           {children}
         </Disclosure>

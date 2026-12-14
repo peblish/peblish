@@ -9,7 +9,6 @@ import { Image } from '@peblish/ui/components/image';
 import { JoinButton, type JoinState } from '@peblish/ui/components/join-button';
 import { Link } from '@peblish/ui/components/link';
 import { LinkTabs } from '@peblish/ui/components/link-tabs';
-import { LinkedDisclosure } from '@peblish/ui/components/linked-disclosure';
 import { Notice } from '@peblish/ui/components/notice';
 import { Prose } from '@peblish/ui/components/prose';
 import { RailPanel } from '@peblish/ui/components/rail-panel';
@@ -18,15 +17,16 @@ import { useRouter } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { useTranslate } from '../../../i18n/use-translate.ts';
 import { useRouteHydrated } from '../../../shell/hydration.ts';
-import { communityPath, createPostPath, editCommunityPath, modlogPath, reportQueuePath, userPath } from '../../../shell/paths.ts';
+import { communityPath, createPostPath, moderatorsPath, modlogPath, userPath } from '../../../shell/paths.ts';
 import { Rail } from '../../../shell/rail.tsx';
 import type { CommunityActionProps } from '../../-actions/props.ts';
 import { FeedCards, FeedToolbar } from '../../index/-feed/feed-page.tsx';
 import { feedHref, resolveFeedSearch, type FeedSearch } from '../../index/-feed/search.ts';
+import { ModMenu, ModRailPanel } from '../../modlog/-ui/mod-tools.tsx';
 import { errorKey } from '../-errors.ts';
 import type { CommunityPageData } from '../-load.ts';
 import { CommunityBlock } from './actions/block.tsx';
-import { CommunityModerate } from './actions/moderate.tsx';
+import { CommunityModerate, communityModLinks } from './actions/moderate.tsx';
 import { CommunityReport } from './actions/report.tsx';
 import { HideNsfwForm } from './gate.tsx';
 
@@ -36,11 +36,12 @@ import { HideNsfwForm } from './gate.tsx';
 // the page is too narrow for the rail, Posts and About are link tabs (?tab=about), so the charter is
 // never dropped and both work without script. Counts are local: what this server holds. Join, Leave
 // and Cancel are plain form posts to this page (c/-intents.ts); hydrated, they post by fetch and
-// reload the loader. Mod tools are a LinkedDisclosure (?tools=1 renders it open without script).
+// reload the loader. A moderator's links (Reports, Edit community, Modlog) are the rail's Moderation
+// panel, and where the rail gives way the action row's Mod tools (modlog/-ui/mod-tools.tsx).
 // Names from other servers are isolated and stripped of directional controls.
 
-// The LinkedDisclosure's id: the fragment its scripts-off link ends with.
-const toolsAnchor = 'cm-tools';
+// The tools are links alone, so no dialog ever opens.
+const noDialog = () => {};
 
 export type CommunityTab = 'posts' | 'about';
 
@@ -49,22 +50,19 @@ export function CommunityPage({
   search,
   tab = 'posts',
   error,
-  tools = false,
 }: {
   data: CommunityPageData;
   search: FeedSearch;
   /** Below the rail's width, which tab shows: the posts or the charter. */
   tab?: CommunityTab;
   error?: string | undefined;
-  /** Render Mod tools open (?tools=1), for a browser without script. */
-  tools?: boolean;
 }) {
   const { t } = useTranslate();
   useRouteHydrated();
   const path = communityPath({ handle: data.handle });
   const here = feedHref(path, resolveFeedSearch(search));
-  const toolsHref = `${here}${here.includes('?') ? '&' : '?'}tools=1#${toolsAnchor}`;
   const actions: CommunityActionProps | null = data.viewer ? { community: data.actor, viewer: data.viewer, back: path } : null;
+  const modLinks = actions ? communityModLinks(t, actions) : [];
   const composeHref = `${createPostPath}?community=${encodeURIComponent(data.handle)}`;
   const empty = (
     <EmptyState
@@ -106,6 +104,7 @@ export function CommunityPage({
               <>
                 <CommunityReport {...actions} />
                 <CommunityBlock {...actions} />
+                <ModMenu items={modLinks} onOpen={noDialog} />
               </>
             )}
           </div>
@@ -118,36 +117,7 @@ export function CommunityPage({
               { key: 'created', label: data.stats.created.label, value: data.stats.created.value },
             ]}
           />
-          {data.canModerate && actions && (
-            // The moderation slot adds the Modlog link.
-            <LinkedDisclosure
-              id={toolsAnchor}
-              className="cm-tools"
-              title={t('communities', 'mod.tools')}
-              openHref={toolsHref}
-              defaultExpanded={tools}
-            >
-              {/* One row: Reports, Edit community, then the slot's Modlog; a remote copy says why Edit is missing last. */}
-              <div className="cm-tool-row">
-                <ul className="cm-tool-links">
-                  <li>
-                    <Link href={reportQueuePath(data.handle)}>{t('communities', 'mod.reports')}</Link>
-                  </li>
-                  {data.actor.local && (
-                    <li>
-                      <Link href={editCommunityPath(data.handle)}>{t('communities', 'mod.edit')}</Link>
-                    </li>
-                  )}
-                </ul>
-                <CommunityModerate {...actions} />
-                {!data.actor.local && (
-                  <Text size="sm" color="muted">
-                    {t('communities', 'mod.remote')}
-                  </Text>
-                )}
-              </div>
-            </LinkedDisclosure>
-          )}
+          {actions && <CommunityModerate {...actions} />}
         </header>
         {error && (
           <Notice tone="danger" role="alert" className="cm-notice">
@@ -189,7 +159,8 @@ export function CommunityPage({
       {/* The charter, once: the rail beside a wide page, and where the rail gives way, on the About tab, the
           rail in the page's flow in place of the posts (community.css), so an id inside it names one element. */}
       <Rail label={t('communities', 'page.rail', { title: data.title })} className="cm-rail">
-        <Charter data={data} />
+        <ModRailPanel items={modLinks} onOpen={noDialog} />
+        <Charter data={data} modlog={modLinks.length === 0} />
       </Rail>
     </>
   );
@@ -197,10 +168,11 @@ export function CommunityPage({
 
 /**
  * The community's charter (the mock's Charter): About with the facts this server holds and the
- * community's own text, its rules (always shown in full: they are content), its moderators, and the
- * modlog. In the rail, which on a narrower page is the About tab's content.
+ * community's own text, its rules (always shown in full: they are content), its moderators (with Manage for an
+ * owner or a site admin), and the modlog, unless the viewer's Moderation panel has it already. In the rail, which on a narrower page is the
+ * About tab's content.
  */
-function Charter({ data }: { data: CommunityPageData }) {
+function Charter({ data, modlog }: { data: CommunityPageData; modlog: boolean }) {
   const { t } = useTranslate();
   const facts: Fact[] = [
     {
@@ -260,7 +232,10 @@ function Charter({ data }: { data: CommunityPageData }) {
           </ol>
         )}
       </RailPanel>
-      <RailPanel title={t('communities', 'page.moderators')}>
+      <RailPanel
+        title={t('communities', 'page.moderators')}
+        action={data.canManageModerators ? <Link href={moderatorsPath(data.handle)}>{t('communities', 'mods.manage')}</Link> : undefined}
+      >
         {data.moderators.length === 0 ? (
           <Text as="p" size="sm" color="muted">
             {t('communities', 'page.noModerators')}
@@ -269,27 +244,28 @@ function Charter({ data }: { data: CommunityPageData }) {
           <ul className="cm-mods">
             {data.moderators.map((moderator) => (
               <li key={moderator.handle}>
-                <Avatar.Root size="sm" aria-hidden="true">
-                  <Avatar.Fallback>{moderator.initial}</Avatar.Fallback>
-                </Avatar.Root>
-                <span className="cm-mod">
+                {/* As a feed row's author: the decorative avatar inside the handle's link, which the handle names. */}
+                <Link href={userPath({ handle: moderator.handle })} className="cm-mod pb-link-quiet">
+                  <Avatar.Root size="sm" aria-hidden="true">
+                    <Avatar.Fallback>{moderator.initial}</Avatar.Fallback>
+                  </Avatar.Root>
                   <Text size="sm">
-                    <Link href={userPath({ handle: moderator.handle })} className="pb-link-quiet">
-                      <Handle prefix="@" handle={moderator.handle} />
-                    </Link>
+                    <Handle prefix="@" handle={moderator.handle} />
                   </Text>
-                  <Text size="xs" color="muted">
-                    {moderator.role}, {moderator.note}
-                  </Text>
-                </span>
+                </Link>
+                <Text size="xs" color="muted" className="cm-mod__note">
+                  {moderator.role}, {moderator.note}
+                </Text>
               </li>
             ))}
           </ul>
         )}
       </RailPanel>
-      <Text as="p" size="sm" className="cm-modlog">
-        <Link href={modlogPath(data.handle)}>{t('communities', 'page.modlog')}</Link>
-      </Text>
+      {modlog && (
+        <Text as="p" size="sm" className="cm-modlog">
+          <Link href={modlogPath(data.handle)}>{t('communities', 'page.modlog')}</Link>
+        </Text>
+      )}
     </>
   );
 }

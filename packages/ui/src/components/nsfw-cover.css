@@ -39,6 +39,14 @@
     font-size: var(--muxui-semantic-typography-tiny-size);
   }
 
+  /* The glyph alone (NsfwCoverMark), centred in the box its page sizes. */
+  .pb-cover[data-size='mark'] {
+    justify-content: center;
+    min-block-size: auto;
+    padding: 0;
+    border-radius: var(--muxui-semantic-shape-option-radius);
+  }
+
   /* A phone: Show is a 44px target. */
   @media (max-width: 859.98px) {
     .pb-cover .muxui-button {

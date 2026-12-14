@@ -4,7 +4,7 @@ import { authorize } from '../authz/authorize.ts';
 import { refusedAsResult, type Result } from '../identity/result.ts';
 import { voteAs } from '../votes/service.ts';
 import { createComment } from './create.ts';
-import { deleteComment } from './delete.ts';
+import { deleteComment, restoreComment } from './delete.ts';
 import { updateComment } from './edit.ts';
 import type { CommentEdit, NewComment } from './input.ts';
 
@@ -31,8 +31,12 @@ export async function createCommentAs(
   return created;
 }
 
-/** `changed` is false when the edit changed nothing. */
-export async function updateCommentAs(principal: Principal, commentId: Uuid, edit: CommentEdit): Promise<Result<{ changed: boolean }>> {
+/** `changed` is false when the edit changed nothing; `postId` is the post the comment is under. */
+export async function updateCommentAs(
+  principal: Principal,
+  commentId: Uuid,
+  edit: CommentEdit,
+): Promise<Result<{ changed: boolean; postId: Uuid }>> {
   const decision = await authorize('comment.update', principal, { commentId });
   if (!decision.ok) return decision;
   return refusedAsResult(() => updateComment(decision.grant, edit));
@@ -42,4 +46,11 @@ export async function deleteCommentAs(principal: Principal, commentId: Uuid): Pr
   const decision = await authorize('comment.delete', principal, { commentId });
   if (!decision.ok) return decision;
   return refusedAsResult(async () => (await deleteComment(decision.grant), {}));
+}
+
+/** The author takes their delete back; a comment a moderator removed is not theirs to restore (target.removed). */
+export async function restoreCommentAs(principal: Principal, commentId: Uuid): Promise<Result<object>> {
+  const decision = await authorize('comment.restore', principal, { commentId });
+  if (!decision.ok) return decision;
+  return refusedAsResult(async () => (await restoreComment(decision.grant), {}));
 }

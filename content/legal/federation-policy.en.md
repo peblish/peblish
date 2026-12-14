@@ -6,7 +6,7 @@ feddit.com exchanges public discussions with independent ActivityPub servers. An
 
 ## Peer review
 
-New or unknown peers begin quarantined: text only, subject to moderation, link checks and rate limits. Media stays off until the administrator checks the server's moderation contact, public rules, response to credible abuse and recent incidents. Quarantine does not mean that text is safe; child-abuse links, grooming, threats and scams are also actionable. The 131 communities feddit.com already followed before cutover are imported as accepted follows; their servers are not quarantined as new peers but remain subject to the restrictions below.
+New and unknown peers start with their text and media shown, subject to moderation, link checks, rate limits and the media safety checks below. The administrator can quarantine a peer's media, leaving text only, after checking the server's moderation contact, public rules, response to credible abuse and recent incidents, or at any time. Quarantine does not mean that text is safe; child-abuse links, grooming, threats and scams are also actionable. The 131 communities feddit.com already followed before cutover are imported as accepted follows; their servers remain subject to the restrictions below.
 
 We may restrict media, pause a peer's inbox, hide particular objects or defederate for persistent illegal material, sexual exploitation, harassment, unmoderated pornography, repeated failure to respond to serious reports, malicious traffic or evasion of restrictions. We choose the narrowest effective action when feasible. Serious harm can require an immediate server-wide block.
 

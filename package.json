@@ -28,6 +28,7 @@
     "db:generate": "pnpm --filter @peblish/core db:generate",
     "db:drift": "pnpm --filter @peblish/core db:drift",
     "lane": "sh scripts/lane.sh",
+    "openapi": "pnpm gen && node packages/web/scripts/openapi.ts",
     "format": "prettier --write ."
   },
   "devDependencies": {

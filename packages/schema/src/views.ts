@@ -51,14 +51,21 @@ export const PostView = type({
   /** Plain text for Card density, from the Markdown renderer's `excerpt`; null when there is no body. */
   excerpt: 'string | null',
   author: ActorRef,
+  /** The author's raw avatar URL, null when they have none or the account is deleted: pages pass it through the renderer's `image()`. */
+  authorIconUrl: 'string | null',
   authorBadge: AuthorBadge,
   community: ActorRef,
+  /** The community's raw icon URL, null when it has none: pages pass it through the renderer's `image()`, as `authorIconUrl`. */
+  communityIconUrl: 'string | null',
   publishedAt: IsoDate,
   editedAt: IsoDate.or('null'),
   sensitive: 'boolean',
   nsfl: 'boolean',
   locked: 'boolean',
+  /** Pinned in its community. */
   featured: 'boolean',
+  /** Pinned to the site's Home and Local by an admin. */
+  featuredLocal: 'boolean',
   deleted: 'boolean',
   removed: 'boolean',
   counts: Counts,
@@ -97,6 +104,10 @@ export const CommentView = type({
   'permalink?': 'string.url',
   /** Arrived since the viewer's previous visit to the thread. */
   'isNew?': 'boolean',
+  /** The viewer wrote it. Set by the thread's loader, also on a tombstone whose author it withholds: the flag says only that it is the viewer's. */
+  'mine?': 'boolean',
+  /** Why a moderator removed it (null: no reason given), only for its author and the community's moderators. */
+  'removalReason?': 'string | null',
 });
 export type CommentView = typeof CommentView.infer;
 

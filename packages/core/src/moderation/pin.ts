@@ -7,20 +7,21 @@ import { writeModlog } from '../modlog/write.ts';
 import { defineMutation, type MutationTx } from '../tx/mutation.ts';
 import { isLocal, locked, moderationInput, vanished } from './shared.ts';
 
-// Owned by lane AZ. Pins a post in its community (featured_community); the site's front-page
-// feature (featured_local, scope 'local') is an admin action of its own.
+// Owned by lane AZ. Pins a post in its community (featured_community, scope 'community'), and a
+// site admin's pin to Home and Local (featured_local, scope 'local'), which stays on this server:
+// federation's relay sends only the community's.
 
-async function setPinned(
-  t: MutationTx<'mod.feature'>,
-  grant: Authorized<'mod.pin'> | Authorized<'mod.unpin'>,
-  input: ModInput,
-  pinned: boolean,
-) {
+type PinGrant = Authorized<'mod.pin'> | Authorized<'mod.unpin'> | Authorized<'mod.site_pin'> | Authorized<'mod.site_unpin'>;
+
+async function setPinned(t: MutationTx<'mod.feature'>, grant: PinGrant, input: ModInput, scope: 'community' | 'local', pinned: boolean) {
   const { reason, activityApId, details } = moderationInput(input);
   const { postId } = grant.subject;
   const post = await postState(locked(t.db), postId);
   if (!post) throw vanished(`post ${postId}`);
-  await t.db.update(posts).set({ featuredCommunity: pinned }).where(eq(posts.id, postId));
+  await t.db
+    .update(posts)
+    .set(scope === 'community' ? { featuredCommunity: pinned } : { featuredLocal: pinned })
+    .where(eq(posts.id, postId));
   const modlogId = await writeModlog(t.db, grant, {
     community: post.community,
     target: { postId, apId: post.apId },
@@ -37,7 +38,7 @@ async function setPinned(
     communityId: post.community.id,
     postId,
     targetApId: post.apId,
-    scope: 'community',
+    scope,
     featured: pinned,
   });
   return { modlogId };
@@ -47,12 +48,27 @@ export const pinPost = defineMutation({
   action: 'mod.pin',
   emits: ['mod.feature'],
   recheck: true,
-  run: (t, grant, input: ModInput) => setPinned(t, grant, input, true),
+  run: (t, grant, input: ModInput) => setPinned(t, grant, input, 'community', true),
 });
 
 export const unpinPost = defineMutation({
   action: 'mod.unpin',
   emits: ['mod.feature'],
   recheck: true,
-  run: (t, grant, input: ModInput) => setPinned(t, grant, input, false),
+  run: (t, grant, input: ModInput) => setPinned(t, grant, input, 'community', false),
+});
+
+/** Pins a post to the top of Home and Local (a site admin's); its modlog row names the post's community. */
+export const pinToHome = defineMutation({
+  action: 'mod.site_pin',
+  emits: ['mod.feature'],
+  recheck: true,
+  run: (t, grant, input: ModInput) => setPinned(t, grant, input, 'local', true),
+});
+
+export const unpinFromHome = defineMutation({
+  action: 'mod.site_unpin',
+  emits: ['mod.feature'],
+  recheck: true,
+  run: (t, grant, input: ModInput) => setPinned(t, grant, input, 'local', false),
 });

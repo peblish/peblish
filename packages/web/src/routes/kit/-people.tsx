@@ -2,12 +2,11 @@ import { ButtonLink } from '@peblish/ui/components/button-link';
 import { InfoIcon, LockIcon, SettingsIcon, UserRoundIcon } from '@peblish/ui/components/icons';
 import { LinkTabs } from '@peblish/ui/components/link-tabs';
 import { Text } from '@peblish/ui/components/text';
-import type { Scheme } from '@peblish/ui/theme/root';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { ProfileData } from '../u/$handle/-load.ts';
 import { ProfileHero } from '../u/$handle/-ui/profile-hero.tsx';
 import profileCss from '../u/$handle/-ui/profile.css?url';
-import { AppearanceChoice, YouLinks } from '../you/-ui/you-parts.tsx';
+import { YouLinks } from '../you/-ui/you-parts.tsx';
 import youCss from '../you/-ui/you.css?url';
 import { now, people } from './-samples.ts';
 import type { Composition } from './-states.tsx';
@@ -37,10 +36,12 @@ const person: ProfileData = {
   state: 'live',
   blocked: null,
   moderatedCommunities: [],
+  bannedFrom: [],
   moderates: [],
   moderatesMore: false,
   homeSoftware: null,
   indexable: true,
+  hasFeed: true,
   viewer: null,
   tab: 'posts',
   sort: 'new',
@@ -123,16 +124,6 @@ function Links() {
   );
 }
 
-/** Appearance, with its own state so the gallery's scheme stays as it is. */
-function Appearance({ initial = 'system', disabled }: { initial?: Scheme; disabled?: boolean }) {
-  const [scheme, setScheme] = useState<Scheme>(initial);
-  return (
-    <Styled href={youCss} className="you">
-      <AppearanceChoice value={scheme} onChange={setScheme} disabled={disabled} />
-    </Styled>
-  );
-}
-
 export const peoplePieces: Readonly<Record<string, Composition>> = {
   'profile-header': { name: 'Profile header', states: { rest: Hero } },
   'profile-tabs': {
@@ -140,8 +131,4 @@ export const peoplePieces: Readonly<Record<string, Composition>> = {
     states: { rest: () => <Tabs />, selected: () => <Tabs current="posts" /> },
   },
   'you-links': { name: 'You page links', states: { rest: Links } },
-  'you-appearance': {
-    name: 'You page appearance',
-    states: { rest: () => <Appearance />, selected: () => <Appearance initial="dark" />, disabled: () => <Appearance disabled /> },
-  },
 };

@@ -129,6 +129,7 @@ describe('updateSettings', () => {
       ['a wait over an hour', { 'posting.wait_minutes': 61 }],
       ['a trusted domain with a path', { 'modlog.trusted_instances': ['lemmy.test/x'] }],
       ['a key the contract does not have', { 'no.such_key': true } as never],
+      ['a name with a NUL, which the database cannot store', { 'site.name': 'Fed\u0000dit' }],
     ];
     for (const [why, patch] of bad)
       expect(await updateSettingsAs(admin, { 'site.description': 'fine', ...patch }), why).toEqual({
@@ -285,14 +286,6 @@ describe('the banner', () => {
     expect(entry?.details).toMatchObject({ changes: { 'site.banner': { before: { ...banner, revision: 1 } } } });
   });
 
-  test('a width stored as an unknown preset is replaced, and logged as unreadable', async () => {
-    const { admin } = await world();
-    await writer().insert(siteSettings).values({ key: 'site.width', value: 'full' });
-    expect(await updateSettingsAs(admin, { 'site.width': 'wide' })).toMatchObject({ ok: true, changed: ['site.width'] });
-    const [entry] = await db().select({ details: modlog.details }).from(modlog);
-    expect(entry?.details).toMatchObject({ changes: { 'site.width': { before: { unreadable: true }, after: 'wide' } } });
-  });
-
   test('an outside address, a long message or an unknown tone is settings.invalid, and nothing is written', async () => {
     const { admin } = await world();
     for (const bad of [
@@ -300,6 +293,7 @@ describe('the banner', () => {
       { ...banner, primary: { label: 'Status', href: '//example.test' } },
       { ...banner, message: 'x'.repeat(141) },
       { ...banner, tone: 'purple' },
+      { ...banner, message: 'Down\u0000time' },
     ])
       expect(await updateSettingsAs(admin, { 'site.banner': bad as typeof banner })).toEqual({ ok: false, reason: 'settings.invalid' });
     expect(await writeCounts()).toEqual({ modlog: 0, outbox: 0 });
@@ -307,7 +301,7 @@ describe('the banner', () => {
 
   test('a member who is no admin is refused', async () => {
     const { people } = await world();
-    expect(await updateSettingsAs(person(people.user.id), { 'site.banner': banner, 'site.width': 'wide' })).toEqual({
+    expect(await updateSettingsAs(person(people.user.id), { 'site.banner': banner })).toEqual({
       ok: false,
       reason: 'auth.admin_required',
     });

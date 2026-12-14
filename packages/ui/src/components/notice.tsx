@@ -1,5 +1,6 @@
-import { Card, Text } from '@muxui/react';
-import type { HTMLAttributes, ReactNode } from 'react';
+import { Banner } from '@muxui/react';
+import type { ComponentType, HTMLAttributes, ReactNode } from 'react';
+import { AlertIcon, CircleAlertIcon, CircleCheckIcon, InfoIcon } from './icons.tsx';
 
 export type NoticeTone = 'neutral' | 'success' | 'warning' | 'danger';
 
@@ -10,43 +11,28 @@ export interface NoticeProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
    * Leave it unset for a notice that is part of the page from the start.
    */
   role?: 'alert' | 'status';
-  /** A short bold first line. */
+  /** A short title on its own line above the body. */
   title?: ReactNode;
-  /**
-   * Renders `title` as this heading level (`h2` to `h4`), so heading navigation finds it; the look
-   * stays the same. Left out, the title is a paragraph. Pass plain text as `title`, not a heading.
-   */
-  level?: 2 | 3 | 4;
-  /** The body: a sentence or two, or inline content. */
+  /** The body: a sentence or two, inline content, or paragraphs and a list. */
   children?: ReactNode;
-  /** A link or button (from the facade) shown under the body. */
+  /** Links, buttons or a small form (from the facade) shown under the body. */
   action?: ReactNode;
 }
 
-/**
- * An inline alert: a filled Mux Card with a status stripe at its start edge. Mux UI's `Message` is a
- * chat bubble and its Toast is transient, so this is the catalogue's composition for page notices.
- */
-export function Notice({ tone = 'neutral', role, title, level, children, action, className, ...rest }: NoticeProps) {
+/** Each tone's icon, so a tone is never told by colour alone. */
+const icons: Record<NoticeTone, ComponentType> = {
+  neutral: InfoIcon,
+  success: CircleCheckIcon,
+  warning: AlertIcon,
+  danger: CircleAlertIcon,
+};
+
+/** A page notice: Mux UI's inline Banner, an outlined block in its tone inside the content beside what it is about. */
+export function Notice({ tone = 'neutral', role, title, children, action, ...rest }: NoticeProps) {
+  const Icon = icons[tone];
   return (
-    <Card.Root
-      {...rest}
-      variant="filled"
-      padding="sm"
-      role={role}
-      className={['pb-alert', `pb-alert--${tone}`, className].filter(Boolean).join(' ')}
-    >
-      {title != null && (
-        <Text as={level ? (`h${level}` as const) : 'p'} variant="label" size="md" className="pb-alert__title">
-          {title}
-        </Text>
-      )}
-      {children != null && (
-        <Text as="div" size="sm" className="pb-alert__body">
-          {children}
-        </Text>
-      )}
-      {action != null && <div className="pb-alert__action">{action}</div>}
-    </Card.Root>
+    <Banner {...rest} placement="inline" tone={tone} role={role} title={title} icon={<Icon />} actions={action}>
+      {children}
+    </Banner>
   );
 }

@@ -8,7 +8,8 @@ import type { MarkdownRenderer } from '../../../../server/markdown.ts';
 // postAuthorId) no one but its author and the moderators. Checked on the serialised data, with
 // authors whose addresses carry their handle.
 
-const thread = vi.hoisted(() => ({ comments: [] as { view: CommentView; body: null; removal: null }[] }));
+type Entry = { view: CommentView; body: { kind: 'markdown'; source: string } | null; removal: { reason: string | null } | null };
+const thread = vi.hoisted(() => ({ comments: [] as Entry[] }));
 vi.mock('@peblish/core/comments/read', () => ({
   readThread: async (postId: string) => ({ postId, sort: 'hot', comments: thread.comments, focus: null, moderator: false, next: null }),
 }));
@@ -57,6 +58,8 @@ function pageOf(extra: Partial<PostView>, moderator = false): PostPage {
     contentHtml: null,
     excerpt: null,
     author: carol,
+    authorIconUrl: null,
+    communityIconUrl: null,
     authorBadge: null,
     community: { ...person('019a0000-0000-7000-8000-0000000c0111', 'news', 'feddit.test'), kind: 'Group', local: true, handle: 'news' },
     publishedAt: '2026-11-01T00:00:00.000Z',
@@ -65,6 +68,7 @@ function pageOf(extra: Partial<PostView>, moderator = false): PostPage {
     nsfl: false,
     locked: false,
     featured: false,
+    featuredLocal: false,
     deleted: false,
     removed: false,
     counts: { upvotes: 0, downvotes: 0, comments: 2 },
@@ -151,5 +155,64 @@ describe('a deleted post', () => {
   test('is as before for its author and for the moderators', async () => {
     expect((await load(pageOf({ deleted: true }, true), reader))?.postAuthorId).toBe(carol.id);
     expect((await load(pageOf({ deleted: true }), carol.id))?.postAuthorId).toBe(carol.id);
+  });
+});
+
+// The thread marks the viewer's own comments (`mine`) and sends the Markdown of the live ones for their Edit. On a
+// tombstone the flag is all that changes: the author stays withheld, and nobody learns of anyone else's.
+describe("the viewer's own comments", () => {
+  const liveId = '019a0000-0000-7000-8000-00000000c005';
+  const deletedId = '019a0000-0000-7000-8000-00000000c002';
+  const removedId = '019a0000-0000-7000-8000-00000000c006';
+  beforeEach(() => {
+    thread.comments = [
+      { view: comment('019a0000-0000-7000-8000-00000000c001', carol), body: { kind: 'markdown', source: 'Carol says' }, removal: null },
+      { view: comment(liveId, alice), body: { kind: 'markdown', source: 'Alice **says**' }, removal: null },
+      { view: comment(deletedId, alice, { deleted: true }), body: null, removal: null },
+      { view: comment(removedId, alice, { removed: true }), body: null, removal: { reason: 'Rule 3' } },
+    ];
+  });
+  const mineOf = (data: Awaited<ReturnType<typeof load>>) => data?.comments.map((row) => row.mine === true);
+
+  test('the author sees which are theirs, a tombstone of theirs still without its author, and the Markdown of the live one', async () => {
+    const data = await load(pageOf({}), alice.id);
+    expect(mineOf(data)).toEqual([false, true, true, true]);
+    expect(data?.comments[2]).toMatchObject({ mine: true, author: { id: '00000000-0000-0000-0000-000000000000', handle: '' }, apId: '' });
+    expect(data?.own).toEqual({ [liveId]: 'Alice **says**' });
+    // Their removed comment says why; the moderators' list of removals is not theirs.
+    expect(data?.comments[3]?.removalReason).toBe('Rule 3');
+    expect(data?.removals).toEqual([]);
+    const text = JSON.stringify(data);
+    for (const trace of traces(alice).filter((trace) => trace !== alice.id)) {
+      const live = JSON.stringify(data?.comments[1]);
+      // Only the live comment names her, as it does for everyone.
+      expect([trace, text.split(trace).length - 1]).toEqual([trace, live.split(trace).length - 1]);
+    }
+  });
+
+  test('anyone else, signed in, signed out or moderating, gets no mark, no Markdown and no sign of whose tombstone it is', async () => {
+    for (const [viewer, moderator] of [
+      [reader, false],
+      [null, false],
+      [reader, true],
+      [carol.id, false],
+    ] as const) {
+      const data = await load(pageOf({}, moderator), viewer);
+      expect([viewer, moderator, mineOf(data)]).toEqual([viewer, moderator, [viewer === carol.id, false, false, false]]);
+      expect(data?.own).toEqual(viewer === carol.id ? { '019a0000-0000-7000-8000-00000000c001': 'Carol says' } : {});
+      const tombstones = JSON.stringify(data?.comments.slice(2));
+      if (!moderator)
+        for (const trace of traces(alice)) expect([viewer, trace, tombstones.includes(trace)]).toEqual([viewer, trace, false]);
+      expect(JSON.stringify(data)).not.toContain('Alice **says**');
+    }
+  });
+
+  test("the moderators get the removal's reason on the row and in the list; nobody else gets it", async () => {
+    const asModerator = await load(pageOf({}, true), reader);
+    expect(asModerator?.comments[3]?.removalReason).toBe('Rule 3');
+    expect(asModerator?.removals).toEqual([{ id: removedId, handle: alice.handle, reason: 'Rule 3' }]);
+    // Core gives the reason only to the moderators and the author; handed one for anyone else, the loader passes on nothing.
+    const asReader = await load(pageOf({}), reader);
+    expect([asReader?.comments[3]?.removalReason, asReader?.removals]).toEqual([undefined, []]);
   });
 });

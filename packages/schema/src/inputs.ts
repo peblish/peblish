@@ -1,10 +1,9 @@
 import { type } from 'arktype';
 import { Uuid } from './ids.ts';
-import { SiteWidth } from './site-settings.ts';
 
-// What the Commons features take from a person: saves, pins, thread follows, the width
-// preset, post search and series. Shapes only; each feature's service authorises the subject
-// and takes its ids from the grant. Publishing the banner takes banner.ts's BannerPublish.
+// What the Commons features take from a person: saves, pins, thread follows, post search and
+// series. Shapes only; each feature's service authorises the subject and takes its ids from the
+// grant. Publishing the banner takes banner.ts's BannerPublish.
 
 /** Save or unsave a post (owner-only). */
 export const SavePost = type({ postId: Uuid });
@@ -21,10 +20,6 @@ export type MovePin = typeof MovePin.infer;
 /** Follow or stop following a thread (owner-only). */
 export const WatchPost = type({ postId: Uuid });
 export type WatchPost = typeof WatchPost.infer;
-
-/** Set the site's width preset (`site.width`). */
-export const SetWidth = type({ width: SiteWidth });
-export type SetWidth = typeof SetWidth.infer;
 
 /** A post search: `q` trimmed, 2 to 100 characters; `cursor` is the previous page's `nextCursor`. */
 export const SearchQuery = type({ q: type('string.trim').to('2 <= string <= 100'), cursor: 'string | null = null' });

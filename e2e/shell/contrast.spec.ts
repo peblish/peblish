@@ -6,21 +6,28 @@ import { landed, signIn } from '../auth/support.ts';
 import { contrast } from '../support/contrast.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
 
-// Text contrast in the sidebar and the header, in each scheme chosen through the Appearance
-// control as a person does (not by setting the attribute). Both sit on the page's own surface
+// Text contrast in the sidebar and the header, in each scheme chosen through the dark mode switch
+// or Appearance as a person does (not by setting the attribute). Both sit on the page's own surface
 // (Commons). Text needs 4.5:1 (WCAG AA), the nav icons 3:1 (non-text).
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use({ viewport: { width: 1300, height: 800 } });
 
-/** Appearance is a visitor's own control in the header, and a signed-in viewer's in the account menu. */
+/** A visitor has the dark mode switch at the sidebar's foot; a signed-in viewer has Appearance on the Account settings tab. */
 async function choose(page: Page, scheme: 'Light' | 'Dark') {
-  const banner = page.getByRole('banner');
-  if (await banner.getByRole('button', { name: 'Appearance' }).count()) {
-    await banner.getByRole('button', { name: 'Appearance' }).click();
-    await page.getByRole('radiogroup', { name: 'Appearance' }).getByRole('radio', { name: scheme }).click();
-    await page.keyboard.press('Escape');
+  const side = page.getByRole('complementary', { name: 'Sidebar' });
+  const toggle = side.getByRole('button', { name: 'Dark mode' });
+  if (await toggle.count()) {
+    if ((await toggle.getAttribute('aria-pressed')) !== String(scheme === 'Dark')) {
+      await toggle.click();
+      // Off the switch, so its icon is measured at rest rather than hovered.
+      await page.mouse.move(900, 700);
+    }
   } else {
-    await banner.getByRole('button', { name: /^Account:/ }).click();
-    await page.getByRole('menu').getByRole('menuitem', { name: scheme }).click();
+    const back = page.url();
+    await gotoHydrated(page, '/settings/account');
+    const choice = page.getByRole('main').getByRole('radiogroup', { name: 'Appearance' }).getByRole('radio', { name: scheme });
+    await choice.click();
+    await expect(choice).toBeChecked();
+    await gotoHydrated(page, back);
   }
   await expect(page.locator('html')).toHaveAttribute('data-muxui-color-scheme', scheme.toLowerCase());
   // Mux eases Button colours on a scheme change (a resting Link no longer since rc.7): measure once
@@ -44,7 +51,7 @@ const sidebar = (page: Page) => {
   const nav = navigation(page);
   return {
     'sidebar link': nav.getByRole('link', { name: 'Local', exact: true }).locator('.muxui-sidebar__nav-label'),
-    'sidebar current item': nav.getByRole('link', { name: 'All', exact: true }).locator('.muxui-sidebar__nav-label'),
+    'sidebar current item': nav.getByRole('link', { name: 'Home', exact: true }).locator('.muxui-sidebar__nav-label'),
     'sidebar section label': nav.locator('.muxui-sidebar__section-label').first(),
     'sidebar footer link': nav.getByRole('link', { name: 'Code of conduct' }).locator('.muxui-sidebar__nav-label'),
     'sidebar icon': nav.getByRole('link', { name: 'Local', exact: true }).locator('svg'),
@@ -52,10 +59,10 @@ const sidebar = (page: Page) => {
 };
 
 for (const scheme of ['Light', 'Dark'] as const) {
-  test(`in ${scheme}, chosen through Appearance, the sidebar and the header text reach 4.5:1`, async ({ page, browser }) => {
-    await gotoHydrated(page, '/all');
+  test(`in ${scheme}, chosen as a person does, the sidebar and the header text reach 4.5:1`, async ({ page, browser }) => {
+    await gotoHydrated(page, '/');
     await choose(page, scheme);
-    await expect(navigation(page).getByRole('link', { name: 'All', exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(navigation(page).getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('aria-current', 'page');
     const top = page.getByRole('banner');
     await page.screenshot({ path: test.info().outputPath(`${scheme.toLowerCase()}.png`) });
     await measure(
@@ -66,16 +73,20 @@ for (const scheme of ['Light', 'Dark'] as const) {
         'header finder': top.getByRole('link', { name: 'Find a community' }),
         'header Sign in': top.getByRole('link', { name: 'Sign in' }),
         'header Sign up': top.getByRole('link', { name: 'Sign up' }),
-        'header Appearance': top.getByRole('button', { name: 'Appearance' }),
+        'sidebar dark mode switch': page
+          .getByRole('complementary', { name: 'Sidebar' })
+          .getByRole('button', { name: 'Dark mode' })
+          .locator('svg'),
       },
-      { 'sidebar icon': 3 },
+      // The switch's sun or moon is an icon, not text: a control's 3:1 (non-text).
+      { 'sidebar icon': 3, 'sidebar dark mode switch': 3 },
     );
 
     test.skip(Boolean(process.env.BASE_URL), 'the signed-in half needs the lane database for its seed (DATABASE_URL)');
     const { password, people } = JSON.parse(
       execFileSync('node', ['e2e/shell/seed.ts'], { cwd: join(import.meta.dirname, '../..'), encoding: 'utf8' }),
     ) as { password: string; people: [string, string] };
-    const signedIn = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+    const signedIn = await (await browser.newContext({ viewport: { width: 1300, height: 800 } })).newPage();
     await gotoHydrated(signedIn, '/auth/sign-in');
     await signIn(signedIn, `@${people[0]}`, password);
     await landed(signedIn, '/');
@@ -99,7 +110,7 @@ const surfaces = ['surface-background', 'surface-raised', 'surface-subtle'] as c
 const inks = ['content-link', 'content-link-hover', 'content-muted'] as const;
 for (const scheme of ['Light', 'Dark'] as const) {
   test(`in ${scheme}, link and muted text reach 4.5:1 on the page, raised and subtle surfaces`, async ({ page }) => {
-    await gotoHydrated(page, '/all');
+    await gotoHydrated(page, '/');
     await choose(page, scheme);
     await page
       .locator('main')
@@ -139,7 +150,7 @@ const grounds = ['surface-background', 'surface-canvas', 'surface-raised', 'surf
 const rings = ['focus-ring', 'focus-neutral-ring'] as const;
 for (const scheme of ['Light', 'Dark'] as const) {
   test(`under the feddit pack in ${scheme}, both focus rings reach 3:1 on every ground`, async ({ page }) => {
-    await gotoHydrated(page, '/all');
+    await gotoHydrated(page, '/');
     await choose(page, scheme);
     await page.evaluate(() => document.documentElement.setAttribute('data-muxui-theme', 'feddit'));
     await page.addStyleTag({ content: themeSheet });

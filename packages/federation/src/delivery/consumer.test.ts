@@ -66,7 +66,7 @@ async function world() {
 
 const post = (postId: string, communityId: string, authorId: string, type: 'created' | 'updated' | 'deleted' | 'restored', local = true) =>
   ({ type: `post.${type}`, v: 1, postId, communityId, authorId, local }) as OutboxEvent;
-const comment = (commentId: string, postId: string, authorId: string, type: 'created' | 'updated' | 'deleted', local = true) =>
+const comment = (commentId: string, postId: string, authorId: string, type: 'created' | 'updated' | 'deleted' | 'restored', local = true) =>
   ({ type: `comment.${type}`, v: 1, commentId, postId, authorId, parentId: null, local }) as OutboxEvent;
 const run = (event: OutboxEvent) => tx((t) => consumer.handle(event, t));
 
@@ -292,6 +292,9 @@ describe('a person a post or comment names', () => {
     await writer().update(comments).set({ deletedAt: new Date() }).where(eq(comments.id, c.id));
     await run(comment(c.id, p.id, w.alice.id, 'deleted'));
     expect((await toZed()).map(([s]) => s)).toEqual(['Delete']);
+    await writer().update(comments).set({ deletedAt: null }).where(eq(comments.id, c.id));
+    await run(comment(c.id, p.id, w.alice.id, 'restored'));
+    expect((await toZed()).map(([s]) => s)).toEqual(['Undo(Delete)']);
   });
 
   test('a Mastodon follower named in a comment gets the Create directly, though Announce never reaches it; an edit of the post goes once', async () => {
@@ -371,6 +374,29 @@ describe('everything else in a local community is announced to threadiverse foll
     expect(shape(row.json)).toBe('Announce(Undo(Delete))');
     const undo = (row.json as Json & { object: Json & { object: Json } }).object;
     expect(undo.object).toMatchObject({ type: 'Delete', id: sentDelete.apId, actor: w.alice.apId, object: p.apId });
+  });
+
+  test('restoring a comment undoes the Delete we sent, by its own id; one deleted again before the consumer ran sends nothing', async () => {
+    const w = await world();
+    const p = await seedPost(w.here, w.news, w.alice, { title: 'Hello' });
+    const c = await seedComment(w.here, p, w.alice, { bodyMd: 'Back again' });
+    await writer().update(comments).set({ deletedAt: new Date() }).where(eq(comments.id, c.id));
+    await run(comment(c.id, p.id, w.alice.id, 'deleted'));
+    const sentDelete = (await db().select().from(activities).where(eq(activities.type, 'Delete')))[0]!;
+    await writer().delete(deliveries);
+    // Still deleted when the restore's event is read (deleted again since): no Undo.
+    await run(comment(c.id, p.id, w.alice.id, 'restored'));
+    expect(await queued()).toEqual([]);
+    await writer().update(comments).set({ deletedAt: null }).where(eq(comments.id, c.id));
+    await run(comment(c.id, p.id, w.alice.id, 'restored'));
+    const row = (await queued()).find((entry) => entry.inbox === w.lemmy.shared)!;
+    expect(shape(row.json)).toBe('Announce(Undo(Delete))');
+    const undo = (row.json as Json & { object: Json & { object: Json } }).object;
+    expect(undo.object).toMatchObject({ type: 'Delete', id: sentDelete.apId, actor: w.alice.apId, object: c.apId });
+    // A remote author's restore is the peer's to send.
+    await writer().delete(deliveries);
+    await run(comment(c.id, p.id, w.alice.id, 'restored', false));
+    expect(await queued()).toEqual([]);
   });
 
   test('a vote taken back is the Undo of the Like it replaces; a change of direction is only the new vote', async () => {

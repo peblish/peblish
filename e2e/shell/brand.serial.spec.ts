@@ -66,12 +66,24 @@ test("site.brand names the pack's Mux-compiled theme on <html> and links its she
   expect(await raised()).not.toBe(packRaised);
 });
 
-test("the feddit pack: the mark and the lowercase wordmark in the pack's face, the link named by the site name", async ({ page }) => {
+test("the feddit pack: the mark with its shadow and the lowercase wordmark in the pack's face, the link named by the site name", async ({
+  page,
+  request,
+}) => {
   await brand('feddit', 'Feddit');
   await gotoHydrated(page, '/');
   const home = page.getByRole('link', { name: 'Feddit', exact: true });
   await expect(home).toHaveClass(/pb-brand\b/);
   await expect(home.locator('svg')).toBeVisible();
+  // The mark's shadow is a served file drawn over the whole mark, not paths in the page.
+  const shadow = home.locator('svg > image');
+  const href = (await shadow.getAttribute('href'))!;
+  const shadowResponse = await request.get(href, { headers: { accept: 'image/*' } });
+  expect(shadowResponse.status(), href).toBe(200);
+  expect(shadowResponse.headers()['content-type'], href).toMatch(/image\/svg\+xml/);
+  const [markBox, shadowBox] = [await home.locator('svg').boundingBox(), await shadow.boundingBox()];
+  expect(shadowBox!.width).toBeCloseTo(markBox!.width, 0);
+  expect(shadowBox!.height).toBeCloseTo(markBox!.height, 0);
   const wordmark = home.locator('.pb-brand-lockup__wordmark');
   await expect(wordmark).toHaveText('feddit');
   const face = await wordmark.evaluate((element) => {

@@ -2,11 +2,14 @@ import { Button } from '@peblish/ui/components/button';
 import { LinkTabs } from '@peblish/ui/components/link-tabs';
 import { Link } from '@peblish/ui/components/link';
 import { Text } from '@peblish/ui/components/text';
-import type { ReactNode } from 'react';
+import type { Scheme } from '@peblish/ui/theme/root';
+import { useId, useState, type ReactNode } from 'react';
 import authCss from '../auth/-ui/auth.css?url';
 import { AuthForm, Field } from '../auth/-ui/form.tsx';
+import { GoogleButton } from '../auth/-ui/google-button.tsx';
 import { FormActions } from '../auth/-ui/page.tsx';
 import settingsCss from '../settings/-ui/settings.css?url';
+import { AppearanceChoice } from '../settings/account/-appearance.tsx';
 import submitCss from '../submit/-ui/submit.css?url';
 import { CommunityRules } from '../submit/-ui/community-aside.tsx';
 import type { CommunityPanel } from '../submit/-types.ts';
@@ -58,9 +61,18 @@ function Actions({ disabled, pending }: { disabled?: boolean; pending?: boolean 
         }
       >
         <Button variant="primary" disabled={disabled} pending={pending}>
-          Sign in
+          Continue
         </Button>
       </FormActions>
+    </Styled>
+  );
+}
+
+/** Continue with Google at the top of sign in and sign up, in Google's own colours (auth.css). */
+function Google({ disabled }: { disabled?: boolean }) {
+  return (
+    <Styled page="auth-page">
+      <GoogleButton label="Continue with Google" disabled={disabled} />
     </Styled>
   );
 }
@@ -73,6 +85,16 @@ function Tabs({ current }: { current?: string }) {
         className="settings__nav"
         items={['Account', 'Security', 'Blocks'].map((label) => ({ to: `/kit/settings-tabs#${label}`, label, active: label === current }))}
       />
+    </Styled>
+  );
+}
+
+/** Appearance on the Account tab, with its own state so the gallery's scheme stays as it is. */
+function Appearance({ initial = 'system', disabled }: { initial?: Scheme; disabled?: boolean }) {
+  const [scheme, setScheme] = useState<Scheme>(initial);
+  return (
+    <Styled page="settings">
+      <AppearanceChoice id={`appearance${useId()}`} value={scheme} onChange={setScheme} disabled={disabled} />
     </Styled>
   );
 }
@@ -111,9 +133,17 @@ export const accountPieces: Readonly<Record<string, Composition>> = {
     name: 'Account form actions',
     states: { rest: () => <Actions />, disabled: () => <Actions disabled />, pending: () => <Actions pending /> },
   },
+  'google-button': {
+    name: 'Continue with Google',
+    states: { rest: () => <Google />, disabled: () => <Google disabled /> },
+  },
   'settings-tabs': {
     name: 'Settings tabs',
     states: { rest: () => <Tabs />, selected: () => <Tabs current="Security" /> },
+  },
+  'settings-appearance': {
+    name: 'Appearance on the Account tab',
+    states: { rest: () => <Appearance />, selected: () => <Appearance initial="dark" />, disabled: () => <Appearance disabled /> },
   },
   'community-rules': {
     name: 'Community rules on Create post',

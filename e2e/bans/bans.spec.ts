@@ -12,8 +12,9 @@ test.describe.configure({ mode: 'serial', timeout: 90_000 });
 
 let world: World;
 
-/** A ban's row in the table, by the banned handle (the rows hold a link to the person). */
-const banRow = (page: Page, name: string) => page.getByRole('row').filter({ hasText: name });
+/** A ban's item in the list, by the banned handle (the items hold a link to the person). */
+const banRow = (page: Page, name: string) =>
+  page.getByRole('list', { name: 'Banned from this instance' }).getByRole('listitem').filter({ hasText: name });
 test.beforeAll(() => {
   world = seedWorld();
 });
@@ -53,7 +54,7 @@ test('the admin bans a peer’s person by handle, sees it listed and in the publ
   // The public log carries it, with the reason.
   const visitor = await freshPage(browser);
   const html = await (await visitor.request.get(`/post/${world.posts.remote}`)).text();
-  expect(html).toContain('Removed by a moderator');
+  expect(html).toContain('Removed by moderators');
   expect(html).not.toContain(`Remote post ${world.suffix}`);
   await gotoHydrated(visitor, '/modlog');
   const entry = visitor.getByTestId('modlog-entry').filter({ hasText: world.peer.person });

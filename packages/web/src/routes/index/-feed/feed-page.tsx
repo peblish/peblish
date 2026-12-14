@@ -1,5 +1,7 @@
-import type { FeedName, Period, Sort } from '@peblish/core/feeds/input';
+import type { Period, Sort } from '@peblish/core/feeds/input';
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -11,6 +13,7 @@ import {
   type ReactNode,
 } from 'react';
 import { defaultPageSize, defaultPeriod, defaultSort, maxDepth, periods, sorts } from '@peblish/core/feeds/input';
+import { ButtonLink } from '@peblish/ui/components/button-link';
 import { EmptyState } from '@peblish/ui/components/empty-state';
 import { FactList } from '@peblish/ui/components/fact-list';
 import { FeedEnd, FeedSkip, type FeedEndState } from '@peblish/ui/components/feed-end';
@@ -18,13 +21,13 @@ import { SortMenu, ViewMenu, type MenuChoice } from '@peblish/ui/components/feed
 import { FeedRowActions } from '@peblish/ui/components/feed-row-actions';
 import {
   FlameIcon,
-  GlobeIcon,
   HouseIcon,
   MapPinIcon,
   ShieldIcon,
   SortNewIcon,
   SortOldIcon,
   SortTopIcon,
+  UserCheckIcon,
   ViewCardIcon,
   ViewClassicIcon,
   ViewCompactIcon,
@@ -48,16 +51,18 @@ import { useRouteHydrated } from '../../../shell/hydration.ts';
 import { useDensityLabels, usePostCardLabels } from '../../../shell/labels.ts';
 import { communityPath, directoryPaths, feedPaths, postPath, userPath } from '../../../shell/paths.ts';
 import { usePrefs } from '../../../shell/prefs.tsx';
+import { recentKey, subscribeRecent } from '../../../shell/recent-posts.ts';
 import { Rail } from '../../../shell/rail.tsx';
+import { RailInfo } from '../../../shell/rail-info.tsx';
 import { ViewHeader } from '../../../shell/view-header.tsx';
+import { NameCardsProvider } from '../../-cards/name-cards.tsx';
 import { castVoteFn } from '../../post/-vote.ts';
 import { useRowSave } from '../../saved/-ui/use-row-save.ts';
 import type { FeedItem } from './items.ts';
 import { loadFeed, type FeedData } from './load.ts';
-import { feedTitleKeys } from './names.ts';
+import { feedTitleKeys, type FeedRoute } from './names.ts';
 import { dropPlace, keepPlace, scrolledSinceTraversal, takePlace } from './places.ts';
-import { grow, isGrowth, isReading, noReads, readsNow, subscribeReads } from './reads.ts';
-import type { FeedRoute } from './route.ts';
+import { grow, isGrowth, isReading, noReads, onScreen, readsNow, subscribeReads } from './reads.ts';
 import { depth, feedHref, resolveFeedSearch, type FeedPosition, type FeedSearch } from './search.ts';
 import { acknowledgedVotes, acknowledgeVote, askedNow, noVotes, subscribeVotes, withVotes } from './votes.ts';
 
@@ -69,20 +74,30 @@ import { acknowledgedVotes, acknowledgeVote, askedNow, noVotes, subscribeVotes, 
 
 const root = getRouteApi('__root__');
 
-const feedIcons: Record<FeedName, ComponentType<IconProps>> = {
-  subscribed: HouseIcon,
+const feedIcons: Record<FeedRoute, ComponentType<IconProps>> = {
+  home: HouseIcon,
+  subscribed: UserCheckIcon,
   local: MapPinIcon,
-  all: GlobeIcon,
-  popular: FlameIcon,
   moderating: ShieldIcon,
 };
 
 const sortIcons: Record<Sort, ComponentType<IconProps>> = { hot: FlameIcon, new: SortNewIcon, old: SortOldIcon, top: SortTopIcon };
 const viewIcons: Record<Density, ComponentType<IconProps>> = { card: ViewCardIcon, classic: ViewClassicIcon, compact: ViewCompactIcon };
 
-export function FeedPage({ path, data, search }: { path: string; data: FeedData & { asked: number }; search: FeedSearch }) {
+/** `welcome` is drawn between the view header and the posts (the home page's signed-out welcome, routes/index/-welcome). */
+export function FeedPage({
+  path,
+  data,
+  search,
+  welcome,
+}: {
+  path: string;
+  data: FeedData & { asked: number };
+  search: FeedSearch;
+  welcome?: ReactNode;
+}) {
   useRouteHydrated();
-  const feed = feedOf(path);
+  const { feed } = data;
   const { sort, period } = resolveFeedSearch(search);
   const more = useMemo<FeedMore>(
     () => ({
@@ -95,31 +110,29 @@ export function FeedPage({ path, data, search }: { path: string; data: FeedData 
     <>
       <main className="pb-page feed" data-feed={data.feed}>
         <FeedHeader path={path} feed={data.feed} search={search} />
-        <FeedCards path={path} data={data} search={search} empty={<Empty feed={data.feed} />} more={more} rowActions />
+        {welcome}
+        <NameCardsProvider>
+          <FeedCards
+            path={path}
+            data={data}
+            search={search}
+            empty={<Empty feed={data.feed} noLocalPosts={data.noLocalPosts} />}
+            more={more}
+            rowActions
+          />
+        </NameCardsProvider>
       </main>
       <FeedRail feed={data.feed} />
     </>
   );
 }
 
-/** Which of the five routes a feed page is, from its path (the home page is Subscribed or Local by viewer). */
-const feedOf = (path: string): FeedRoute =>
-  path === feedPaths.all
-    ? 'all'
-    : path === feedPaths.local
-      ? 'local'
-      : path === feedPaths.popular
-        ? 'popular'
-        : path === feedPaths.moderating
-          ? 'moderating'
-          : 'home';
-
 /**
  * The feed's view header: its glyph and name (the page's h1), then Sort (with Top's period) and View
  * as Mux menus, which need scripts and are disabled until the page has hydrated. With scripts off
  * (`scripting: none`, feed.css) the menus give way to the sort and period as plain links under the bar.
  */
-function FeedHeader({ path, feed, search: address }: { path: string; feed: FeedName; search: FeedSearch }) {
+function FeedHeader({ path, feed, search: address }: { path: string; feed: FeedRoute; search: FeedSearch }) {
   const search = resolveFeedSearch(address);
   const { t } = useTranslate();
   const router = useRouter();
@@ -169,7 +182,9 @@ function FeedHeader({ path, feed, search: address }: { path: string; feed: FeedN
         }
         trailing={
           <span className="feed-menus">
-            <SortMenu {...sortProps} className="feed-menus__wide" />
+            {/* The sort names itself where the bar has room, and is its glyph alone on a phone (feed.css). */}
+            <SortMenu {...sortProps} className="feed-menus__wide feed-menus__named" />
+            <SortMenu {...sortProps} iconOnly className="feed-menus__wide feed-menus__glyph" />
             <ViewMenu
               views={viewChoices}
               view={prefs.density}
@@ -182,7 +197,7 @@ function FeedHeader({ path, feed, search: address }: { path: string; feed: FeedN
               disabled={!hydrated}
               className="feed-menus__wide"
             />
-            {/* A phone's bar with the site's name has room for one menu: Sort holds the views too (feed.css). */}
+            {/* A narrow phone's bar has room for one menu: Sort holds the views too (feed.css). */}
             <SortMenu
               {...sortProps}
               labels={{
@@ -193,6 +208,10 @@ function FeedHeader({ path, feed, search: address }: { path: string; feed: FeedN
               iconOnly
               className="feed-menus__narrow"
             />
+            <RailInfo label={t('feeds', 'rail.label')}>
+              <FeedPanel feed={feed} />
+              <RecentPostsTile />
+            </RailInfo>
           </span>
         }
       />
@@ -262,7 +281,12 @@ export function FeedToolbar({ path, search: address, children }: { path: string;
  * What the cards need of a page's data: the posts, the clock their ages print against, the next cursor; and
  * from a feed's loader, how many rows it read (`n`) and when it was asked for (`asked`, votes.ts).
  */
-export type FeedCardsData = Pick<FeedData, 'items' | 'next' | 'now' | 'signedIn'> & { signIn?: boolean; n?: number; asked?: number };
+export type FeedCardsData = Pick<FeedData, 'items' | 'next' | 'now' | 'signedIn'> & {
+  feed?: FeedRoute;
+  signIn?: boolean;
+  n?: number;
+  asked?: number;
+};
 
 /** A batch as the list's loader answers it. */
 export interface Batch {
@@ -311,7 +335,7 @@ const focusable =
 
 /**
  * The posts as cards and the links to the first and next page, under `path`. `empty` shows when
- * there are no posts; a Moderating feed without a viewer (`signIn`) asks to sign in instead.
+ * there are no posts; a Subscribed or Moderating feed without a viewer (`signIn`) asks to sign in instead.
  *
  * With `more`, once the page has hydrated the next batch loads by itself when the end of the list is
  * within a screen (an IntersectionObserver on a sentinel after the rows): skeleton rows in the current
@@ -354,6 +378,9 @@ export function FeedCards({
   // A read of this very list is out (a return to it): none of the rows from before are drawn until its answer is the data.
   const reads = useSyncExternalStore(subscribeReads, readsNow, noReads);
   const reading = more !== undefined && isReading(reads, path, search, data.asked ?? Number.POSITIVE_INFINITY);
+  // While it is drawn, a navigation back to the list reads it again rather than drawing the router's kept answer (route.ts).
+  const { sort, period, cursor } = search;
+  useEffect(() => (more ? onScreen(path, { sort, period, cursor }) : undefined), [more, path, sort, period, cursor]);
 
   // Each answer's rows in order, a post an earlier one holds left out (a ranking can move a post across a
   // cursor), each with a vote acknowledged since it was asked for. Without `asked` (a community page) the
@@ -584,10 +611,10 @@ export function FeedCards({
     <div className="feed-posts" ref={box}>
       {data.signIn ? (
         <EmptyState
-          title={t('feeds', 'moderating.signIn.title')}
-          action={<Link href={`/auth/sign-in?redirect=${encodeURIComponent(path)}`}>{t('feeds', 'moderating.signIn.link')}</Link>}
+          title={t('feeds', data.feed === 'subscribed' ? 'subscribed.signIn.title' : 'moderating.signIn.title')}
+          action={<Link href={`/auth/sign-in?redirect=${encodeURIComponent(path)}`}>{t('feeds', 'signIn.link')}</Link>}
         >
-          {t('feeds', 'moderating.signIn.body')}
+          {t('feeds', data.feed === 'subscribed' ? 'subscribed.signIn.body' : 'moderating.signIn.body')}
         </EmptyState>
       ) : reading ? (
         <div className="pb-rows" aria-busy="true">
@@ -649,7 +676,7 @@ export function FeedCards({
  * polite status beside them says for a few seconds.
  */
 function FeedRow({
-  row: { post, thumbnailSrc, now },
+  row: { post, thumbnailSrc, authorAvatarSrc, authorInitial, communityAvatarSrc, communityInitial, now },
   density,
   signedIn,
   actions,
@@ -696,6 +723,10 @@ function FeedRow({
       voteDisabled={!signedIn || post.deleted}
       now={new Date(now)}
       thumbnailSrc={thumbnailSrc}
+      authorAvatarSrc={authorAvatarSrc}
+      authorInitial={authorInitial}
+      communityAvatarSrc={communityAvatarSrc}
+      communityInitial={communityInitial}
       onShare={actions ? () => void share() : undefined}
       actions={
         actions && (
@@ -774,20 +805,53 @@ function useVoteFailedToast() {
   };
 }
 
+/** The feed's rail (FeedPanel, then Recent posts); where it has given way, the view header's info button opens the same panels. */
+function FeedRail({ feed }: { feed: FeedRoute }) {
+  const { t } = useTranslate();
+  return (
+    <Rail label={t('feeds', 'rail.label')}>
+      <FeedPanel feed={feed} />
+      <RecentPostsTile reads />
+    </Rail>
+  );
+}
+
+const RecentPostsPanel = lazy(() => import('./recent-tile.tsx'));
+
 /**
- * The feed's rail: what the feed holds, in words that are true of this server, and from the sidebar's
- * own data how many communities the viewer follows or moderates, with the way to the directory.
+ * The posts this browser opened lately (shell/recent-posts.ts), once it holds any for the viewer: only then does
+ * the tile's code load, so a first visit loads none of it. Never drawn on the server, on the first render in the
+ * browser or without scripts. `reads`: the copy that reads the rows (the rail's; see recent-tile.tsx).
  */
-function FeedRail({ feed }: { feed: FeedName }) {
+function RecentPostsTile({ reads = false }: { reads?: boolean }) {
+  const viewer = root.useLoaderData().session?.actorId ?? '';
+  const held = useSyncExternalStore(
+    subscribeRecent,
+    () => recentKey(viewer) !== '',
+    () => false,
+  );
+  return (
+    held && (
+      <Suspense fallback={null}>
+        <RecentPostsPanel viewer={viewer} reads={reads} />
+      </Suspense>
+    )
+  );
+}
+
+/**
+ * What the feed holds, in words that are true of this server, and from the sidebar's own data how many
+ * communities the viewer follows or moderates, with the way to the directory.
+ */
+function FeedPanel({ feed }: { feed: FeedRoute }) {
   const { t, locale } = useTranslate();
   const { shell, session } = root.useLoaderData();
   const site = shell.siteName;
   const count = (value: number) => new Intl.NumberFormat(locale).format(value);
   const text = {
+    home: t('feeds', 'rail.home', { site }),
     subscribed: t('feeds', 'rail.subscribed'),
     local: t('feeds', 'rail.local', { site }),
-    all: t('feeds', 'rail.all', { site }),
-    popular: t('feeds', 'rail.popular'),
     moderating: t('feeds', 'rail.moderating'),
   }[feed];
   const facts =
@@ -797,33 +861,49 @@ function FeedRail({ feed }: { feed: FeedName }) {
         ? [{ key: 'moderating', label: t('feeds', 'rail.moderatingCount'), value: count(shell.moderating) }]
         : [];
   return (
-    <Rail label={t('feeds', 'rail.label')}>
-      <RailPanel title={t('shell', feedTitleKeys[feed])}>
-        <Text as="p" size="sm" className="feed-rail__text">
-          {text}
-        </Text>
-        {facts.length > 0 && <FactList items={facts} size="xs" />}
-        <Link href={directoryPaths.browse}>{t('feeds', 'rail.browse')}</Link>
-      </RailPanel>
-    </Rail>
+    <RailPanel title={t('shell', feedTitleKeys[feed])}>
+      <Text as="p" size="sm" className="feed-rail__text">
+        {text}
+      </Text>
+      {facts.length > 0 && <FactList items={facts} size="xs" />}
+      <ButtonLink href={directoryPaths.browse} variant="neutral" size="sm">
+        {t('feeds', 'rail.browse')}
+      </ButtonLink>
+    </RailPanel>
   );
 }
 
-/** Nothing to show: an empty home feed says how to fill it, the others say that it is quiet. */
-function Empty({ feed }: { feed: FeedName }) {
+/**
+ * Nothing to show: an empty Subscribed says how to fill it, an empty Local on a server with no posts of its own
+ * yet points to Home, and the others say that it is quiet. The ways on are links drawn as buttons.
+ */
+function Empty({ feed, noLocalPosts }: { feed: FeedRoute; noLocalPosts: boolean }) {
   const { t } = useTranslate();
+  const home = (
+    <ButtonLink href={feedPaths.home} variant="neutral" size="sm">
+      {t('feeds', 'empty.home')}
+    </ButtonLink>
+  );
   if (feed === 'subscribed')
     return (
       <EmptyState
         title={t('feeds', 'empty.subscribed.title')}
         action={
           <>
-            <Link href={directoryPaths.browse}>{t('feeds', 'empty.browse')}</Link>
-            <Link href={feedPaths.all}>{t('feeds', 'empty.all')}</Link>
+            <ButtonLink href={directoryPaths.browse} size="sm">
+              {t('feeds', 'empty.browse')}
+            </ButtonLink>
+            {home}
           </>
         }
       >
         {t('feeds', 'empty.subscribed.body')}
+      </EmptyState>
+    );
+  if (feed === 'local' && noLocalPosts)
+    return (
+      <EmptyState title={t('feeds', 'empty.title')} action={home}>
+        {t('feeds', 'empty.local.new.body')}
       </EmptyState>
     );
   return (

@@ -1,3 +1,4 @@
+import { withoutNul } from '@peblish/core/storable';
 import { actorFromWire, actorToWire } from './actor.ts';
 import { commentFromNote, commentToNote, communityOf, postFromPage, postToPage } from './content.ts';
 import { type } from 'arktype';
@@ -29,6 +30,12 @@ export function contentFromWire(json: unknown): ContentObject {
 export function contentToWire(object: ContentObject): JsonObject {
   return object.type === 'Page' ? postToPage(object.post) : commentToNote(object.comment);
 }
+
+/**
+ * A moderator's or reporter's free text, without the NULs the database cannot store: core's
+ * validators refuse one, and a peer's removal, ban or report is applied with the rest of the text.
+ */
+const reasonOf = (text: string | null | undefined) => (typeof text === 'string' ? withoutNul(text) : null);
 
 /** How many activities may nest inside a top-level one: Announce(Undo(Like)) uses two. Deeper input is refused, not recursed into. */
 const MAX_DEPTH = 3;
@@ -89,7 +96,7 @@ export function activityFromWire(json: unknown, depth = 0): Activity {
         type: 'Delete',
         communityApId: community(true),
         objectApId: objectId(object, 'Delete'),
-        reason: activity.summary ?? null,
+        reason: reasonOf(activity.summary),
         ...(typeof activity.removeData === 'boolean' && { removeData: activity.removeData }),
       };
     case 'Undo': {
@@ -109,7 +116,7 @@ export function activityFromWire(json: unknown, depth = 0): Activity {
           reporterApId: actorApId,
           targetApId: objectId(object, 'Flag'),
           communityApId,
-          reason: activity.summary ?? activity.content ?? null,
+          reason: reasonOf(activity.summary ?? activity.content),
           raw: json,
         },
       };
@@ -133,7 +140,7 @@ export function activityFromWire(json: unknown, depth = 0): Activity {
         communityApId: community(true),
         objectApId: objectId(object, 'Block'),
         targetApId: refId(activity.target),
-        reason: activity.summary ?? null,
+        reason: reasonOf(activity.summary),
         removeData: activity.removeData ?? null,
         expires: expires ? new Date(expires) : null,
       };

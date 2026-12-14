@@ -4,7 +4,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 import { expectAccessible, landed, signIn } from '../auth/support.ts';
 import { gotoHydrated, recordConsole } from '../support/route-marker.ts';
 
-// Lane C1 end to end, on the built server and the lane database: the five feeds hydrate and
+// Lane C1 end to end, on the built server and the lane database: the four feeds hydrate and
 // pass axe, the header's Sort and View menus, the next batch loading by itself (and the next page
 // as a link without JavaScript), the place kept for Back, Retry and Skip past the posts, Share and
 // Copy link, the sensitive-content gate in the feed, and a remote picture never reaching the page
@@ -89,12 +89,12 @@ async function html(page: Page, path: string) {
 }
 
 test.describe('anyone', () => {
-  for (const path of ['/', '/all', '/local', '/popular', '/moderating']) {
+  for (const path of ['/', '/subscribed', '/local', '/moderating']) {
     test(`${path} hydrates, names its feed and has no axe violations`, async ({ page }) => {
       const log = recordConsole(page);
       await gotoHydrated(page, path);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-        { '/': 'Local', '/all': 'All', '/local': 'Local', '/popular': 'Popular', '/moderating': 'Moderating' }[path]!,
+        { '/': 'Home', '/subscribed': 'Subscribed', '/local': 'Local', '/moderating': 'Moderating' }[path]!,
       );
       await expect(page.getByRole('button', { name: /^View: / })).toBeEnabled();
       await expect(page.getByRole('button', { name: 'Sort: Hot' })).toBeEnabled();
@@ -103,49 +103,72 @@ test.describe('anyone', () => {
     });
   }
 
-  test('a signed-out visitor to Moderating is asked to sign in', async ({ page }) => {
-    await gotoHydrated(page, '/moderating');
-    await expect(page.getByRole('heading', { name: 'Sign in to see your moderating feed' })).toBeVisible();
-    await expect(page.locator('#pb-main').getByRole('link', { name: 'Sign in' })).toHaveAttribute(
-      'href',
-      '/auth/sign-in?redirect=%2Fmoderating',
-    );
+  for (const [path, heading] of [
+    ['/subscribed', 'Sign in to see your Subscribed feed'],
+    ['/moderating', 'Sign in to see your moderating feed'],
+  ] as const)
+    test(`a signed-out visitor to ${path} is asked to sign in, and sees no posts`, async ({ page }) => {
+      await gotoHydrated(page, path);
+      await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+      await expect(page.locator('#pb-main').getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+        'href',
+        `/auth/sign-in?redirect=${encodeURIComponent(path)}`,
+      );
+      await expect(page.locator('.feed-list')).toHaveCount(0);
+    });
+
+  test('All and Popular are gone: their old addresses redirect to Home for good, the sort and period kept', async ({ page, request }) => {
+    for (const [from, to] of [
+      ['/all', '/'],
+      ['/all?sort=top&period=week', '/?sort=top&period=week'],
+      ['/popular', '/'],
+      ['/popular?sort=old', '/?sort=old'],
+    ] as const) {
+      const response = await request.get(from, { maxRedirects: 0 });
+      expect(response.status(), from).toBe(301);
+      expect(new URL(response.headers().location!, 'http://x').href.slice('http://x'.length), from).toBe(to);
+    }
+    // A link to the old address in the app lands on Home, too.
+    await gotoHydrated(page, '/popular?sort=old');
+    await expect(page).toHaveURL(/\/\?sort=old$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home');
   });
 
   test('the Sort menu sorts: New, Old and Top with its period, and an unknown sort falls back', async ({ page }) => {
-    await gotoHydrated(page, '/all');
+    await gotoHydrated(page, '/');
     await page.getByRole('button', { name: 'Sort: Hot' }).click();
     await expect(page.getByRole('menuitem', { name: 'Hot' })).toHaveAccessibleDescription('current');
     await page.keyboard.press('Escape');
     await sortBy(page, 'Top', 'Day');
-    await page.waitForURL('**/all?sort=top');
+    await page.waitForURL('**/?sort=top');
     await expect(page.getByRole('button', { name: 'Sort: Top, Day' })).toContainText('Top Day');
     // The period is in Top's submenu: the top of the week is the best scored post first.
     await sortBy(page, 'Top', 'Week');
-    await page.waitForURL('**/all?sort=top&period=week');
+    await page.waitForURL('**/?sort=top&period=week');
     await expect.poll(async () => (await titles(page))[0]).toBe(`Picture ${seed.suffix}`);
     await sortBy(page, 'New');
-    await page.waitForURL('**/all?sort=new');
+    await page.waitForURL('**/?sort=new');
     await expect(page.getByRole('button', { name: 'Sort: New' })).toBeVisible();
-    await gotoHydrated(page, '/all?sort=bogus&period=nonsense');
-    await expect(page).toHaveURL(/\/all$/);
+    await gotoHydrated(page, '/?sort=bogus&period=nonsense');
+    await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/);
     await expect(page.getByRole('button', { name: 'Sort: Hot' })).toBeVisible();
   });
 
-  test('Popular keeps all four sorts', async ({ page }) => {
-    await gotoHydrated(page, '/popular');
-    await sortBy(page, 'Old');
-    await page.waitForURL('**/popular?sort=old');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Popular');
-  });
-
   test('the View menu changes the rows and the choice is kept', async ({ page }) => {
-    await gotoHydrated(page, '/all?sort=top');
+    await gotoHydrated(page, '/?sort=top');
     const first = page.locator('.feed-list article').first();
+    // The community's and the poster's avatars lead their handles, inside their own links, in every view.
+    const avatars = () =>
+      page.locator('.feed-list article').first().locator('.pb-post__community, .pb-post__author').locator('.pb-post__avatar');
+    const avatar = async () => {
+      await expect(avatars()).toHaveCount(2);
+      for (const each of await avatars().all()) await expect(each).toBeVisible();
+    };
     await expect(first).toHaveAttribute('data-density', 'classic');
     await expect(page.getByRole('button', { name: 'View: Classic' })).toBeVisible();
     await view(page, 'Compact', { saved: true });
     await expect(first).toHaveAttribute('data-density', 'compact');
+    await avatar();
     // Reloaded, the menu opens only once the page has hydrated: until then its trigger is disabled.
     await page.reload();
     await page.locator('html[data-hydrated="1"]').waitFor({ state: 'attached' });
@@ -153,8 +176,10 @@ test.describe('anyone', () => {
     // A second selection persists as well, not only the first.
     await view(page, 'Card');
     await expect(page.locator('.feed-list article').first()).toHaveAttribute('data-density', 'card');
+    await avatar();
     await view(page, 'Classic', { saved: true });
     await expect(page.locator('.feed-list article').first()).toHaveAttribute('data-density', 'classic');
+    await avatar();
     await page.reload();
     await page.locator('html[data-hydrated="1"]').waitFor({ state: 'attached' });
     await expect(page.locator('.feed-list article').first()).toHaveAttribute('data-density', 'classic');
@@ -163,7 +188,7 @@ test.describe('anyone', () => {
   });
 
   test('each post is named by its title, and so is its vote group', async ({ page }) => {
-    await gotoHydrated(page, '/all?sort=top');
+    await gotoHydrated(page, '/?sort=top');
     const title = `Picture ${seed.suffix}`;
     const card = page.getByRole('article', { name: title });
     await expect(card).toHaveCount(1);
@@ -176,7 +201,7 @@ test.describe('anyone', () => {
   });
 
   test('a sensitive post is not in the signed-out HTML, and a remote picture is never sent as its own URL', async ({ page }) => {
-    const text = await html(page, '/all?sort=top');
+    const text = await html(page, '/?sort=top');
     expect(text).not.toContain(`Sensitive ${seed.suffix}`);
     expect(text).toContain(`Picture ${seed.suffix}`);
     // The card shows the link's domain as text, but the picture's URL (the thumbnail's and the image post's own link) is never in the page.
@@ -231,7 +256,7 @@ test.describe('anyone', () => {
       await page.setViewportSize({ width, height: 900 });
       for (const density of ['card', 'classic', 'compact']) {
         await context.addCookies([{ name: 'peblish_prefs', value: `density=${density}&scheme=system`, url: baseURL! }]);
-        await gotoHydrated(page, '/all?sort=new');
+        await gotoHydrated(page, '/?sort=new');
         const card = page.locator('.feed-list article', { has: page.locator(`a[href="/post/${long.id}"]`) }).first();
         await expect(card).toHaveAttribute('data-density', density);
         const label = `${density} at ${width}px`;
@@ -261,7 +286,7 @@ test.describe('anyone', () => {
       await page.setViewportSize({ width, height: 900 });
       for (const density of ['compact', 'classic']) {
         await context.addCookies([{ name: 'peblish_prefs', value: `density=${density}&scheme=system`, url: baseURL! }]);
-        await gotoHydrated(page, '/all?sort=new');
+        await gotoHydrated(page, '/?sort=new');
         const card = page.locator('.feed-list article', { has: page.locator(`a[href="/post/${title.id}"]`) }).first();
         await expect(card).toHaveAttribute('data-density', density);
         await expect(card.locator('.pb-post__domain')).toHaveText(`(${title.domain})`);
@@ -294,7 +319,7 @@ test.describe('anyone', () => {
     const { hostile } = names;
     const controls = /[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/g;
     const plain = hostile.title.replace(controls, '');
-    await gotoHydrated(page, '/all?sort=new');
+    await gotoHydrated(page, '/?sort=new');
     const title = page.locator(`.pb-post__title a[href="/post/${hostile.id}"]`).first();
     await expect(title.locator('bdi')).toHaveText(plain);
     expect(await title.textContent()).not.toMatch(controls);
@@ -306,7 +331,7 @@ test.describe('anyone', () => {
 
   test('a directional override in a remote username cannot move or reverse the host', async ({ page }) => {
     const { hostile } = names;
-    await gotoHydrated(page, '/all?sort=new');
+    await gotoHydrated(page, '/?sort=new');
     const handle = page
       .locator('.feed-list article', { has: page.locator(`a[href="/post/${hostile.id}"]`) })
       .first()
@@ -340,7 +365,7 @@ test.describe('a German browser', () => {
   test.use({ locale: 'de-DE' });
 
   test('the header speaks German, with no axe violations', async ({ page }) => {
-    await gotoHydrated(page, '/all?sort=top');
+    await gotoHydrated(page, '/?sort=top');
     await page.getByRole('button', { name: 'Sortierung: Top, Tag' }).click();
     await page.getByRole('menuitem', { name: 'Top', exact: true }).hover();
     await expect(page.getByRole('menuitem', { name: 'Woche' })).toBeVisible();
@@ -352,7 +377,7 @@ test.describe('a German browser', () => {
   });
 
   test('each post and its vote group are named by the title, in German', async ({ page }) => {
-    await gotoHydrated(page, '/all?sort=top');
+    await gotoHydrated(page, '/?sort=top');
     const title = `Picture ${seed.suffix}`;
     const card = page.getByRole('article', { name: title });
     await expect(card.getByRole('group', { name: `Über „${title}“ abstimmen`, exact: true })).toBeVisible();
@@ -361,15 +386,20 @@ test.describe('a German browser', () => {
 });
 
 test.describe('a viewer', () => {
-  test('home is Subscribed: what they follow and nothing else, with their own lists in the sidebar', async ({ page }) => {
+  test('Subscribed is what they follow and nothing else, with their own lists in the sidebar', async ({ page }) => {
     await signedIn(page, seed.viewer.name);
+    // Home is the front page signed in, too; Subscribed is the sidebar's next link.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home');
+    const side = page.getByRole('complementary', { name: 'Sidebar' });
+    const feeds = await side.locator('a[href="/"], a[href="/subscribed"]').allTextContents();
+    expect(feeds.map((name) => name.trim())).toEqual(['Home', 'Subscribed']);
+    await side.getByRole('link', { name: 'Subscribed' }).click();
+    await page.waitForURL((url) => url.pathname === '/subscribed');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Subscribed');
     const list = await titles(page);
     // Hot puts the best scored and newest first.
     expect(list[0]).toBe(`Picture ${seed.suffix}`);
     expect(list.some((title) => title.startsWith('Other ') || title.startsWith('Local '))).toBe(false);
-    const side = page.getByRole('complementary', { name: 'Sidebar' });
-    await expect(side.getByRole('link', { name: 'Subscribed' })).toBeVisible();
     await expect(side.getByRole('link', { name: 'Moderating' })).toBeVisible();
     // The communities they follow, local or remote, by name under Communities.
     await expect(
@@ -386,7 +416,7 @@ test.describe('a viewer', () => {
 
   test('the next batches load by themselves, in order, and say so; a cursor address starts there', async ({ page }) => {
     await signedIn(page, seed.viewer.name);
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     const first = await titles(page);
     expect(first).toHaveLength(20);
     expect(first.slice(0, 2)).toEqual([`Picture ${seed.suffix}`, `Followed ${seed.suffix} 01`]);
@@ -414,21 +444,21 @@ test.describe('a viewer', () => {
     await expect(page.locator('.pb-feed-end')).toHaveText('That is everything for now.');
     // An address with a cursor (a link from a page without scripts) starts at that page, with the way back to the first.
     const cursor = await page.evaluate(async () => {
-      const response = await fetch('/?sort=new', { headers: { accept: 'text/html' } });
+      const response = await fetch('/subscribed?sort=new', { headers: { accept: 'text/html' } });
       return /cursor=([^"&]+)/.exec(await response.text())?.[1] ?? null;
     });
     expect(cursor).not.toBeNull();
-    await gotoHydrated(page, `/?sort=new&cursor=${cursor}`);
+    await gotoHydrated(page, `/subscribed?sort=new&cursor=${cursor}`);
     expect((await titles(page))[0]).toBe(`Followed ${seed.suffix} 20`);
     await page.getByRole('link', { name: 'Back to the first page' }).click();
-    await page.waitForURL('**/?sort=new');
+    await page.waitForURL('**/subscribed?sort=new');
     // The address changes before the first page's rows are drawn again.
     await expect.poll(() => titles(page)).toEqual(first);
   });
 
   test('Back finds the place: the batches loaded and the scroll position', async ({ page }) => {
     await signedIn(page, seed.viewer.name);
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     await loadUntil(page, 46);
     const row = page.locator('.feed-list > li').nth(30);
     await row.scrollIntoViewIfNeeded();
@@ -441,7 +471,7 @@ test.describe('a viewer', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title!);
     await page.goBack();
     // Three batches read: the address holds 60 rows (the feed has 46).
-    await page.waitForURL(/\/\?sort=new&n=60$/);
+    await page.waitForURL(/\/subscribed\?sort=new&n=60$/);
     // The loader reads the rows the address holds again (n), all at once, and the router puts the position back.
     await expect(page.locator('.feed-list > li')).toHaveCount(46);
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(y);
@@ -449,15 +479,15 @@ test.describe('a viewer', () => {
     expect(await page.evaluate(() => scrollY)).toBe(y);
     // A new visit to the same address (not Back) starts again at the first batch.
     await sortBy(page, 'Old');
-    await page.waitForURL('**/?sort=old');
+    await page.waitForURL('**/subscribed?sort=old');
     await sortBy(page, 'New');
-    await page.waitForURL('**/?sort=new');
+    await page.waitForURL('**/subscribed?sort=new');
     await expect(page.locator('.feed-list > li')).toHaveCount(20);
   });
 
   test('a vote cast in a later batch is still there after Back', async ({ page }) => {
     await signedIn(page, seed.viewer.name);
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     await loadUntil(page, 40);
     const card = page.locator('.feed-list article', { hasText: `Followed ${seed.suffix} 30` });
     const up = card.getByRole('button', { name: 'Upvote' });
@@ -469,7 +499,7 @@ test.describe('a viewer', () => {
     await page.waitForURL(/\/post\//);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Followed ${seed.suffix} 30`);
     await page.goBack();
-    await page.waitForURL(/\/\?sort=new&n=\d+$/);
+    await page.waitForURL(/\/subscribed\?sort=new&n=\d+$/);
     await expect(up).toHaveAttribute('aria-pressed', 'true');
     await expect(card.locator('.pb-vote__score')).toHaveText(String(score + 1));
     // Taken back, so the next run starts from the same score.
@@ -480,7 +510,7 @@ test.describe('a viewer', () => {
 
   test('a batch that fails offers Retry; focus waits, then goes to the first new post', async ({ page }) => {
     await signedIn(page, seed.viewer.name);
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     let fail = true;
     await page.route(
       (url) => url.pathname.includes('/_serverFn/') && decodeURIComponent(url.search).includes('cursor'),
@@ -505,7 +535,7 @@ test.describe('a viewer', () => {
 
   test('a batch that loads on its own never moves focus', async ({ page }) => {
     await signedIn(page, seed.viewer.name);
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     const title = page.locator('.feed-list > li').nth(19).locator('.pb-post__title a');
     await title.focus();
     await title.scrollIntoViewIfNeeded();
@@ -516,7 +546,7 @@ test.describe('a viewer', () => {
   test('Skip past the posts moves focus to what follows the list: the rail, else the end of the posts', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await signedIn(page, seed.viewer.name);
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     const skip = page.getByRole('button', { name: 'Skip past the posts' });
     // Out of sight until it has focus: the first Tab into the list reaches it.
     await page.getByRole('button', { name: /^View: / }).focus();
@@ -538,7 +568,7 @@ test.describe('a viewer', () => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL });
     await page.addInitScript(() => Object.defineProperty(navigator, 'share', { value: undefined }));
     await signedIn(page, seed.viewer.name);
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     const card = page.locator('.feed-list article', { hasText: `Followed ${seed.suffix} 01` });
     const href = await card.locator('.pb-post__title a').getAttribute('href');
     await card.getByRole('button', { name: 'Share' }).click();
@@ -558,7 +588,7 @@ test.describe('a viewer', () => {
   }) => {
     const title = `Followed ${seed.suffix} 01`;
     await signedIn(page, seed.viewer.name);
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     const card = page.locator('.feed-list article', { hasText: title });
     const exact = (await card.locator('time').first().getAttribute('title'))!;
     expect(exact).toMatch(/\d{4}/);
@@ -573,7 +603,7 @@ test.describe('a viewer', () => {
 
     const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, baseURL })).newPage();
     await signedIn(phone, seed.viewer.name);
-    await gotoHydrated(phone, '/?sort=new');
+    await gotoHydrated(phone, '/subscribed?sort=new');
     await phone
       .locator('.feed-list article', { hasText: title })
       .getByRole('button', { name: `More actions for ${title}` })
@@ -594,7 +624,7 @@ test.describe('a viewer', () => {
       });
     });
     await signedIn(page, seed.viewer.name);
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     const card = page.locator('.feed-list article', { hasText: `Followed ${seed.suffix} 02` });
     const href = await card.locator('.pb-post__title a').getAttribute('href');
     await card.getByRole('button', { name: 'Share' }).click();
@@ -608,7 +638,7 @@ test.describe('a viewer', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 700 });
-    await gotoHydrated(page, '/all');
+    await gotoHydrated(page, '/');
     // The site's name leaves the bar room for one menu, Sort holding the views; a brand pack's mark leaves room for
     // both (feed.css).
     const named = (await page.locator('.pb-frame-vh .pb-bar-brand > .muxui-text').count()) > 0;
@@ -625,7 +655,7 @@ test.describe('a viewer', () => {
   test('on a phone the header and row controls are 44px targets', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await signedIn(page, seed.viewer.name);
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     // The header's menus as the bar shows them: Sort and View, or Sort holding the views beside a site name.
     const menus = page.locator('.feed-menus button:visible');
     expect(await menus.count()).toBeGreaterThan(0);
@@ -645,7 +675,7 @@ test.describe('a viewer', () => {
 
   test('a vote from the feed is kept', async ({ page }) => {
     await signedIn(page, seed.viewer.name);
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     const card = page.locator('.feed-list article', { hasText: `Followed ${seed.suffix} 02` });
     const up = card.getByRole('button', { name: 'Upvote' });
     await expect(up).toHaveAttribute('aria-pressed', 'false');
@@ -665,7 +695,7 @@ test.describe('a viewer', () => {
 
   test('a vote whose request fails goes back, and one message says it was not saved', async ({ page }) => {
     await signedIn(page, seed.viewer.name);
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     const cards = [3, 4].map((n) => page.locator('.feed-list article', { hasText: `Followed ${seed.suffix} 0${n}` }));
     const ids = await Promise.all(
       cards.map(async (card) => (await card.locator('.pb-post__title a').getAttribute('href'))!.split('/').pop()!),
@@ -692,7 +722,7 @@ test.describe('a viewer', () => {
 
   test('a vote still being saved survives a switch through all three densities', async ({ page }) => {
     await signedIn(page, seed.viewer.name);
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     const card = page.locator('.feed-list article', { hasText: `Followed ${seed.suffix} 05` });
     const id = (await card.locator('.pb-post__title a').getAttribute('href'))!.split('/').pop()!;
     let release = () => {};
@@ -722,7 +752,7 @@ test.describe('a viewer', () => {
 
   test('a person who has declared 16+ gets the sensitive post; one who has not does not get it', async ({ page }) => {
     await signedIn(page, seed.viewer.name);
-    await gotoHydrated(page, '/all?sort=top');
+    await gotoHydrated(page, '/?sort=top');
     // A title-only post has no media to cover: it is flagged, and nothing is hidden behind Show.
     const card = page.locator('.feed-list article[data-sensitive]', { hasText: `Sensitive ${seed.suffix}` });
     await expect(card).toBeVisible();
@@ -730,7 +760,7 @@ test.describe('a viewer', () => {
     await expect(card.getByRole('button', { name: 'Show' })).toHaveCount(0);
     await page.context().clearCookies();
     await signedIn(page, seed.undeclared.name);
-    expect(await html(page, '/all?sort=top')).not.toContain(`Sensitive ${seed.suffix}`);
+    expect(await html(page, '/?sort=top')).not.toContain(`Sensitive ${seed.suffix}`);
   });
 });
 
@@ -738,7 +768,7 @@ test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
   test('the sort and the next page are plain links, and the menus give way to them', async ({ page }) => {
-    await page.goto('/all?sort=new');
+    await page.goto('/?sort=new');
     await expect(page.getByRole('button', { name: /^Sort: / })).toBeHidden();
     const first = await postLinks(page);
     expect(first).toHaveLength(20);
@@ -753,7 +783,7 @@ test.describe('without JavaScript', () => {
   });
 
   test('Share, which needs scripts, is not offered; the post stays a plain link', async ({ page }) => {
-    await page.goto('/all?sort=new');
+    await page.goto('/?sort=new');
     const card = page.locator('.feed-list article').first();
     await expect(card.locator('.pb-post__title a')).toHaveAttribute('href', /^\/post\//);
     // Card and Classic carry Share once scripts run (Compact never does).

@@ -204,3 +204,15 @@ describe('the report form and its receipt name the author only where the post pa
     expect(await onPost()).toBeNull();
   });
 });
+
+test('a community is offered every person category but Under 16', async () => {
+  const w = await seedModerationWorld();
+  const keys = async (id: string) => {
+    const form = await readReportForm(localUser(w.people.user.id), { kind: 'actor', id });
+    if (!form.ok) throw new Error(form.reason);
+    return form.categories.map((option) => option.key);
+  };
+  const person = await keys(w.people.author.id);
+  expect(person).toContain('under_16');
+  expect(await keys(w.communities.local.live.id)).toEqual(person.filter((key) => key !== 'under_16'));
+});

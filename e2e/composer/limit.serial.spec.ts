@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { gotoHydrated } from '../support/route-marker.ts';
 import { postLimitBaseline, setPostLimit } from './limit.ts';
-import { choose, seed, type Seed, signedIn } from './support.ts';
+import { choose, composeIn, seed, type Seed, signedIn } from './support.ts';
 
 // The post limit on Create post: a wait between posts and a number an hour, per account, set in the admin
 // settings. A refusal says in how many minutes the next post can be made, with scripts and without. It saves
@@ -20,7 +20,8 @@ test.afterAll(() => {
 
 /** Fills Create post with a text post in the open community and sends it; with scripts, once the form has hydrated. */
 async function post(page: Page, title: string, scripts = true) {
-  await (scripts ? gotoHydrated(page, '/submit') : page.goto('/submit'));
+  const path = composeIn(world.communities.open.handle);
+  await (scripts ? gotoHydrated(page, path) : page.goto(path));
   await choose(page, world.communities.open.handle);
   await page.getByLabel('Title').fill(title);
   await page.getByRole('button', { name: 'Post', exact: true }).click();
@@ -43,7 +44,8 @@ test('without scripts the refusal comes back to the form with its minutes', asyn
   setPostLimit({ perHour: 30, wait: 2 });
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
-  await page.goto('/auth/sign-in');
+  // The password form is its own page since sign-in by emailed code (auth/support.ts signIn).
+  await page.goto('/auth/password');
   await page.getByLabel('Email or handle').fill(`@${world.people.banned}`);
   await page.getByLabel('Password', { exact: true }).fill(world.password);
   await page.getByRole('button', { name: 'Sign in' }).click();

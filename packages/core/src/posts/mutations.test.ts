@@ -155,11 +155,11 @@ describe('createPost', () => {
 describe('updatePost', () => {
   test('changes the fields sent, renders the body again, marks the edit and emits post.updated', async () => {
     const { world, author, grant } = await create({ title: 'x' });
-    const { id } = await createPost(grant, { title: 'First', bodyMd: 'one', url: 'https://example.test/a' });
+    const { id } = await createPost(grant, { title: 'First', bodyMd: 'one' });
     const before = await postRow(id);
     expect(before.editedAt).toBeNull();
     const edit = await grantFor('post.update', author, { postId: id });
-    expect(await updatePost(edit, { title: 'Second', bodyMd: 'two **bold**', url: null })).toEqual({ changed: true });
+    expect(await updatePost(edit, { title: 'Second', bodyMd: 'two **bold**' })).toEqual({ changed: true });
     const row = await postRow(id);
     expect(row).toMatchObject({ title: 'Second', bodyMd: 'two **bold**', url: null, apId: before.apId, publishedAt: before.publishedAt });
     expect(row.contentHtml).toContain('<strong>bold</strong>');
@@ -195,6 +195,21 @@ describe('updatePost', () => {
     await writer().update(posts).set({ removedAt: new Date() }).where(eq(posts.id, id));
     await expect(updatePost(edit, { title: 'Sneaky' })).rejects.toMatchObject({ name: 'Refused', reason: 'target.removed' });
     expect((await postRow(id)).title).toBe('Mine');
+  });
+
+  test('an edit keeps the kind of post: a text post takes no link, a link post keeps its link and takes no body', async () => {
+    const { author, grant } = await create({ title: 'x' });
+    const text = await createPost(grant, { title: 'Text', bodyMd: 'words' });
+    const link = await createPost(grant, { title: 'Link', url: 'https://example.test/a' });
+    const editText = await grantFor('post.update', author, { postId: text.id });
+    const editLink = await grantFor('post.update', author, { postId: link.id });
+    const kindFixed = { name: 'Refused', reason: 'post.kind_fixed' };
+    await expect(updatePost(editText, { url: 'https://example.test/b' })).rejects.toMatchObject(kindFixed);
+    await expect(updatePost(editLink, { url: null })).rejects.toMatchObject(kindFixed);
+    await expect(updatePost(editLink, { bodyMd: 'now with words' })).rejects.toMatchObject(kindFixed);
+    expect(await updatePost(editText, { url: null, bodyMd: 'other words' })).toEqual({ changed: true });
+    expect(await updatePost(editLink, { url: 'https://example.test/c', bodyMd: '' })).toEqual({ changed: true });
+    expect(await postRow(link.id)).toMatchObject({ url: 'https://example.test/c', bodyMd: null });
   });
 });
 

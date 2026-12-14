@@ -37,11 +37,32 @@ export type BlockedActor = { actor: ActorRef; blockedAt: string };
 /** One blocked instance with what it hides: the people and the communities stored from it. */
 export type BlockedInstance = { id: Uuid; domain: string; blockedAt: string; people: number; communities: number };
 
+/** Where a page of blocks ended: the last block's time as Postgres prints it, and the blocked actor's or instance's id. */
+export type BlockPosition = { at: string; id: Uuid };
+
+/** A page of blocks: newest first, after `after`, `limit + 1` rows so the caller knows whether more follow. */
+export type BlockPage = { after?: BlockPosition | null; limit: number };
+
 /** The people or communities a person blocks, newest first. Deleted ones stay listed, so they can be unblocked. */
 export async function listBlocks(blockerId: Uuid, kind: 'person' | 'community', q: Queryable = db()): Promise<BlockedActor[]> {
+  return (await blockRows(q, blockerId, kind, null)).map(({ actor, blockedAt }) => ({ actor, blockedAt }));
+}
+
+/** One page of listBlocks, for the API: each row carries its position. */
+export async function blocksPage(
+  blockerId: Uuid,
+  kind: 'person' | 'community',
+  page: BlockPage,
+  q: Queryable = db(),
+): Promise<(BlockedActor & { position: BlockPosition })[]> {
+  return blockRows(q, blockerId, kind, page);
+}
+
+async function blockRows(q: Queryable, blockerId: Uuid, kind: 'person' | 'community', page: BlockPage | null) {
   const [table, targetColumn] =
     kind === 'person' ? ([personBlocks, personBlocks.blockedId] as const) : ([communityBlocks, communityBlocks.communityId] as const);
-  const rows = await q
+  const after = page?.after;
+  const query = q
     .select({
       id: actors.id,
       apId: actors.apId,
@@ -51,26 +72,67 @@ export async function listBlocks(blockerId: Uuid, kind: 'person' | 'community', 
       local: actors.local,
       domain: instances.domain,
       blockedAt: table.createdAt,
+      at: sql<string>`${table.createdAt}::text`,
     })
     .from(table)
     .innerJoin(actors, eq(actors.id, targetColumn))
     .innerJoin(instances, eq(instances.id, actors.instanceId))
-    .where(eq(table.blockerId, blockerId))
-    .orderBy(desc(table.createdAt), desc(actors.id));
-  return rows.map(({ domain, blockedAt, ...actor }) => ({
+    .where(
+      and(
+        eq(table.blockerId, blockerId),
+        after ? sql`(${table.createdAt}, ${actors.id}) < (${after.at}::timestamptz, ${after.id}::uuid)` : undefined,
+      ),
+    )
+    .orderBy(desc(table.createdAt), desc(actors.id))
+    .$dynamic();
+  const rows = await (page ? query.limit(page.limit + 1) : query);
+  return rows.map(({ domain, blockedAt, at, ...actor }) => ({
     actor: { ...actor, handle: actor.local ? actor.name : `${actor.name}@${domain}` },
     blockedAt: blockedAt.toISOString(),
+    position: { at, id: actor.id },
   }));
 }
 
 /** The instances a person blocks, newest first, each with the number of people and communities it hides. */
 export async function listInstanceBlocks(blockerId: Uuid, q: Queryable = db()): Promise<BlockedInstance[]> {
-  const rows = await q
-    .select({ id: instances.id, domain: instances.domain, blockedAt: instanceBlocks.createdAt })
+  return (await instanceBlockRows(q, blockerId, null)).map(({ id, domain, blockedAt, people, communities }) => ({
+    id,
+    domain,
+    blockedAt,
+    people,
+    communities,
+  }));
+}
+
+/** One page of listInstanceBlocks, for the API: each row carries its position. */
+export async function instanceBlocksPage(
+  blockerId: Uuid,
+  page: BlockPage,
+  q: Queryable = db(),
+): Promise<(BlockedInstance & { position: BlockPosition })[]> {
+  return instanceBlockRows(q, blockerId, page);
+}
+
+async function instanceBlockRows(q: Queryable, blockerId: Uuid, page: BlockPage | null) {
+  const after = page?.after;
+  const query = q
+    .select({
+      id: instances.id,
+      domain: instances.domain,
+      blockedAt: instanceBlocks.createdAt,
+      at: sql<string>`${instanceBlocks.createdAt}::text`,
+    })
     .from(instanceBlocks)
     .innerJoin(instances, eq(instances.id, instanceBlocks.instanceId))
-    .where(eq(instanceBlocks.blockerId, blockerId))
-    .orderBy(desc(instanceBlocks.createdAt), desc(instances.id));
+    .where(
+      and(
+        eq(instanceBlocks.blockerId, blockerId),
+        after ? sql`(${instanceBlocks.createdAt}, ${instances.id}) < (${after.at}::timestamptz, ${after.id}::uuid)` : undefined,
+      ),
+    )
+    .orderBy(desc(instanceBlocks.createdAt), desc(instances.id))
+    .$dynamic();
+  const rows = await (page ? query.limit(page.limit + 1) : query);
   if (rows.length === 0) return [];
   const footprint = await q
     .select({
@@ -96,6 +158,7 @@ export async function listInstanceBlocks(blockerId: Uuid, q: Queryable = db()): 
     blockedAt: row.blockedAt.toISOString(),
     people: byInstance.get(row.id)?.people ?? 0,
     communities: byInstance.get(row.id)?.groups ?? 0,
+    position: { at: row.at, id: row.id },
   }));
 }
 

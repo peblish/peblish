@@ -1,4 +1,5 @@
-import { compact, MappingError, parse, type JsonObject } from './json.ts';
+import { withoutNul } from '@peblish/core/storable';
+import { compact, jsonWithoutNul, MappingError, parse, textWithoutNul, type JsonObject } from './json.ts';
 import { languageFromWire, languageToWire } from './language.ts';
 import type { CommentRecord, PostRecord } from './records.ts';
 import { isPublic, PUBLIC } from './vocabulary.ts';
@@ -6,7 +7,7 @@ import { many, refId, webUrl, WireNote, WirePage } from './wire.ts';
 
 const date = (value: string | undefined) => (value === undefined ? null : new Date(value));
 const markdown = (source: { content: string; mediaType: string } | null | undefined) =>
-  source?.mediaType === 'text/markdown' ? source.content : null;
+  source?.mediaType === 'text/markdown' ? withoutNul(source.content) : null;
 
 /** The author: Lemmy sends one IRI; PeerTube-style peers send Person and Group objects, the Person first. */
 function author(attributedTo: WirePage['attributedTo']): string {
@@ -47,13 +48,13 @@ export function postFromPage(json: unknown): PostRecord {
     apId: page.id,
     authorApId,
     communityApId,
-    title: page.name,
+    title: withoutNul(page.name),
     url,
     urlContentType: url === null ? null : (attachment?.mediaType ?? (image ? IMAGE_TYPE : null)),
-    altText: image ? (attachment?.name ?? null) : null,
+    altText: image ? textWithoutNul(attachment?.name) : null,
     thumbnailUrl: webUrl(page.image?.url),
     bodyMd: markdown(page.source),
-    contentHtml: page.content ?? null,
+    contentHtml: textWithoutNul(page.content),
     language: languageFromWire(page.language, page.contentMap),
     sensitive: page.sensitive ?? false,
     nsfl: page.nsfl ?? false,
@@ -61,7 +62,7 @@ export function postFromPage(json: unknown): PostRecord {
     featuredCommunity: page.stickied ?? null,
     publishedAt: date(page.published),
     editedAt: date(page.updated),
-    raw: json,
+    raw: jsonWithoutNul(json),
   };
 }
 
@@ -107,12 +108,12 @@ export function commentFromNote(json: unknown): CommentRecord {
     inReplyToApId: note.inReplyTo,
     communityApId: communityOf(note, authorApId),
     bodyMd: markdown(note.source),
-    contentHtml: note.content ?? null,
+    contentHtml: textWithoutNul(note.content),
     language: languageFromWire(note.language, note.contentMap),
     distinguished: note.distinguished ?? false,
     publishedAt: date(note.published),
     editedAt: date(note.updated),
-    raw: json,
+    raw: jsonWithoutNul(json),
   };
 }
 

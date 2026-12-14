@@ -17,7 +17,7 @@ import { Composer } from './-ui/composer.tsx';
 import submitCss from './-ui/submit.css?url';
 import { ownTitle } from '../../shell/title.ts';
 import { Rail } from '../../shell/rail.tsx';
-import { PageTitle } from '../auth/-ui/page.tsx';
+import { ownHeader, PageHeader } from '../../shell/view-header.tsx';
 
 // /submit: the composer as a page (composer-page), and with ?edit=<postId> the author's edit
 // form. The shell's "Create post" opens the same form as a sheet over the page instead
@@ -53,6 +53,7 @@ export const Route = createFileRoute('/submit/')({
     const name = translate(locale, 'composer', deps.edit === undefined ? 'title.create' : 'title.edit');
     return { ...data, title: `${name} \u00b7 ${root.loaderData?.shell.siteName ?? ''}` };
   },
+  staticData: ownHeader,
   head: (context) => ({
     meta: ownTitle(context, context.loaderData?.title),
     links: [composerCss, submitCss].map((href) => ({ rel: 'stylesheet', href })),
@@ -96,8 +97,8 @@ function Submit() {
   const viewer = root.useLoaderData({ select: ({ session }) => session?.actorId ?? '' });
   useRouteHydrated();
   const editing = search.edit !== undefined;
-  // The page's name, then its form flat in the centre column (Commons' Create post).
-  const header = <PageTitle>{editing ? t('composer', 'title.edit') : t('composer', 'title.create')}</PageTitle>;
+  // The page's name in the frame's bar, then its form flat in the centre column (Commons' Create post).
+  const header = <PageHeader title={editing ? t('composer', 'title.edit') : t('composer', 'title.create')} />;
   if (data.status === 'unavailable')
     return (
       <main className="pb-page cmp-page cmp-page__body">
