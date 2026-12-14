@@ -9,14 +9,18 @@ const fn = vi.hoisted(() => ({
   validate: (_data: unknown): unknown => undefined,
   handler: async (_context: { data: { ids: string[] } }): Promise<{ posts: Record<string, unknown>[] }> => ({ posts: [] }),
 }));
-vi.mock('@tanstack/react-start', () => ({
-  createServerFn: () => ({
+vi.mock('@tanstack/react-start', () => {
+  const built = {
     validator: (validate: typeof fn.validate) => {
       fn.validate = validate;
       return { handler: (handler: typeof fn.handler) => (fn.handler = handler) };
     },
-  }),
-}));
+  };
+  return {
+    createServerFn: () => ({ ...built, middleware: () => built }),
+    createMiddleware: () => ({ client: () => ({}) }),
+  };
+});
 const session = vi.hoisted(() => ({ view: null as { actorId: string; siteRole: 'user' | 'admin' } | null }));
 vi.mock('../../../server/auth.ts', () => ({ pageSession: async () => (session.view ? { view: session.view } : null) }));
 vi.mock('../../../server/markdown.ts', () => ({

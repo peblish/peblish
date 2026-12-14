@@ -4,9 +4,13 @@ import { describe, expect, test, vi } from 'vitest';
 // a community the person could not see (core's composerCommunity, tested in communities/start.test.ts)
 // sends no panel.
 
-vi.mock('@tanstack/react-start', () => ({
-  createServerFn: () => ({ validator: () => ({ handler: <F>(fn: F) => fn }) }),
-}));
+vi.mock('@tanstack/react-start', () => {
+  const built = { validator: () => ({ handler: <F>(fn: F) => fn }) };
+  return {
+    createServerFn: () => ({ ...built, middleware: () => built }),
+    createMiddleware: () => ({ client: () => ({}) }),
+  };
+});
 vi.mock('@tanstack/react-start/server', () => ({ getRequest: () => new Request('https://feddit.test/submit') }));
 vi.mock('../../server/auth.ts', () => ({
   pageSession: async () => ({ view: { actorId: 'me', siteRole: 'user', ageDeclaredAt: '2026-01-01T00:00:00.000Z' } }),
