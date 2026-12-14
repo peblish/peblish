@@ -346,7 +346,7 @@ test.describe('a German browser', () => {
     await expect(page.getByRole('menuitem', { name: 'Woche' })).toBeVisible();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
-    // Mux UI 0.0.2's Motion fades the menu out where document.getAnimations() does not see it: wait until it has gone.
+    // Mux UI's Motion 15 fades the menu out where document.getAnimations() does not see it: wait until it has gone.
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expectAccessible(page);
   });

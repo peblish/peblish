@@ -40,6 +40,9 @@ for (const width of [1440, 1000, 390]) {
       expect(box.y - (tabs.y + tabs.height)).toBeLessThan(200);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     }
+    // On a phone the modlog link can end at the fold, behind the docked tab bar, which axe reads as an obscured
+    // target; scrolled to, as a reader reaches it, it is whole.
+    await modlog.scrollIntoViewIfNeeded();
     await expectAccessible(page);
   });
 }
