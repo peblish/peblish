@@ -61,7 +61,7 @@ test('a checkbox on its own and a group of them render as Mux renders them', () 
 });
 
 test('a radio group renders as Mux renders it, with a choice or none', () => {
-  for (const props of [{}, { defaultValue: 'two' }, { value: 'one' }]) {
+  for (const props of [{}, { defaultValue: 'two' }, { value: 'one' }, { value: null }, { defaultValue: null }]) {
     same(
       <RadioGroup label="Pick" name="pick" {...props}>
         <RadioField.Root value="one">

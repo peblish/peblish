@@ -398,10 +398,7 @@ export function Composer({ data, error: initialError, minutes: initialMinutes, o
               name="type"
               orientation="horizontal"
               value={form.type}
-              onChange={(kind) => {
-                const next = postTypes.find((candidate) => candidate === kind);
-                if (next) change({ type: next });
-              }}
+              onChange={(type: PostType) => change({ type })}
               className="cmp__types"
             >
               {postTypes.map((kind) => (
