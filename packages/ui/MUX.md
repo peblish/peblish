@@ -4,7 +4,7 @@ One page for the lanes that move the app onto Mux UI. How each component is mean
 
 ## The import rule
 
-- Mux UI comes from npm: `@muxui/react` 0.0.4 (built from Mux UI's `main` at 7a346e24, its `gitHead`), pinned exactly in `packages/ui/package.json`, a dependency of `packages/ui` alone. Root moves it (Moving Mux UI, below).
+- Mux UI comes from npm: `@muxui/react` 0.0.5 (built from Mux UI's `main` at 7a346e24, its `gitHead`), pinned exactly in `packages/ui/package.json`, a dependency of `packages/ui` alone. Root moves it (Moving Mux UI, below).
 - Only `packages/ui` imports `@muxui/react`. Routes and the shell import one module per component: `import { Card } from '@peblish/ui/components/card'` (no extension, no barrel). One module per component keeps tree-shaking working: a route that imports `separator` does not load `sidebar`.
 - A wrapper re-exports the component, its parts and its prop types and nothing else. If one you need is missing, add `packages/ui/src/components/<kebab-name>.tsx` the same way and say so in your notes.
 - The app's own composed components (`PostCard`, `CommentThread`, `VoteControl`, `ReplyBar`, `Prose`, `Handle`, `Time`, `Badge`, the form fields) keep their public props.
@@ -157,7 +157,7 @@ pnpm --filter @muxui/schema generate
 pnpm --filter @muxui/tokens theme:css <peblish>/packages/ui/src/brand/feddit/theme.json --out <peblish>/packages/ui/src/brand/feddit/theme.css
 ```
 
-Format `theme.json` with Prettier before compiling: the sheet's header records the document's hash. The compiler prints its contrast warnings (0.0.4 warns that dark `color-50-fg` is 3.17:1, Feddit's look as it was), which do not stop it. A release with a new token contract also needs `theme.json` moved first (`catalog/guides/token-migration.md` in Mux UI says what changed); the compiler refuses a document at the old contract. A theme may set a per-size line height or font size at M and up (`semantic.typography.<role>-<size>-line-height`) as a px length; the compiler writes it in rem and adds an `@scope` block that scales it under Mux's opt-in responsive sizes, which the app does not set. Never format or edit the output (it is in `.prettierignore`).
+Format `theme.json` with Prettier before compiling: the sheet's header records the document's hash. The compiler prints its contrast warnings (0.0.5 warns that dark `color-50-fg` is 3.17:1, Feddit's look as it was), which do not stop it. A release with a new token contract also needs `theme.json` moved first (`catalog/guides/token-migration.md` in Mux UI says what changed); the compiler refuses a document at the old contract. A theme may set a per-size line height or font size at M and up (`semantic.typography.<role>-<size>-line-height`) as a px length; the compiler writes it in rem and adds an `@scope` block that scales it under Mux's opt-in responsive sizes, which the app does not set. Never format or edit the output (it is in `.prettierignore`).
 
 ### Base rules
 
@@ -172,7 +172,7 @@ Mux UI components bring their own font and box model: they no longer take font, 
 
 New `--pb-*` tokens go in `packages/ui/src/tokens/tokens.css` (the groundwork lane's file; ask root) and are only Mux tokens. Prefer using the Mux token directly.
 
-### What 0.0.4 changed for the app (from rc.8 candidate c4)
+### What 0.0.5 changed for the app (from rc.8 candidate c4)
 
 - Installed from npm, not a vendored tarball; Lucide 1.89.0. Token contract 10.0.0: every dimension on a 4px grid (Buttons 4px wider; text 12, 14, 16, 20px and up), line heights fixed per role and size (`--muxui-semantic-typography-<role>-<size>-line-height`; the shared ones are gone), `radius-s` gone (options and menu items take `radius-m`), the label weight renamed `strong-font-weight`.
 - Surfaces are composed by Mux: raised, subtle and track are translucent tints of the theme's neutrals, hover and pressed translucent too. The feddit pack is now a compiled theme (Brand packs, above), not reference tokens set by hand.

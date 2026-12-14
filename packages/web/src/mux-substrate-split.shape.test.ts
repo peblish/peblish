@@ -91,7 +91,7 @@ describe('rewriteSubstrateImports', () => {
 });
 
 // The installed files pass every check. Candidate c1 adds four to overlays.js (the Tooltip's content scope:
-// SCOPE_ATTRIBUTES, readContentScope, useContentScope, CONTENT_SCOPE_STYLE), none exported. By 0.0.4 it has 70, none
+// SCOPE_ATTRIBUTES, readContentScope, useContentScope, CONTENT_SCOPE_STYLE), none exported. By 0.0.5 it has 70, none
 // of the new ones exported: the Popover's and Tooltip's shared colour scope (readColorScope, sameScope,
 // useColorScope) in place of the preset scope, the Dialog sheet (normalizeDialogPresentation), the focus reveal
 // (revealFocusInScrollPadding), PreviewTrigger's open state and registry (previewRegistry, PREVIEW_COOLDOWN,
