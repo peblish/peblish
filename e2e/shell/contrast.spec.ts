@@ -128,18 +128,21 @@ for (const scheme of ['Light', 'Dark'] as const) {
 
 // The feddit pack's focus rings (packages/ui/src/brand/feddit/pack.css). Mux draws two: its brand ring (links,
 // buttons) and a neutral one (checkboxes, switches, a field's focus edge). Under the pack the neutral ring is the
-// pack's brand 60, so both reach 3:1 (WCAG 1.4.11) on every ground the pack's neutrals make, in both schemes. The
-// pack's sheet is put in the page, so site.brand is left alone (its face is left out: the wordmark is not measured).
-const packSheet = readFileSync(join(import.meta.dirname, '../../packages/ui/src/brand/feddit/pack.css'), 'utf8').replace(
-  /@font-face\s*\{[^}]*\}/g,
-  '',
-);
+// theme's brand 60, so both reach 3:1 (WCAG 1.4.11) on every ground the theme's neutrals make, in both schemes. The
+// pack's compiled theme (theme.css, which paints under data-muxui-theme='feddit') and then its sheet are put in the
+// page, as brand-head.ts links them, so the case measures Feddit's colours whatever site.brand holds (the sheet's
+// face is left out: the wordmark is not measured).
+const brandFolder = join(import.meta.dirname, '../../packages/ui/src/brand/feddit');
+const themeSheet = readFileSync(join(brandFolder, 'theme.css'), 'utf8');
+const packSheet = readFileSync(join(brandFolder, 'pack.css'), 'utf8').replace(/@font-face\s*\{[^}]*\}/g, '');
 const grounds = ['surface-background', 'surface-canvas', 'surface-raised', 'surface-subtle', 'surface-hover'] as const;
 const rings = ['focus-ring', 'focus-neutral-ring'] as const;
 for (const scheme of ['Light', 'Dark'] as const) {
   test(`under the feddit pack in ${scheme}, both focus rings reach 3:1 on every ground`, async ({ page }) => {
     await gotoHydrated(page, '/all');
     await choose(page, scheme);
+    await page.evaluate(() => document.documentElement.setAttribute('data-muxui-theme', 'feddit'));
+    await page.addStyleTag({ content: themeSheet });
     await page.addStyleTag({ content: packSheet });
     const resolve = (name: string) =>
       page.evaluate((name) => {

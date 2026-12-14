@@ -25,7 +25,7 @@
   .pb-brand-lockup__wordmark {
     font-family: var(--pb-brand-wordmark-font, var(--muxui-semantic-typography-title-font-family));
     font-size: var(--muxui-semantic-typography-label-l-font-size);
-    font-weight: var(--pb-brand-wordmark-weight, var(--muxui-semantic-typography-label-weight));
+    font-weight: var(--pb-brand-wordmark-weight, var(--muxui-semantic-typography-strong-font-weight));
     color: var(--muxui-semantic-content-strong);
     text-transform: lowercase;
   }

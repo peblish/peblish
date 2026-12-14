@@ -924,7 +924,7 @@ test('the Mux token list comes from the installed package', () => {
   const tokens = muxTokens();
   // 0.0.2 has 1317: 0.0.1's 1274 less the eleven tokens contract 10 removed (shared line heights, `radius-s`), plus its
   // per-size line heights, the Banner edges and CommandPalette's phone panel properties. 0.0.3 has 1318: Button's
-  // `--muxui-button-narrow-size` for `iconOnly="narrow"`.
+  // `--muxui-button-narrow-size` for `iconOnly="narrow"`; 0.0.4 adds none (`iconOnly="square"` and `trailingIcon` reuse it).
   // Count again whenever the Mux UI release changes.
   expect(tokens.size).toBe(1318);
   expect(tokens.has('--muxui-semantic-content-default')).toBe(true);

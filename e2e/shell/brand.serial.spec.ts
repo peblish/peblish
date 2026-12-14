@@ -35,14 +35,35 @@ const wordmarkFaces = (page: Page) =>
     return [...document.fonts].filter((face) => face.family.replace(/"/g, '') === 'Feddit Wordmark').map((face) => face.status);
   });
 
-test('with no pack the brand is the site name as text, and the head has no pack sheet, icons or theme colour', async ({ page }) => {
+test('with no pack the brand is the site name as text, and the head has no pack sheets, icons or theme colour', async ({ page }) => {
   await brand('', 'Brand Test');
   await gotoHydrated(page, '/');
   await expect(page.locator('.pb-brand')).toHaveText('Brand Test');
   await expect(page.locator('.pb-brand')).not.toHaveAttribute('aria-label');
   await expect(page.locator('.pb-brand-lockup')).toHaveCount(0);
-  await expect(page.locator('link#pb-brand-css, link[rel="icon"], link[rel="apple-touch-icon"], meta[name="theme-color"]')).toHaveCount(0);
+  await expect(
+    page.locator('link#pb-brand-theme-css, link#pb-brand-css, link[rel="icon"], link[rel="apple-touch-icon"], meta[name="theme-color"]'),
+  ).toHaveCount(0);
   expect(await siteName(page)).toBe('Brand Test');
+});
+
+test("site.brand names the pack's Mux-compiled theme on <html> and links its sheet first; with no pack, neither", async ({ page }) => {
+  const themeLinks = () => page.locator('link[rel="stylesheet"][id^="pb-brand-"]').evaluateAll((nodes) => nodes.map((node) => node.id));
+  await brand('feddit', 'Feddit');
+  await gotoHydrated(page, '/');
+  await expect(page.locator('html')).toHaveAttribute('data-muxui-theme', 'feddit');
+  expect(await themeLinks()).toEqual(['pb-brand-theme-css', 'pb-brand-css']);
+  // The theme paints: the raised surface is Mux's tint of the pack's own neutral step, not the default theme's tint.
+  // Since Mux UI c22 both are translucent tints (`color-mix` into transparent), so they differ in what they mix.
+  const raised = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--muxui-semantic-surface-raised').trim());
+  const packRaised = await raised();
+  expect(packRaised).toMatch(/^color-mix\(/);
+  await brand('', 'Brand Test');
+  await gotoHydrated(page, '/');
+  await expect(page.locator('html')).not.toHaveAttribute('data-muxui-theme');
+  expect(await themeLinks()).toEqual([]);
+  expect(await raised()).not.toBe(packRaised);
 });
 
 test("the feddit pack: the mark and the lowercase wordmark in the pack's face, the link named by the site name", async ({ page }) => {
@@ -68,14 +89,14 @@ test("the feddit pack: the mark and the lowercase wordmark in the pack's face, t
     return {
       brand: token('--muxui-reference-color-brand-60'),
       radius: token('--muxui-reference-dimension-radius-m'),
-      label: token('--muxui-semantic-typography-label-weight'),
+      label: token('--muxui-semantic-typography-strong-font-weight'),
     };
   });
   expect(tokens).toEqual({ brand: '#007ba7', radius: '1rem', label: '500' });
   await expectAccessible(page);
 });
 
-test('the head links the pack sheet and its icons, all served, and a theme colour per scheme', async ({
+test('the head links the pack sheets and its icons, all served, and a theme colour per scheme', async ({
   page,
   request,
   context,
@@ -84,9 +105,9 @@ test('the head links the pack sheet and its icons, all served, and a theme colou
   await brand('feddit', 'Feddit');
   await gotoHydrated(page, '/');
   const links = await page
-    .locator('link#pb-brand-css, link[rel="icon"], link[rel="apple-touch-icon"]')
+    .locator('link#pb-brand-theme-css, link#pb-brand-css, link[rel="icon"], link[rel="apple-touch-icon"]')
     .evaluateAll((nodes) => nodes.map((node) => ({ rel: node.getAttribute('rel')!, href: node.getAttribute('href')! })));
-  expect(links.map(({ rel }) => rel)).toEqual(['stylesheet', 'icon', 'icon', 'apple-touch-icon']);
+  expect(links.map(({ rel }) => rel)).toEqual(['stylesheet', 'stylesheet', 'icon', 'icon', 'apple-touch-icon']);
   const types = { stylesheet: /text\/css/, icon: /image\/(svg\+xml|png)/, 'apple-touch-icon': /image\/png/ } as const;
   for (const { rel, href } of links) {
     const response = await request.get(href, { headers: { accept: rel === 'stylesheet' ? 'text/css' : 'image/*' } });

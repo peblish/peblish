@@ -37,7 +37,7 @@ export const Route = createRootRoute({
     ],
     // Mux UI's stylesheet is its own file so the payload budget can measure it alone
     // (e2e/payload); the app's styles come after it and share its layer order, and the site's
-    // brand pack, if it has one, after those (its tokens are in the app layer).
+    // brand pack, if it has one, after those (its compiled theme, then its own sheet).
     links: [
       { rel: 'stylesheet', href: muxCss, id: 'pb-mux-css' },
       { rel: 'stylesheet', href: appCss },
@@ -62,7 +62,7 @@ function RootDocument({ children }: { children: ReactNode }) {
   return (
     // suppressHydrationWarning: for the 'system' scheme the inline script may already have
     // switched data-muxui-color-scheme to dark before React hydrates <html>.
-    <html lang={data?.locale ?? DEFAULT_LOCALE} {...rootThemeAttributes(scheme)} suppressHydrationWarning>
+    <html lang={data?.locale ?? DEFAULT_LOCALE} {...rootThemeAttributes(scheme, data?.shell.brand ?? '')} suppressHydrationWarning>
       <head>
         {scheme === 'system' && <script dangerouslySetInnerHTML={{ __html: systemSchemeScript }} />}
         {/* What is typed into a text area before the page hydrates (kept-value.ts). */}

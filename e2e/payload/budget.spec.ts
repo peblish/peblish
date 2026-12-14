@@ -2,7 +2,16 @@ import { expect, test } from '@playwright/test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { budget, gzipSize, hasThemeRules, loadManifest, misplacedPackages, packSheetProblems, vendorKind } from './budget.ts';
+import {
+  budget,
+  gzipSize,
+  hasThemeRules,
+  loadManifest,
+  misplacedPackages,
+  packSheetProblems,
+  themeSheetProblems,
+  vendorKind,
+} from './budget.ts';
 import { checkFirstVisit, firstVisit, fontFile } from './check.ts';
 import { notPages, routes, unaccounted } from './routes.ts';
 
@@ -85,13 +94,49 @@ test.describe('the check catches', () => {
     const feddit = readFileSync(join(import.meta.dirname, '../../packages/ui/src/brand/feddit/pack.css'), 'utf8');
     expect(packSheetProblems(feddit)).toEqual([]);
     // As a build sends it: minified, the face's file renamed.
-    expect(packSheetProblems('@layer app{:root{--muxui-reference-color-brand-60:#007ba7}}@font-face{src:url(/assets/w-a1.woff)}')).toEqual(
-      [],
-    );
+    expect(packSheetProblems('@layer app{:root{--pb-brand-wordmark-weight:700}}@font-face{src:url(/assets/w-a1.woff)}')).toEqual([]);
     expect(packSheetProblems(`${feddit}\n.pb-brand { color: red; }`)).toEqual(['a rule for .pb-brand']);
     expect(packSheetProblems('[data-muxui-theme="ocean"]{--muxui-reference-color-brand-60:#00f}')).toEqual([
       'themes.css rules',
       'a rule for [data-muxui-theme="ocean"]',
+    ]);
+  });
+
+  test("a brand pack's compiled theme with another theme's rules, or anything but Mux's token layer", () => {
+    const feddit = readFileSync(join(import.meta.dirname, '../../packages/ui/src/brand/feddit/theme.css'), 'utf8');
+    expect(themeSheetProblems(feddit, 'feddit')).toEqual([]);
+    // As a build sends it: minified, the attribute's quotes dropped.
+    const sent =
+      '@layer muxui.tokens,muxui.components;@layer muxui.tokens{[data-muxui-theme=feddit][data-muxui-color-scheme=dark]{--a:#000}}';
+    expect(themeSheetProblems(sent, 'feddit')).toEqual([]);
+    expect(themeSheetProblems(sent, 'ocean')).toEqual(['a rule for [data-muxui-theme=feddit][data-muxui-color-scheme=dark]']);
+    expect(themeSheetProblems(`${feddit}\n.pb-x{color:red}`, 'feddit')).toEqual(['a rule for .pb-x']);
+    // Mux's dark scope (Mux #545), as written and as each minifier sends it, holding the pack's own rules only.
+    const rule = (scope: string) => `@layer muxui.tokens{${scope}{[data-muxui-theme=feddit]:where(:scope){--a:#000}}}`;
+    expect(feddit).toContain("@scope ([data-muxui-color-scheme='dark']) to ([data-muxui-color-scheme]) {");
+    expect(themeSheetProblems(rule('@scope([data-muxui-color-scheme=dark]) to ([data-muxui-color-scheme])'), 'feddit')).toEqual([]);
+    expect(themeSheetProblems(rule('@scope([data-muxui-color-scheme=dark])to ([data-muxui-color-scheme])'), 'feddit')).toEqual([]);
+    expect(
+      themeSheetProblems(
+        "@layer muxui.tokens{@scope ([data-muxui-color-scheme='dark']) to ([data-muxui-color-scheme]) {[data-muxui-theme='ocean']:where(:scope){--a:#000}}}",
+        'feddit',
+      ),
+    ).toEqual(["a rule for [data-muxui-theme='ocean']:where(:scope)"]);
+    // Any other scope is reported.
+    expect(themeSheetProblems(rule('@scope([data-muxui-color-scheme=light]) to ([data-muxui-color-scheme])'), 'feddit')).toEqual([
+      'a rule for @scope([data-muxui-color-scheme=light]) to ([data-muxui-color-scheme])',
+    ]);
+    expect(themeSheetProblems(rule('@scope([data-muxui-color-scheme=dark])'), 'feddit')).toEqual([
+      'a rule for @scope([data-muxui-color-scheme=dark])',
+    ]);
+    // The theme's own responsive type scope (Mux #643), minified, and another theme's.
+    const sizes = (theme: string) =>
+      `@layer muxui.tokens{@scope([data-muxui-theme=${theme}]){:where(:scope)[data-muxui-theme=${theme}]:is([data-muxui-responsive]),[data-muxui-responsive]{--a:1rem}}}`;
+    expect(feddit).toContain("@scope ([data-muxui-theme='feddit']) {");
+    expect(themeSheetProblems(sizes('feddit'), 'feddit')).toEqual([]);
+    expect(themeSheetProblems(sizes('ocean'), 'feddit')).toEqual([
+      'a rule for @scope([data-muxui-theme=ocean])',
+      'a rule for :where(:scope)[data-muxui-theme=ocean]:is([data-muxui-responsive]),[data-muxui-responsive]',
     ]);
   });
 

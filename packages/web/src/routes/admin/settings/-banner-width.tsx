@@ -81,7 +81,7 @@ export function BannerSection({
 }) {
   const { t } = useTranslate();
   const hydrated = useHydrated();
-  const { bannerDismissed } = root.useLoaderData();
+  const { bannerDismissed, shell } = root.useLoaderData();
   const dismissedHere = useBannerDismissed(banner.revision, bannerDismissed);
   const [draft, setDraft] = useState(banner);
   const [problem, setProblem] = useState<string | undefined>(invalid);
@@ -126,6 +126,7 @@ export function BannerSection({
           dark: { caption: t('admin', 'settings.banner.preview.dark'), region: t('admin', 'settings.banner.preview.region.dark') },
         }}
         dismissLabel={t('shell', 'banner.dismiss')}
+        brand={shell.brand}
       />
       <form
         className="adm-form"
