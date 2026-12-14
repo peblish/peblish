@@ -4,7 +4,7 @@ One page for the lanes that move the app onto Mux UI. How each component is mean
 
 ## The import rule
 
-- Mux UI comes only from the vendored tarball, `vendor/muxui/muxui-react-0.1.0-rc.8-c4.tgz` (candidate c4 of rc.8, built from Mux UI's `main`; provenance in `vendor/muxui/README.md`), a dependency of `packages/ui` alone.
+- Mux UI comes from npm: `@muxui/react` 0.0.4 (built from Mux UI's `main` at de947aa8, its `gitHead`), pinned exactly in `packages/ui/package.json`, a dependency of `packages/ui` alone. Root moves it (Moving Mux UI, below).
 - Only `packages/ui` imports `@muxui/react`. Routes and the shell import one module per component: `import { Card } from '@peblish/ui/components/card'` (no extension, no barrel). One module per component keeps tree-shaking working: a route that imports `separator` does not load `sidebar`.
 - A wrapper re-exports the component, its parts and its prop types and nothing else. If one you need is missing, add `packages/ui/src/components/<kebab-name>.tsx` the same way and say so in your notes.
 - The app's own composed components (`PostCard`, `CommentThread`, `VoteControl`, `ReplyBar`, `Prose`, `Handle`, `Time`, `Badge`, the form fields) keep their public props.
@@ -133,14 +133,37 @@ The other jobs, straight from Mux (prefix `--muxui-`): text `semantic-content-de
 
 ### Brand packs
 
-An instance may have a brand pack (`packages/ui/src/brand/<id>/`, chosen by the site setting `site.brand`; `pack.ts` there describes the folder). Its `pack.css` is the one stylesheet that sets values by hand: Mux reference tokens on `:root` (only those that differ from Mux's default; semantic and dark values follow from them), Mux tokens to tokens (feddit's label weight 500), the wordmark's `--pb-brand-wordmark-font` and `--pb-brand-wordmark-weight`, and the wordmark's `@font-face`. The guard's `css-brand-pack` rule holds it to that. Components never read a pack: they keep using the tokens above, which the pack changes. With no pack, nothing of this loads and the app is Mux UI's default palette.
+An instance may have a brand pack (`packages/ui/src/brand/<id>/`, chosen by the site setting `site.brand`; `pack.ts` there describes the folder). Its colours, radii and weights are `theme.json`, a Mux UI theme document authored in Scale, and `theme.css` is the stylesheet Mux UI's `theme:css` compiles from it: never edited, regenerated on every Mux UI release (Moving Mux UI, below). It paints under `data-muxui-theme="<id>"`, which `theme/root.tsx` puts on `<html>` with a pack (Mux copies it onto Tooltip and scoped Popover content), so the pack's surfaces are Mux's composed tints like a preset's. The guard's `css-theme-sheet` rule checks its header: the content hash, the installed package's token source hash and commit, and `theme.json`'s hash; only then does the file skip the other CSS rules. The pack's own `pack.css` holds only the wordmark's `--pb-brand-wordmark-font` and `--pb-brand-wordmark-weight` on `:root` in `@layer app` and the wordmark's `@font-face` (the guard's `css-brand-pack` rule), plus one listed exception: `--muxui-semantic-focus-neutral-ring`, brand step 60, until Mux UI's own neutral ring meets 3:1 on these neutrals. Components never read a pack: they keep using the tokens above, which the theme changes. With no pack, nothing of this loads and the app is Mux UI's default theme.
+
+Besides its neutral and brand ramps, the feddit pack's `theme.json` carries Andrew's choices: label weight 500 (`semantic.typography.strong-font-weight`), every radius doubled, the hover fill (`semantic.surface.hover`) at 5% of the mid neutral in every mode, and label, title, heading and display line heights at 1.25 of their size, as px (the compiler writes rem):
+
+| Role             | S       | M       | L                 |
+| ---------------- | ------- | ------- | ----------------- |
+| Label (XS 12/15) | 14/17.5 | 16/20   | 20/25             |
+| Title            | 20/25   | 22/27.5 | 24/30             |
+| Heading          | 24/30   | 28/35   | 32/40 (Mux's own) |
+| Display          | 36/45   | 40/50   | 44/55             |
+
+Body text, mono and strong keep Mux's (Text/M 16/24).
+
+### Moving Mux UI
+
+Root does this. Set the new version exactly in `packages/ui/package.json` (a release from npm's `latest`), run `pnpm install`, and check that the lockfile resolves it from the registry with an integrity hash. Pin `lucide-react` to the version `@muxui/react` depends on. Then regenerate every pack's `theme.css` at the commit the release was built from (`gitHead` in `packages/ui/node_modules/@muxui/react/package.json`), re-measure each pack's `themeColour` (`pack.ts`: Mux's sidebar surface, neutral-10 and neutral-96, in both schemes), and update the guard's pins in `scripts/mux-guard.test.ts` (token source, commit, token count) and the declaration count in `packages/web/src/mux-substrate-split.shape.test.ts`.
+
+The theme compiler is not published (`@muxui/tooling` holds only the `muxui` query CLI), so regenerate from a clean Mux UI worktree at that commit with its dependencies installed:
+
+```sh
+pnpm --filter @muxui/schema generate
+pnpm --filter @muxui/tokens theme:css <peblish>/packages/ui/src/brand/feddit/theme.json --out <peblish>/packages/ui/src/brand/feddit/theme.css
+```
+
+Format `theme.json` with Prettier before compiling: the sheet's header records the document's hash. The compiler prints its contrast warnings (0.0.4 warns that dark `color-50-fg` is 3.17:1, Feddit's look as it was), which do not stop it. A release with a new token contract also needs `theme.json` moved first (`catalog/guides/token-migration.md` in Mux UI says what changed); the compiler refuses a document at the old contract. A theme may set a per-size line height or font size at M and up (`semantic.typography.<role>-<size>-line-height`) as a px length; the compiler writes it in rem and adds an `@scope` block that scales it under Mux's opt-in responsive sizes, which the app does not set. Never format or edit the output (it is in `.prettierignore`).
 
 ### Base rules
 
-Mux UI rc.7 components bring their own font and box model: they no longer take font, box sizing or Separator margin from the page, and Mux's base rule gives the body its text face, size (fluid 14 to 16px), line height and colour. What `tokens.css` adds:
+Mux UI components bring their own font and box model: they no longer take font, box sizing or Separator margin from the page, and Mux's base rule gives the body its text face, size and line (Text/M: 16px on a 24px line; it scales only under Mux's opt-in responsive sizes, which the app does not set) and colour. Component text is set in Mux's text styles (content and fields Text/M, control labels Label/M, emphasised labels Strong/M); Feddit's own text beside Mux's reads the same styles (a pill or tab beside a Mux button reads `label-font-weight` and Label/S, a skeleton line Text/M). What `tokens.css` adds:
 
 - `*, *::before, *::after { box-sizing: border-box }`, in the `reset` layer, for the app's own elements. Mux reverts its own elements to the browser's box model (content-box for most), so an app rule that gives a Mux part a width including its padding (`inline-size: 100%` on a `Card`) also sets `box-sizing: border-box` on it, as `auth.css` does for the auth card.
-- `.muxui-avatar__fallback { box-sizing: border-box }`: a Mux UI rc.7 bug, the fallback is 100% wide plus its padding, so without this the initial sits off centre.
 - `components/sidebar.css`: `.muxui-sidebar__nav-link` and `.muxui-sidebar__mobile-header` size as `border-box`. Under Mux's content-box a navigation row is 50px (its 36px minimum plus padding) and the phone bar gains its 1px border; the picked layout has 36px rows and a 56px phone bar. Delete it when Mux sizes these parts as border-box itself. (The top bar is HeaderNav's `background` variant, which has no border, so it is 64px as Mux sizes it.)
 - `body`: no margin, the page surface (`--muxui-semantic-surface-background`) and `overflow-wrap: anywhere`.
 - The app has no `:focus-visible` rule of its own; Mux's applies.
@@ -148,6 +171,16 @@ Mux UI rc.7 components bring their own font and box model: they no longer take f
 - Under the system's reduced motion Mux's fields (Input; TextField and SearchField; TextArea; Select's trigger) still ease their edge and glow over 350ms: Mux's own query stills its buttons and links, and only its `data-muxui-motion='reduced'` setting stops a field's clock. `tokens.css` stills them app-wide.
 
 New `--pb-*` tokens go in `packages/ui/src/tokens/tokens.css` (the groundwork lane's file; ask root) and are only Mux tokens. Prefer using the Mux token directly.
+
+### What 0.0.4 changed for the app (from rc.8 candidate c4)
+
+- Installed from npm, not a vendored tarball; Lucide 1.89.0. Token contract 10.0.0: every dimension on a 4px grid (Buttons 4px wider; text 12, 14, 16, 20px and up), line heights fixed per role and size (`--muxui-semantic-typography-<role>-<size>-line-height`; the shared ones are gone), `radius-s` gone (options and menu items take `radius-m`), the label weight renamed `strong-font-weight`.
+- Surfaces are composed by Mux: raised, subtle and track are translucent tints of the theme's neutrals, hover and pressed translucent too. The feddit pack is now a compiled theme (Brand packs, above), not reference tokens set by hand.
+- `Menu.Trigger` is Mux's Button: a text trigger (`neutral` unless given a `variant`), with `icon` and `trailingIcon`; with `iconOnly` and an `aria-label` an IconButton, a ghost square of 32, 36 or 40px at `size` sm, md or lg (44px on a phone, from `shell.css`'s touch sizes); with `iconOnly="square"` Button's squared form (the label kept as its name, the trailing icon hidden). `onClick` is gone (use `onActivate`), and cancelling `pointerdown` no longer keeps the menu shut. No Feddit class draws a trigger. The feed header's sort is one ghost trigger with its glyph and a trailing chevron, `iconOnly={phone ? 'square' : 'narrow'}` from the frame's 860px width (`feed-menus.tsx`): the server draws `narrow`, which Mux squares on a viewport 30rem wide or narrower, so between 481 and 859px the first paint names the sort until the page hydrates. Mux gap: a configurable width for `narrow` would make it one breakpoint.
+- `Menu.List` has checkable lists (`selectionMode`, `selectedIds`, `onSelectionChange`) with Mux's own check mark. The feed menus still draw their own tick and hidden "current" (`feed-menus.tsx`); moving them is open.
+- `RadioGroup` is generic over its values (`onChange`'s parameter or a type argument picks `T`) and takes `null` for nothing chosen; `useKeptChoice` reads a null `value` as controlled with nothing chosen.
+- CommandPalette (the finder) has a phone panel, a search icon, a 16px field, a live `Empty` and reduced motion of its own: the finder is Mux's Backdrop and Popup with their defaults and no Feddit styling, one `Empty` for loading, no match and an error, and its `ClearButton`.
+- Avatar sizes its fallback itself (the box-sizing patch is gone). Banner has inline placement and edge colours, Dialog a bottom sheet, Popover and PreviewTrigger stay inside the window, a hover card stays open for what opens inside it; none is used differently by the app yet.
 
 ### What candidate c1 changed for the app
 
@@ -173,10 +206,11 @@ New `--pb-*` tokens go in `packages/ui/src/tokens/tokens.css` (the groundwork la
 
 ### Open: where the banner, the width and the finder lean on Mux internals
 
-Each of these reaches into Mux UI's own class names or state attributes, or overrides a rule of Mux's, because the vendored candidate has no prop for the job. Remove each when Mux UI provides it.
+Each of these reaches into Mux UI's own class names or state attributes, or overrides a rule of Mux's, because the installed release has no prop for the job. Remove each when Mux UI provides it.
 
 - `components/site-banner.tsx`: Banner's actions are buttons with a callback (dead with scripts off), so the two actions are the facade's `ButtonLink` and Mux `Link` carrying Mux's internal `muxui-banner__actions`, `muxui-banner__action` and `muxui-banner__link` classes, so that Banner's recipe draws them as its own. Needs: link actions on Banner.
 - `components/site-banner.css`: a centred banner's `.muxui-banner__text` takes its own width (Mux gives it a 16rem basis that does not grow); on a phone `.muxui-banner__action` and `.muxui-banner__link` are 44px both ways; the link's `:focus-visible` drops Link's page ring, which Mux draws over the banner's own ring in the page's focus colour (1:1 on a solid Accent banner); with scripts off `.muxui-banner__dismiss` is hidden, since it can only work by script. Needs: a growing centred message, banner action sizes, one focus ring for a Link inside Banner, a dismiss that is left out without scripts.
+- `components/community-finder.tsx` takes CommandPalette as it ships, with no styling of Feddit's (Andrew, 2026-12-12). Since 0.0.2 (#637) it has Mux's phone panel, search icon, `ClearButton` and reduced motion, and `Empty` is a polite live region: the finder keeps exactly one `Empty` mounted and swaps its text between loading, nothing found and a failure with Retry; its own hidden status says only how many rows are listed, which `Empty` does not. The search field draws no focus mark, as Andrew decided for Mux (#486). Still open: on a phone the rows are 40px, under the 44px target (Mux #629); until the finder's code loads, the header's own status says it is loading. Needs: 44px rows on a phone.
 - `components/community-field.css`: under reduced motion ComboBox's `.muxui-combo-box__control` and `.muxui-combo-box__arrow` still ease (tokens.css stills the other fields), so they are stilled; Browse is styled as a link because Text has no link tone. Needs: reduced motion in ComboBox, a link tone on Text.
 - `shell/shell.css`: the header's Find link (a Mux `Link`) draws pressed and open (`aria-expanded`) from Mux's `data-muxui-state-pressed` and `-hovered` attributes, and an outline for them under forced colours. Needs: pressed and expanded states on Link.
 - `components/site-settings-previews.tsx`: each preview scopes Mux's `data-muxui-color-scheme` and `data-muxui-motion="reduced"` to a figure (public settings, listed so the previews are checked if their scoping changes).
