@@ -29,6 +29,8 @@ On 2026-11-23 the account features measured `/saved` and `/instances` for the fi
 
 On 2026-12-12 the gallery (`/kit`) gained a small form of choice controls (a checkbox, a radio group, a switch and a select) for an end-to-end spec, and with it Mux UI chunks the gallery did not load before: 29.6 kB, from 214.4 to 244.0 kB. The figure is from CI's production build of that pull request, where the plain check and the brand-pack check printed the same number. No other page changed, and the gallery is served only when `PEBLISH_UI_KIT=1`.
 
+On 2026-12-14 moving Mux UI from the vendored rc.8-c4 build to the npm release raised every budget. `main` before the move and the branch were each measured on a fresh production build and a freshly created lane database, the branch three times with the same figures to 0.1 kB on every page. Every page grew by 20.0 to 24.9 kB (8.6 to 10.2%), all of it in the `vendor-mux` chunks (Mux UI and React Aria); the React chunk stayed at 55.7 kB and no app code grew. For example `/` went from 200.9 to 221.0 kB, `/post/<id>` from 234.4 to 254.6 kB and `/submit` signed in from 251.2 to 274.5 kB. Each budget is again the figure plus 5%, rounded up to 0.1 kB. Mux UI CSS went from 66.0 to 71.7 kB on every page (report-only). `/u/<handle>/edit`, `/you`, `/notifications`, `/saved` and `/admin/registration` come from a later run on a fresh database: their fixture got no reset mail in the first runs, for the reason given for 2026-11-23 above.
+
 ## When a page fails
 
 The failure names the page, its size, its budget and when the budget was measured, and the log lists the page's React and Mux chunks (each named after the routes that share it). Find what grew: compare with the same lines on `main`. If the growth is intended, re-measure and raise that page's `budget` (with its `measured` and `on`) in `routes.ts` in the same pull request, saying why in its description.
@@ -54,48 +56,48 @@ Mux UI CSS was 62.6 kB on every page on 2026-11-12 and 65.7 kB on `main` before 
 
 | Page                                       | Signed in | Measured | Budget | On         |
 | ------------------------------------------ | --------- | -------- | ------ | ---------- |
-| `/`                                        | no        | 199.8    | 209.8  | 2026-11-23 |
-| `/all`                                     | no        | 199.8    | 209.8  | 2026-11-23 |
-| `/local`                                   | no        | 199.8    | 209.8  | 2026-11-23 |
-| `/popular`                                 | no        | 199.8    | 209.8  | 2026-11-23 |
-| `/moderating`                              | no        | 199.8    | 209.8  | 2026-11-23 |
-| `/communities`                             | no        | 230.3    | 241.9  | 2026-11-12 |
-| `/resolve`                                 | no        | 198.5    | 208.5  | 2026-11-23 |
-| `/auth/sign-in`                            | no        | 198.5    | 208.5  | 2026-11-23 |
-| `/auth/sign-up`                            | no        | 199.4    | 209.4  | 2026-11-23 |
-| `/auth/sign-up?invite=<code>`              | no        | 199.4    | 209.4  | 2026-11-23 |
-| `/auth/reset`                              | no        | 198.5    | 208.5  | 2026-11-23 |
-| `/auth/reset?token=<mailed>`               | no        | 198.5    | 208.5  | 2026-11-23 |
-| `/auth/two-factor`                         | no        | 198.5    | 208.5  | 2026-11-23 |
-| `/auth/verify?token=<mailed>`              | no        | 198.5    | 208.5  | 2026-11-23 |
-| `/auth/verify`                             | yes       | 198.5    | 208.5  | 2026-11-23 |
-| `/invite/<code>`                           | no        | 198.5    | 208.5  | 2026-11-23 |
-| `/settings/account`                        | yes       | 198.5    | 208.5  | 2026-11-23 |
-| `/settings/security`                       | yes       | 199.4    | 209.4  | 2026-11-23 |
-| `/settings/blocks`                         | yes       | 216.6    | 227.5  | 2026-11-23 |
-| `/u/<handle>`                              | no        | 201.0    | 211.1  | 2026-11-23 |
-| `/u/<handle>/edit`                         | yes       | 199.7    | 209.7  | 2026-11-23 |
-| `/you`                                     | yes       | 198.5    | 208.5  | 2026-11-23 |
-| `/notifications`                           | yes       | 199.1    | 209.1  | 2026-11-23 |
-| `/saved`                                   | yes       | 200.9    | 211.0  | 2026-11-23 |
-| `/admin/registration`                      | yes       | 216.6    | 227.5  | 2026-11-23 |
-| `/c/<handle>`                              | no        | 201.2    | 211.3  | 2026-11-23 |
-| `/c/new`                                   | yes       | 201.4    | 211.5  | 2026-11-23 |
-| `/c/<handle>/edit`                         | yes       | 201.4    | 211.5  | 2026-11-23 |
-| `/admin/bans`                              | yes       | 218.0    | 228.9  | 2026-11-23 |
-| `/admin/peers`                             | yes       | 218.0    | 228.9  | 2026-11-23 |
-| `/modlog`                                  | no        | 190.8    | 200.4  | 2026-11-22 |
-| `/admin/reports`                           | yes       | 217.1    | 228.0  | 2026-11-23 |
-| `/admin/settings`                          | yes       | 266.8    | 280.2  | 2026-11-23 |
-| `/admin/pages`                             | yes       | 217.1    | 228.0  | 2026-11-23 |
-| `/admin/pages/<slug>/<language>`           | yes       | 207.8    | 218.2  | 2026-11-23 |
-| `/about`                                   | no        | 190.8    | 200.4  | 2026-11-22 |
-| `/instances`                               | no        | 199.6    | 209.6  | 2026-11-23 |
-| `/admin/media`                             | yes       | 225.5    | 236.8  | 2026-11-23 |
-| `/post/<id>`                               | no        | 234.4    | 246.2  | 2026-11-23 |
-| `/post/<id>/comments/<commentId>`          | no        | 200.4    | 210.5  | 2026-11-23 |
-| `/submit` (signed out, lands on sign-in)   | no        | 198.5    | 208.5  | 2026-11-23 |
-| `/submit` (`e2e/composer/payload.spec.ts`) | yes       | 250.0    | 262.5  | 2026-11-23 |
-| `/report?kind=post&id=<id>`                | yes       | 229.6    | 241.1  | 2026-11-23 |
-| `/report/sent?n=<number>`                  | yes       | 190.8    | 200.4  | 2026-11-22 |
-| `/kit`                                     | no        | 244.0    | 256.2  | 2026-12-12 |
+| `/`                                        | no        | 221.0    | 232.1  | 2026-12-14 |
+| `/all`                                     | no        | 221.0    | 232.1  | 2026-12-14 |
+| `/local`                                   | no        | 221.0    | 232.1  | 2026-12-14 |
+| `/popular`                                 | no        | 221.0    | 232.1  | 2026-12-14 |
+| `/moderating`                              | no        | 221.0    | 232.1  | 2026-12-14 |
+| `/communities`                             | no        | 251.4    | 264.0  | 2026-12-14 |
+| `/resolve`                                 | no        | 219.7    | 230.7  | 2026-12-14 |
+| `/auth/sign-in`                            | no        | 219.7    | 230.7  | 2026-12-14 |
+| `/auth/sign-up`                            | no        | 220.6    | 231.7  | 2026-12-14 |
+| `/auth/sign-up?invite=<code>`              | no        | 220.6    | 231.7  | 2026-12-14 |
+| `/auth/reset`                              | no        | 219.7    | 230.7  | 2026-12-14 |
+| `/auth/reset?token=<mailed>`               | no        | 219.7    | 230.7  | 2026-12-14 |
+| `/auth/two-factor`                         | no        | 219.7    | 230.7  | 2026-12-14 |
+| `/auth/verify?token=<mailed>`              | no        | 219.7    | 230.7  | 2026-12-14 |
+| `/auth/verify`                             | yes       | 219.7    | 230.7  | 2026-12-14 |
+| `/invite/<code>`                           | no        | 219.7    | 230.7  | 2026-12-14 |
+| `/settings/account`                        | yes       | 219.7    | 230.7  | 2026-12-14 |
+| `/settings/security`                       | yes       | 220.6    | 231.7  | 2026-12-14 |
+| `/settings/blocks`                         | yes       | 237.9    | 249.8  | 2026-12-14 |
+| `/u/<handle>`                              | no        | 222.2    | 233.4  | 2026-12-14 |
+| `/u/<handle>/edit`                         | yes       | 220.9    | 232.0  | 2026-12-14 |
+| `/you`                                     | yes       | 219.7    | 230.7  | 2026-12-14 |
+| `/notifications`                           | yes       | 220.3    | 231.4  | 2026-12-14 |
+| `/saved`                                   | yes       | 221.0    | 232.1  | 2026-12-14 |
+| `/admin/registration`                      | yes       | 237.9    | 249.8  | 2026-12-14 |
+| `/c/<handle>`                              | no        | 222.4    | 233.6  | 2026-12-14 |
+| `/c/new`                                   | yes       | 222.9    | 234.1  | 2026-12-14 |
+| `/c/<handle>/edit`                         | yes       | 222.9    | 234.1  | 2026-12-14 |
+| `/admin/bans`                              | yes       | 239.3    | 251.3  | 2026-12-14 |
+| `/admin/peers`                             | yes       | 239.3    | 251.3  | 2026-12-14 |
+| `/modlog`                                  | no        | 219.7    | 230.7  | 2026-12-14 |
+| `/admin/reports`                           | yes       | 238.4    | 250.4  | 2026-12-14 |
+| `/admin/settings`                          | yes       | 291.4    | 306.0  | 2026-12-14 |
+| `/admin/pages`                             | yes       | 238.4    | 250.4  | 2026-12-14 |
+| `/admin/pages/<slug>/<language>`           | yes       | 228.8    | 240.3  | 2026-12-14 |
+| `/about`                                   | no        | 219.7    | 230.7  | 2026-12-14 |
+| `/instances`                               | no        | 219.7    | 230.7  | 2026-12-14 |
+| `/admin/media`                             | yes       | 246.9    | 259.3  | 2026-12-14 |
+| `/post/<id>`                               | no        | 254.6    | 267.4  | 2026-12-14 |
+| `/post/<id>/comments/<commentId>`          | no        | 221.6    | 232.7  | 2026-12-14 |
+| `/submit` (signed out, lands on sign-in)   | no        | 219.7    | 230.7  | 2026-12-14 |
+| `/submit` (`e2e/composer/payload.spec.ts`) | yes       | 274.5    | 288.3  | 2026-12-14 |
+| `/report?kind=post&id=<id>`                | yes       | 253.9    | 266.6  | 2026-12-14 |
+| `/report/sent?n=<number>`                  | yes       | 219.7    | 230.7  | 2026-12-14 |
+| `/kit`                                     | no        | 268.9    | 282.4  | 2026-12-14 |
