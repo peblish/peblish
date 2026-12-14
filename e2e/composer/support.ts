@@ -93,6 +93,17 @@ export async function choose(within: Page | Locator, handle: string) {
   // radio and draws its own in the label).
   await expect(field.or(radioLabel(radio)).filter({ visible: true })).toHaveCount(1);
   if (!(await field.isVisible())) return pick(radio);
+  // A click that retried can leave the field under the sticky header bands (Playwright's later attempts scroll the
+  // row to the window's top). Typing there scrolls the page clear of them, and React Aria shuts the list on any page
+  // scroll, putting the chosen community back. So the field comes clear first, while its list is shut, and the
+  // scroll's event goes by before typing.
+  await field.evaluate(
+    (input) =>
+      new Promise((done) => {
+        input.scrollIntoView({ block: 'nearest' });
+        requestAnimationFrame(() => requestAnimationFrame(done));
+      }),
+  );
   await field.fill(handle);
   await community(within, handle).click();
   await expect(field).toHaveValue(`!${handle}`);
