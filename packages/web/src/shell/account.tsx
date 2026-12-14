@@ -89,7 +89,7 @@ export function Account({ session, initial }: { session: SessionView; initial: s
   return (
     <div className="pb-account">
       <Menu.Root>
-        <Menu.Trigger className="pb-account__trigger">
+        <Menu.Trigger iconOnly aria-label={`${label}: ${name}`} className="pb-account__trigger">
           <AccountName name={name} initial={initial} label={label} />
         </Menu.Trigger>
         <Menu.Popup placement="bottom-end">
