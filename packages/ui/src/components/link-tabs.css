@@ -25,11 +25,6 @@
     overflow-wrap: anywhere;
   }
 
-  /* Mux Link's hover colour would reach an unselected tab; Mux Tabs keep the tab colour. */
-  .pb-link-tabs .muxui-tabs__tab:not([data-muxui-state-selected]) {
-    color: var(--muxui-component-tabs-tab-foreground);
-  }
-
   /* Mux Link rounds its corners for its own focus ring and outlines a focused link; an underline
      tab is square, and Mux Tabs ring a focused one with their own shadow (the selected one with an
      outline, which Mux's selected rule draws). */
