@@ -17,10 +17,9 @@ const loadDialog = () => import('./report-dialog.tsx');
 const ReportDialog = lazy(loadDialog);
 
 /**
- * Fetches the dialog's code ahead of a show, for a control whose show must open the dialog at
- * once: a hover card's menu, which closes the card as Report is chosen. With the code still to
- * load, the menu finishes closing first and puts focus back on its trigger inside the closing
- * card, which keeps the card open. A failure is left to the show, which falls back to the form page.
+ * Fetches the dialog's code ahead of a show, so a hover card's Report, which closes the card as it
+ * is chosen, opens the dialog without a wait. A failure is left to the show, which falls back to
+ * the form page.
  */
 export const preloadReportDialog = () => void loadDialog().catch(() => {});
 

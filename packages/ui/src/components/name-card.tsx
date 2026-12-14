@@ -26,7 +26,7 @@ export type NameCardTarget =
 
 /** What an open card's content may ask of the card around it. */
 export interface NameCardControl {
-  /** Closes the card (after a Block). */
+  /** Closes the card (Report, Block), which does not reopen while it fades out. */
   close: () => void;
 }
 
