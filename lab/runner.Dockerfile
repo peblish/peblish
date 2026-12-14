@@ -9,7 +9,6 @@ WORKDIR /app
 # Keyed on the lockfile only, as the product image's deps stage is.
 FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
-COPY vendor/muxui/ ./vendor/muxui/
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store pnpm fetch --frozen-lockfile
 
 FROM deps AS runner
