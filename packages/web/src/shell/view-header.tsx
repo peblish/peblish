@@ -46,7 +46,7 @@ export const FrameContext = createContext<FrameParts | null>(null);
  * At the start: Back, once the page has hydrated and the tab's history holds a page of this site before
  * it, else on a phone the site's mark and the finder. Back needs scripts, so the server never draws it.
  * At the end on a phone: the page's actions, then the drawer's button (Mux's Sidebar.MobileTrigger),
- * which reaches the whole navigation, the account and Appearance until the You page takes those over.
+ * which reaches the whole navigation and the account (and a visitor's light and dark switch) until the You page takes those over.
  */
 export function ViewHeader({
   title,
@@ -100,6 +100,30 @@ export function ViewHeader({
       {/* On a phone the site banner follows the top bar, in the page and in focus order, and scrolls away under it. */}
       {parts?.banner}
     </>
+  );
+}
+
+/** The route option for a page that draws its own view header (PageHeader below, or a ViewHeader of its own). */
+export const ownHeader = { viewHeader: 'own' } as const;
+
+/**
+ * The frame's view header with the page's name as its h1, centred in the bar as a feed's name is: for a page
+ * whose name is no part of its content (a settings tab, a form, an admin tab), so it is the page's one
+ * heading of that level and the body starts with what the page holds. The route sets `staticData: ownHeader`
+ * and renders this first in its <main>, and in its loading host if it has one. The name wraps rather than
+ * being cut short, so a long one can always be read whole. `root` for a top destination, which has no Back;
+ * `lang` when the name is in another language than the page around it.
+ */
+export function PageHeader({ title, root, lang }: { title: ReactNode; root?: boolean; lang?: string }) {
+  return (
+    <ViewHeader
+      root={root}
+      title={
+        <Text as="h1" variant="label" className="pb-frame-vh__title" lang={lang}>
+          {title}
+        </Text>
+      }
+    />
   );
 }
 

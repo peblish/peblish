@@ -1,0 +1,78 @@
+/* The API tokens tab (mock C, "Presets first"): the tokens as cards, the create form with its presets and scope
+   groups, the token shown once. Layout only; colour, type and shape come from Mux components and tokens. */
+@layer app {
+  /* Wider than the settings forms' 24rem, so a power's meaning fits beside its box. One column the form's width:
+     Mux's radio field is max-content wide, and an auto column would push the page past a phone's edge. */
+  .settings__body form.tok-form {
+    max-width: 34rem;
+    gap: var(--muxui-semantic-layout-section-gap);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tok-groups {
+    display: grid;
+    gap: var(--muxui-semantic-layout-group-gap);
+  }
+  .tok-groups > .muxui-text {
+    margin: 0;
+  }
+  /* One group of powers under a rule: its name, then a box per power. */
+  .tok-group {
+    padding-block-start: var(--muxui-semantic-layout-group-gap);
+    border-block-start: 1px solid var(--muxui-semantic-border-faint);
+  }
+  /* Scope names on their own line, under what a preset or a power means. */
+  .tok-scope-names {
+    display: block;
+  }
+
+  /* The token, once: mono, wrapping anywhere so all of it shows at any width. */
+  .tok-once {
+    max-width: 40rem;
+  }
+  .tok-secret {
+    margin: 0;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
+
+  /* The tokens as cards: one column, two where the column allows. */
+  .tok-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+    gap: var(--muxui-semantic-layout-group-gap);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .tok-card {
+    display: grid;
+    gap: var(--muxui-semantic-layout-group-gap);
+    block-size: 100%;
+    box-sizing: border-box;
+    align-content: start;
+  }
+  .tok-card__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--muxui-semantic-layout-tight-gap);
+  }
+  .tok-can {
+    display: grid;
+    gap: var(--muxui-semantic-layout-dense-gap);
+  }
+  .tok-card__foot {
+    display: flex;
+    justify-content: flex-end;
+    align-self: end;
+  }
+
+  /* The revoke dialog's body: its sentence, then the token's facts. */
+  .tok-dialog {
+    display: grid;
+    gap: var(--muxui-semantic-layout-group-gap);
+  }
+  .tok-dialog .muxui-text {
+    margin: 0;
+  }
+}

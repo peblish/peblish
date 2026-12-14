@@ -1,4 +1,4 @@
-/* The Peers tab: the block form, the peers table in an outlined card, the chosen peer's controls. Layout only; the look is Mux UI's. */
+/* The Peers tab: the block form, the peers as two-line rows (../-rows.tsx), the chosen peer's controls. Layout only; the look is Mux UI's. */
 @layer app {
   .peers-page {
     max-width: 1180px;
@@ -18,17 +18,6 @@
   }
   .peers-add .peers-error {
     grid-column: 1 / -1;
-  }
-  /* Mux Table has no breakpoint: on a narrow screen the table scrolls inside its card (TableCard). */
-  .peers-table .muxui-table {
-    inline-size: 100%;
-    min-inline-size: 48rem;
-  }
-  /* Once the Controls link has had focus, Mux Table (React Aria's grid) makes its cell the table's
-     tab stop, and the link covers most of that cell: room beside the link keeps the cell's own
-     target at least 24px wide (WCAG 2.5.8, axe's target-size). */
-  .peers-controls-link {
-    margin-inline-end: var(--muxui-semantic-layout-content-gap);
   }
   .peers-state {
     display: inline-flex;

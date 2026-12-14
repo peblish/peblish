@@ -1,4 +1,5 @@
 import { inboxRaw } from '@peblish/core/db/tables/federation';
+import { withoutNul } from '@peblish/core/storable';
 import { tx, type OpenTx } from '@peblish/core/tx/tx';
 import { and, eq, like, or, sql } from 'drizzle-orm';
 
@@ -97,10 +98,12 @@ const bodyKept = ({ state, error }: Settled): boolean =>
   state === 'applied' || (state === 'skipped' && error !== null && error.startsWith('target.missing '));
 
 /**
- * `error` cut to `maxErrorLength` characters, an ellipsis last. A `target.missing` error is kept
- * whole: requeueWaiting matches the ids it names, and its row keeps its body anyway (bodyKept).
+ * `error` cut to `maxErrorLength` characters, an ellipsis last, and without NULs (it can name a
+ * peer's text, and the column cannot hold one). A `target.missing` error is kept whole:
+ * requeueWaiting matches the ids it names, and its row keeps its body anyway (bodyKept).
  */
-export function boundedError(error: string): string {
+export function boundedError(text: string): string {
+  const error = withoutNul(text);
   if (error.length <= maxErrorLength || error.startsWith('target.missing ')) return error;
   const cut = error.slice(0, maxErrorLength - 1);
   // Never half of a surrogate pair.

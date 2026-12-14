@@ -45,6 +45,13 @@ const pageOf = (within: Page | Locator): Page => ('page' in within && typeof wit
 /** `text` as a pattern that matches it literally. */
 const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/**
+ * Create post opened in a community, as the community page's New post link opens it. The picker lists only the
+ * first 200 local communities by name, and a database other specs have seeded holds more; the one asked for here
+ * stays listed and chosen wherever it sorts (packages/web/src/routes/submit/-picker.ts).
+ */
+export const composeIn = (handle: string) => `/submit?${new URLSearchParams({ community: handle })}`;
+
 /** Create post's community field (Mux ComboBox), on the page or inside the sheet. */
 export const communityField = (within: Pick<Locator, 'getByRole'>) => within.getByRole('combobox', { name: 'Community' });
 

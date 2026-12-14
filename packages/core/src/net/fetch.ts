@@ -23,6 +23,8 @@ export type SafeFetchInit = {
   maxBytes: number;
   /** One deadline for the whole call: every lookup, redirect and the body. */
   timeoutMs: number;
+  /** Ends the call early, connection included, when nobody waits for the answer any more; it rejects with the signal's reason. */
+  signal?: AbortSignal;
 };
 
 export type SafeResponse = {
@@ -188,7 +190,8 @@ function requestOnce(
  */
 export function createSafeFetch(deps: FetchDeps) {
   return async function safeFetch(url: string | URL, init: SafeFetchInit): Promise<SafeResponse> {
-    const signal = AbortSignal.timeout(init.timeoutMs);
+    const timeout = AbortSignal.timeout(init.timeoutMs);
+    const signal = init.signal ? AbortSignal.any([timeout, init.signal]) : timeout;
     let target = parseTarget(url, init.schemes);
     let method: string = init.method ?? 'GET';
     let body = init.body === undefined ? undefined : Buffer.from(init.body);
@@ -218,7 +221,8 @@ export function createSafeFetch(deps: FetchDeps) {
         }
       }
     } catch (error) {
-      if (signal.aborted) throw new FetchTimeoutError(`no complete answer within ${init.timeoutMs} ms`);
+      if (init.signal?.aborted) throw init.signal.reason;
+      if (timeout.aborted) throw new FetchTimeoutError(`no complete answer within ${init.timeoutMs} ms`);
       // When every address fails Node rejects with an AggregateError that has no message of its own.
       if (error instanceof AggregateError && !error.message) {
         error.message = error.errors.map((each) => (each instanceof Error ? each.message : String(each))).join('; ');

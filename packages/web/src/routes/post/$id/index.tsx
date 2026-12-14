@@ -17,8 +17,16 @@ import { headTitle, ownTitle } from '../../../shell/title.ts';
 // The author's actions are plain form posts to this URL: 303 back to the page, or JSON once
 // hydrated. Moderation is MODF's slot (-ui/actions/moderate.tsx), which posts elsewhere.
 
-// ?removed=1 opens "Removed by moderators" (for a browser without JavaScript; the thread section reads it).
-const Search = type({ 'error?': 'string', 'removed?': 'unknown', 'sort?': 'unknown', 'after?': 'unknown' });
+// ?removed=1 opens "Removed by moderators", ?edit=<id> the author's field in a comment's row and ?delete=<id> its question
+// (for a browser without JavaScript; the thread section reads them).
+const Search = type({
+  'error?': 'string',
+  'removed?': 'unknown',
+  'sort?': 'unknown',
+  'after?': 'unknown',
+  'edit?': 'unknown',
+  'delete?': 'unknown',
+});
 const Body = type({ intent: "'delete' | 'restore'" });
 
 export const Route = createFileRoute('/post/$id/')({

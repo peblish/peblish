@@ -26,6 +26,14 @@ Besides a wrong shape, it refuses:
 - **Activities nested more than three levels** below the top-level one; Announce(Undo(Like))
   uses two (`activityFromWire()`).
 
+A moderation or report reason (the `summary` of a Delete, Block or Flag) is mapped without its
+NUL characters, which the database cannot store and core's validators refuse, so the action is
+still applied (`activityFromWire()`); the Flag kept with a report leaves them out too (`jsonWithoutNul()`).
+So do a post's title, alt text and body, a comment's body, an actor's display name, summary and
+posting warning, and the `raw` copy of each (`postFromPage()`, `commentFromNote()`,
+`actorFromWire()`). An actor's icon or banner address or a community's language code with one
+is left out; an id, an address or an account name with one is refused (`Iri`, `WireActor`).
+
 peblish speaks the Lemmy 0.19 dialect to every peer, because every threadiverse server reads
 it. The round-trip tests (`../test/roundtrip.test.ts`) map each captured document in
 `../test/fixtures/manifest.json` to its record and back; the only differences allowed are the
@@ -127,13 +135,22 @@ Each item: the difference, who shows it, and where the mapping deals with it.
 
 ## Not mapped yet
 
-- A Note that replies to nothing: a Mastodon status or an Mbin microblog post addressed to a
-  community. Lemmy and PieFed turn these into posts (PieFed's archive holds 203 from
-  Mastodon); peblish needs a rule for the title first. `fromWire` throws `MappingError`.
-- An Announce of a bare IRI (Mbin and Mastodon boosts are a Person announcing an IRI): fetch
-  the object, then map it. A Person's Announce is a boost, not a community relay.
-- PieFed polls (`Question`), Lemmy private messages (`ChatMessage`), and an Accept that names
-  the Follow by IRI only.
-- Mbin 1.11: no wire capture exists yet (the live run only had fedia.io accept a Follow). Mbin
-  content in the archive is PieFed's copy. Known Mbin traits the mapping already reads:
-  magazines at `/m/<name>` naming `moderators`, the shared inbox `/f/inbox`, `contentMap`.
+What the inbox skips before the mapping sees it (`inbound/classify.ts`, reasons in
+`inbound/reasons.ts`):
+
+- An Announce of a bare IRI (Mbin and Mastodon boosts are a Person announcing an IRI):
+  `announce.bare_iri`. Reading it would mean fetching the object, then mapping it.
+- PieFed polls (`Question`): `type.question`. Lemmy private messages (`ChatMessage`):
+  `object.unsupported`.
+- An Accept that names its Follow by IRI only: `accept.unverifiable`, since it does not say
+  whose Follow it answers. A Reject that does is given its Follow and applied.
+
+A Note that replies to nothing (a Mastodon status or an Mbin microblog post) is no longer
+missing: addressed to a community here it is rewritten as a Page before the mapping reads it
+(`inbound/microblog.ts`, the title is its first line), otherwise it is skipped
+`note.no_local_community`. `fromWire` on its own still throws `MappingError` for it.
+
+Mbin 1.11 has no fixture in the manifest. Documents captured from the lab's inbox are in
+`inbound/mbin.test.ts`, and the lab's scenarios run against it (`INTEROP.md`). Known Mbin traits
+the mapping reads: magazines at `/m/<name>` naming `moderators`, the shared inbox `/f/inbox`,
+`contentMap`.

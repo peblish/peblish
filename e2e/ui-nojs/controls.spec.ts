@@ -1,5 +1,7 @@
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
-import { communityRadio, radioLabel, seed, signedIn, type Seed } from '../composer/support.ts';
+import { communityRadio, composeIn, radioLabel, seed, signedIn, type Seed } from '../composer/support.ts';
+import { toFinish } from '../auth/sign-up-support.ts';
+import { unique } from '../auth/support.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
 import { drawing, pixelDiff, removeInputStateRules, ringColours, shot } from './support.ts';
 
@@ -75,7 +77,8 @@ async function looksLike(browser: Browser, actual: Buffer, like: Buffer, unlike:
 
 test.describe('without JavaScript', () => {
   test('the drawn radio follows a click and an arrow key, and keyboard focus shows the ring', async ({ browser, baseURL }) => {
-    const page = await open(browser, baseURL!, '/submit', { scripts: false, as: world.people.poster });
+    // Opened in the closed community, so it is listed however many sort ahead of it; the remote one is a follow, which the list always keeps.
+    const page = await open(browser, baseURL!, composeIn(world.communities.closed.handle), { scripts: false, as: world.people.poster });
     const text = postType(page, 'Text');
     const link = postType(page, 'Link');
     await expect(text).toBeChecked();
@@ -101,24 +104,24 @@ test.describe('without JavaScript', () => {
     expect(await ringColours(radioIndicator(link))).toEqual([]);
     expect(await pixelDiff(browser, await shot(radioIndicator(text)), selected)).toBeGreaterThan(0.1);
 
-    const open_ = communityRadio(page, world.communities.open.handle);
+    const joined = communityRadio(page, world.communities.remote.handle);
     const closed = communityRadio(page, world.communities.closed.handle);
-    await radioLabel(open_).click();
-    await expect(dot(open_)).toHaveCSS('opacity', '1');
+    await radioLabel(joined).click();
+    await expect(dot(joined)).toHaveCSS('opacity', '1');
     await radioLabel(closed).click();
     await expect(closed).toBeChecked();
     await expect(dot(closed)).toHaveCSS('opacity', '1');
-    await expect(dot(open_)).toHaveCSS('opacity', '0');
+    await expect(dot(joined)).toHaveCSS('opacity', '0');
     await looksLike(browser, await shot(radioIndicator(closed)), selected, unselected);
-    await looksLike(browser, await shot(radioIndicator(open_)), unselected, selected);
+    await looksLike(browser, await shot(radioIndicator(joined)), unselected, selected);
   });
 
   test('a box ticked after the server drew it empty shows the tick, and one the server ticked loses it', async ({ browser, baseURL }) => {
     // A refused post comes back with its community and NSFW drawn as chosen by the server.
-    const page = await open(browser, baseURL!, '/submit', { scripts: false, as: world.people.banned });
+    const page = await open(browser, baseURL!, composeIn(world.communities.closed.handle), { scripts: false, as: world.people.banned });
     const nsfw = page.getByRole('checkbox', { name: 'NSFW' });
     const closed = communityRadio(page, world.communities.closed.handle);
-    const open_ = communityRadio(page, world.communities.open.handle);
+    const joined = communityRadio(page, world.communities.remote.handle);
     const empty = await shot(boxIndicator(nsfw));
     await tick(nsfw);
     await expect(nsfw).toBeChecked();
@@ -141,13 +144,17 @@ test.describe('without JavaScript', () => {
     expect(await tickShown(nsfw)).toBe(false);
     await looksLike(browser, await shot(boxIndicator(nsfw)), empty, ticked);
 
-    await radioLabel(open_).click();
+    await radioLabel(joined).click();
     await expect(dot(closed)).toHaveCSS('opacity', '0');
-    await expect(dot(open_)).toHaveCSS('opacity', '1');
+    await expect(dot(joined)).toHaveCSS('opacity', '1');
   });
 
   test('ticking the sign-up terms draws the tick', async ({ browser, baseURL }) => {
     const page = await open(browser, baseURL!, '/auth/sign-up', { scripts: false });
+    // The terms are on Finish your account, once an emailed code has proven an address; the proof counts against
+    // a client address of this test's own (the web server trusts X-Forwarded-For in e2e).
+    await page.setExtraHTTPHeaders({ 'x-forwarded-for': '198.51.100.50' });
+    await toFinish(page, `${unique('nojs_terms')}@example.test`, { scripts: false });
     const terms = page.getByRole('checkbox', { name: /I agree to the Terms/ });
     test.skip(
       (await boxIndicator(terms).count()) === 0,

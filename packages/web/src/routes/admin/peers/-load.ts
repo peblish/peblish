@@ -1,9 +1,8 @@
 import { listPeers, type PeerRow } from '@peblish/core/peers/read';
-import { readSetting } from '@peblish/core/settings/read';
 import { redirect } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { setResponseStatus } from '@tanstack/react-start/server';
-import { pageSession } from '../../../server/auth.ts';
+import { pageSession, principalOf } from '../../../server/auth.ts';
 import { adminPaths } from '../../../shell/paths.ts';
 import { type Access, accessOf } from '../settings/-access.ts';
 
@@ -18,6 +17,11 @@ export const loadPeers = createServerFn({ method: 'GET' }).handler(async (): Pro
     setResponseStatus(403);
     return { access };
   }
-  const [peers, trusted] = await Promise.all([listPeers(), readSetting('modlog.trusted_instances')]);
-  return { access: 'ok', peers, trusted };
+  // Core checks admin standing again; a refusal here (two-factor turned off since) is the same denial.
+  const listed = await listPeers(principalOf(session.view));
+  if (!listed.ok) {
+    setResponseStatus(403);
+    return { access: 'not-admin' };
+  }
+  return { access: 'ok', peers: listed.peers, trusted: listed.trusted };
 });

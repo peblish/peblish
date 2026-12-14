@@ -15,6 +15,8 @@
 // sheet (packages/ui/src/brand/<id>/pack.css) is checked by its own rule, css-brand-pack (see packViolations). A
 // pack's theme (packages/ui/src/brand/<id>/theme.css) is Mux UI's compiler output: css-theme-sheet checks its header
 // against the installed Mux UI, and only a sheet that passes skips the other CSS rules (see themeSheetProblems).
+// Surfaces, colours and component states are Mux's: css-mux-colour-token fails any sheet that sets a Mux colour
+// token (see muxColourTokens).
 import { createHash } from 'node:crypto';
 import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
@@ -51,6 +53,7 @@ export const cssRules = [
   'css-mux-stylesheet',
   'css-brand-pack',
   'css-theme-sheet',
+  'css-mux-colour-token',
 ] as const;
 export const rules = [...scriptRules, ...cssRules] as const;
 export type Rule = (typeof rules)[number];
@@ -340,6 +343,7 @@ function styleProblems(node: ts.Expression): string[] {
       (token) => token.startsWith('--muxui-') && !muxTokens().has(token),
     );
     if (made) return [`${name}: ${made} is not a Mux UI token`];
+    if (muxColourTokens().has(name)) return [`${name} is a Mux UI colour token, which only Mux UI sets`];
     // Setting a Mux token inline is theming, so only to another Mux token, written out: `'var(--muxui-...)'`.
     if (name.startsWith('--muxui-'))
       return ts.isStringLiteralLike(value) && /^var\(\s*--muxui-[\w-]+\s*\)$/.test(value.text.trim())
@@ -1043,16 +1047,57 @@ export function muxBuild(dir = muxPackage): MuxBuild {
   return gitHead ? { tokenSource, commit: gitHead } : { tokenSource };
 }
 
+const colourFunction = /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(/i;
+
+/** Whether a whole value is one colour: a literal, a colour function, a named colour, or a var() of a colour (or with one as fallback). */
+function oneColour(value: string, colours: ReadonlySet<string>): boolean {
+  const parts = topLevelParts(value.trim());
+  if (parts.length !== 1) return false;
+  const bare = parts[0]!;
+  const read = /^var\(\s*(--[\w-]+)\s*(?:,([\s\S]*))?\)$/i.exec(bare);
+  if (read) return colours.has(read[1]!) || (read[2] !== undefined && oneColour(read[2], colours));
+  return (
+    /^#[0-9a-f]{3,8}$/i.test(bare) ||
+    /^(transparent|currentcolor)$/i.test(bare) ||
+    namedColours.has(bare.toLowerCase()) ||
+    (colourFunction.test(bare) && bare.endsWith(')'))
+  );
+}
+
+let muxColourCache: Set<string> | undefined;
+
+/**
+ * Mux UI's colour tokens: every token one of whose definitions in Mux's stylesheet is one colour, directly or
+ * through other colour tokens (so `--muxui-semantic-focus-neutral-ring`, which reads a neutral step, counts).
+ * Mux ships no token types, so this is read from the values. A composite value that embeds a colour, such as a
+ * shadow, is not one colour and does not count.
+ */
+export function muxColourTokens(dir = muxPackage): Set<string> {
+  if (muxColourCache && dir === muxPackage) return muxColourCache;
+  const css = muxFile(dir, 'generated/styles.css');
+  const values = new Map<string, string[]>();
+  for (const [, name, value] of css.matchAll(/(--muxui-[\w-]+)\s*:\s*([^;}]+)/g)) values.set(name!, [...(values.get(name!) ?? []), value!]);
+  const colours = new Set<string>();
+  // Until a pass adds none: a token may read a colour token Mux defines further down.
+  for (let size = -1; size !== colours.size;) {
+    size = colours.size;
+    for (const [name, written] of values) if (written.some((value) => oneColour(value, colours))) colours.add(name);
+  }
+  if (dir === muxPackage) muxColourCache = colours;
+  return colours;
+}
+
 /**
  * What a stylesheet is checked against: tokens.css's pure aliases and the brand properties packs set, every name
  * Mux, tokens.css and the packs define, Mux's own tokens alone (`mux`), which tell a real Mux token from a
- * --muxui-* name the app made up, and (for a pack's theme sheet) the
+ * --muxui-* name the app made up, Mux's `colours` (which no sheet sets), and (for a pack's theme sheet) the
  * installed Mux UI `build` and the theme `document` beside the sheet, as text.
  */
 export type CssContext = {
   aliases: ReadonlySet<string>;
   defined: Names;
   mux: Names;
+  colours?: Names;
   build?: MuxBuild;
   document?: (sheet: string) => string | undefined;
 };
@@ -1264,6 +1309,7 @@ export function scanCss(
       add(line, 'css-infinite', text, where);
     if (important) add(line, 'css-important', text, where);
     if (/^(backdrop-)?filter$/.test(property) && /\bblur\(/i.test(value)) add(line, 'css-blur', text, where);
+    if (context.colours?.has(property)) add(line, 'css-mux-colour-token', `${text} (a Mux UI colour token: Mux UI sets it)`, where);
     if (made(property)) add(line, 'css-unknown-token', `${property} is not a Mux UI token, in ${text}`, where);
     else if (
       property.startsWith('--') &&
@@ -1328,6 +1374,7 @@ function packViolations(file: string, css: string, items: CssItem[], context: Cs
     const { line, property, value, text, anchor } = declaration;
     const why = packProblem(declaration, context);
     if (why) add(line, 'css-brand-pack', `${text} (${why})`, anchor);
+    if (context.colours?.has(property)) add(line, 'css-mux-colour-token', `${text} (a Mux UI colour token: Mux UI sets it)`, anchor);
     if (property.startsWith('--muxui-') && !context.mux.has(property))
       add(line, 'css-unknown-token', `${property} is not a Mux UI token, in ${text}`, anchor);
     for (const match of value.matchAll(/var\(\s*(--[\w-]+)/g)) {
@@ -1407,6 +1454,7 @@ const routeAreas: Record<string, (typeof areas)[number]> = {
   all: 'feed',
   local: 'feed',
   popular: 'feed',
+  subscribed: 'feed',
   moderating: 'feed',
   post: 'thread',
   c: 'community',
@@ -1531,6 +1579,7 @@ export function scanRepository() {
     aliases: new Set([...pureAliases(tokensCss), ...brandProperties]),
     defined: new Set([...muxTokens(), ...definedProperties(tokensCss), ...brandProperties]),
     mux: muxTokens(),
+    colours: muxColourTokens(),
     build: muxBuild(),
     document: (sheet) => {
       const path = join(root, sheet.replace(/theme\.css$/, 'theme.json'));

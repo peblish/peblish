@@ -12,6 +12,7 @@ What the origin sends:
 | A GET for an image public when fetched (below), while the purge path is ready (section 1)                     | `public, max-age=600, s-maxage=3600` | up to 1 hour, purged by tag |
 | Any other image (sensitive, removed or moderator-only content, a draft preview, a HEAD, purge path not ready) | `private, max-age=600`               | never                       |
 | A refusal or an error (404, 403, 413, 415, 502, 503, 504), and any image whose hash is on the blocked list    | `no-store`                           | never                       |
+| A feed row's avatar refused for its size or type (413, 415 for a URL with the avatar mark)                    | `private, max-age=600`               | never                       |
 
 "Public when fetched": once the bytes are in hand, one consistent database read finds the content
 shown to a signed-out visitor, its community live, its supplier and every host it came through
@@ -197,7 +198,8 @@ compression. Record any mode in which a later GET is `HIT`.
 **(d) Private and `no-store` answers are never stored.** On fresh keys, GET each twice, once
 with no cookie and once with a browser's session cookie (`-H 'cookie: ...'`): a signed-in
 viewer's sensitive image (`private`), an unbound private image (a draft preview's proxy URL), a
-signed-out request for a sensitive post's image (404), a URL with a bad or altered signature
+signed-out request for a sensitive post's image (404), a feed row's avatar over its size cap
+(413, `private`), a URL with a bad or altered signature
 (404), an image whose hash is on the blocked list (404), and an image whose upstream fails (502 or
 504). Every answer: `cf-cache-status` `BYPASS`, `DYNAMIC` or `MISS`, never `HIT`, and no public
 `cache-control`.
@@ -296,7 +298,7 @@ just after another; at 5 a minute that is still inside the bucket of 25.
 The queue is bounded: more than 100 owed first sends become one purge of everything (`pbm`), and
 so do more than 100 owed repeats. At most one batch is in flight: up to 100 rows, or, when it
 purges everything, every row that was due (at most 200). So `edge_purges` holds at most 400 rows,
-plus one row for each transaction owing a purge at the same instant (a new peer's first sight, say). A repeat never
+plus one row for each transaction owing a purge at the same instant (a restore, say). A repeat never
 counts toward the collapse of first sends, so echoes cannot make a purge wider than the sends that
 caused them.
 

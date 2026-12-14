@@ -50,7 +50,10 @@ export type PostState = {
   deleted: boolean;
   removed: boolean;
   locked: boolean;
+  /** Pinned in its community (posts.featured_community). */
   pinned: boolean;
+  /** Pinned to the site's Home and Local (posts.featured_local). */
+  pinnedHome: boolean;
   /** The post itself is sensitive or NSFL (its community's flag is community.flagged). */
   flagged: boolean;
 };
@@ -119,6 +122,7 @@ export async function postState(read: StateRead, postId: Uuid): Promise<PostStat
         removedAt: posts.removedAt,
         locked: posts.locked,
         pinned: posts.featuredCommunity,
+        pinnedHome: posts.featuredLocal,
         sensitive: posts.sensitive,
         nsfl: posts.nsfl,
       })
@@ -138,6 +142,7 @@ export async function postState(read: StateRead, postId: Uuid): Promise<PostStat
     removed: post.removedAt !== null,
     locked: post.locked,
     pinned: post.pinned,
+    pinnedHome: post.pinnedHome,
     flagged: post.sensitive || post.nsfl,
   };
 }

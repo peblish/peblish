@@ -1,5 +1,4 @@
 import type { SessionView } from '@peblish/schema/session';
-import { brandPack } from '@peblish/ui/brand/packs.ts';
 import { Button } from '@peblish/ui/components/button';
 import { EdgeToggle } from '@peblish/ui/components/edge-toggle';
 import {
@@ -19,6 +18,7 @@ import { useTranslate } from '../i18n/use-translate.ts';
 import { AccountLinks, accountPages, signOutFormId } from './account.tsx';
 import { ShellBanner } from './banner.tsx';
 import { useSiteLook } from './site-look.ts';
+import { servedBrandPack } from './brand-head.ts';
 import { Brand } from './brand.tsx';
 import type { ShellData } from './data.ts';
 import { TopHeader } from './header.tsx';
@@ -26,17 +26,10 @@ import { directoryPaths, feedPaths, inboxPath, reportQueuePath } from './paths.t
 import { useSideFold } from './side-state.ts';
 import { Navigation } from './sidebar.tsx';
 import { PhoneTabs } from './tab-bar.tsx';
-import { ThemeMenu } from './theme-menu.tsx';
+import { ThemeToggle } from './theme-toggle.tsx';
 import { DefaultViewHeader, FrameContext } from './view-header.tsx';
 
 const root = getRouteApi('__root__');
-
-declare module '@tanstack/react-router' {
-  interface StaticDataRouteOption {
-    /** 'wide': the page holds a staff table, which needs the wide centre (shell.css) to sit whole on a computer. */
-    centre?: 'wide';
-  }
-}
 
 /**
  * After a navigation that took focus with it (a drawer link, or Back with the drawer open: the
@@ -81,7 +74,11 @@ function useTapAgainForTop() {
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
-      if (!(link instanceof HTMLAnchorElement) || !link.closest('.pb-side, .pb-nav, .pb-tabbar, .pb-brand, .pb-bar-brand')) return;
+      if (
+        !(link instanceof HTMLAnchorElement) ||
+        !link.closest('.pb-side, .pb-nav, .pb-tabbar, .pb-brand, .pb-bar-brand, .pb-drawer-brand')
+      )
+        return;
       if (link.origin !== location.origin || pageOf(link) !== pageOf(location)) return;
       event.preventDefault();
       window.scrollTo({ top: 0 });
@@ -114,8 +111,9 @@ const accountIcons: Record<string, ComponentType<IconProps>> = {
 };
 
 /**
- * The phone drawer (Mux's Sidebar.MobileTrigger): the sidebar's navigation, then the account's pages
- * (or Sign in and Sign up for a visitor), with Sign out and Appearance at its foot. It stays until the
+ * The phone drawer (Mux's Sidebar.MobileTrigger): the site's brand beside Mux's close button (shell.css
+ * sets it on the close row), the sidebar's navigation, then the account's pages
+ * (or Sign in and Sign up for a visitor), with Sign out (or a visitor's light and dark switch) at its foot. It stays until the
  * bottom bar's You page holds the account and the site's pages. Keyed by the page, so a navigation (a
  * link tap in the drawer, Back or Forward) closes it.
  */
@@ -138,14 +136,17 @@ function Drawer({ session, shell, pathname }: { session: SessionView | null; she
   );
   return (
     <Sidebar.MobileTrigger key={pathname}>
+      <Brand siteName={shell.siteName} pack={servedBrandPack(shell.brand)} className="pb-drawer-brand" />
       <Navigation session={session} shell={shell} pathname={pathname} extra={account} />
       <div className="pb-app__drawer-foot">
-        {session && (
+        {/* A signed-in person chooses the scheme under Appearance on the Account settings tab. */}
+        {session ? (
           <Button type="submit" form={signOutFormId} variant="neutral" size="sm">
             {t('shell', 'account.signOut')}
           </Button>
+        ) : (
+          <ThemeToggle />
         )}
-        <ThemeMenu />
       </div>
     </Sidebar.MobileTrigger>
   );
@@ -162,7 +163,7 @@ function Drawer({ session, shell, pathname }: { session: SessionView | null; she
  *
  * With scripts off (`@media (scripting: none)`, shell.css) the menu, the popovers, the fold and the
  * drawer cannot open: the account's button becomes a link to the account list under the page
- * (AccountLinks), Appearance and the edge toggle are hidden, and on phones the drawer's button gives way
+ * (AccountLinks), the light and dark switch (with its foot in the sidebar) and the edge toggle are hidden, and on phones the drawer's button gives way
  * to the sidebar itself, laid out under the page. A browser that does not know the media feature gets
  * the scripted layout.
  */
@@ -174,17 +175,19 @@ export function Shell({ children }: { children: ReactNode }) {
   // the default bar never shows while it loads; a page that failed shows the error page, under the default bar.
   const ownHeader = useRouterState({
     select: (state) => {
+      // A not-found page is the root's, drawn under the default bar, though the deepest match (an unknown single
+      // segment matches /$slug, which draws its own) stays pending.
+      if (state.matches.some((match) => match._notFound)) return false;
       const last = state.matches.at(-1);
       return (last?.status === 'success' || last?.status === 'pending') && last.staticData.viewHeader === 'own';
     },
   });
-  const wide = useRouterState({ select: (state) => state.matches.at(-1)?.staticData.centre === 'wide' });
   useFocusLostToPage(useRouterState({ select: (state) => state.resolvedLocation?.pathname }));
   useTapAgainForTop();
   const fold = useSideFold(side);
-  const pack = brandPack(shell.brand);
-  // The banner and the width, rechecked when a tab comes back after a while (site-look.ts).
-  const look = useSiteLook(useMemo(() => ({ banner: shell.banner, width: shell.width }), [shell.banner, shell.width]));
+  const pack = servedBrandPack(shell.brand);
+  // The banner, rechecked when a tab comes back after a while (site-look.ts).
+  const look = useSiteLook(useMemo(() => ({ banner: shell.banner }), [shell.banner]));
   const parts = {
     brand: <Brand siteName={shell.siteName} pack={pack} className="pb-bar-brand" />,
     drawer: <Drawer session={session} shell={shell} pathname={pathname} />,
@@ -194,7 +197,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <Sidebar.Provider collapsed={fold.collapsed} onCollapsedChange={fold.setCollapsed}>
       <FrameContext value={parts}>
-        <div className="pb-app" data-width={look.width}>
+        <div className="pb-app">
           <Link className="pb-skip pb-link-quiet" href="#pb-main">
             {t('shell', 'skip')}
           </Link>
@@ -207,11 +210,17 @@ export function Shell({ children }: { children: ReactNode }) {
               labels={{ name: t('shell', 'sidebar.label'), collapse: t('shell', 'side.collapse'), expand: t('shell', 'side.expand') }}
             />
             <Sidebar.Root className="pb-side" aria-label={t('shell', 'sidebar.label')}>
-              <Navigation session={session} shell={shell} pathname={pathname} foldable folded={fold.collapsed} />
+              <Navigation session={session} shell={shell} pathname={pathname} foldable />
+              {/* A visitor's light and dark switch, at the foot open or folded; a signed-in person chooses on Account settings. */}
+              {!session && (
+                <Sidebar.Footer className="pb-side__theme">
+                  <ThemeToggle />
+                </Sidebar.Footer>
+              )}
             </Sidebar.Root>
           </div>
           <div className="pb-app__page">
-            <div id="pb-main" className="pb-frame" data-centre={wide ? 'wide' : undefined} tabIndex={-1}>
+            <div id="pb-main" className="pb-frame" tabIndex={-1}>
               {!ownHeader && <DefaultViewHeader siteName={shell.siteName} root={isRootPage(pathname)} />}
               {children}
             </div>

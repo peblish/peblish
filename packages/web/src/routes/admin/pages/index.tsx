@@ -20,7 +20,8 @@ import { SearchText } from '../../auth/-route.ts';
 import { accessOf } from '../settings/-access.ts';
 import { StatusCell } from './-status.tsx';
 import { adminHead } from '../settings/-head.ts';
-import { AdminPage, ownHeaderWide } from '../-page.tsx';
+import { AdminPage, ownHeader } from '../-page.tsx';
+import { adminPending } from '../-pending.tsx';
 import { AccessNotice } from '../settings/-ui.tsx';
 import { shippedPages } from './-bundled.ts';
 import { TableCard } from '../-table-card.tsx';
@@ -42,7 +43,13 @@ const loadPages = createServerFn({ method: 'GET' }).handler(async () => {
     setResponseStatus(403);
     return { access } as const;
   }
-  const rows = await listPages();
+  const listed = await listPages(principalOf(session.view));
+  // Core checks admin standing again; a refusal here (two-factor turned off since) is the same denial.
+  if (!listed.ok) {
+    setResponseStatus(403);
+    return { access: 'not-admin' } as const;
+  }
+  const rows = listed.pages;
   // The shipped texts are English: the button is for a slug that has none yet.
   const canSeed = shippedPages.some(({ slug }) =>
     rows.some((row) => row.slug === slug && row.language === 'en' && row.status === 'missing'),
@@ -54,7 +61,8 @@ export const Route = createFileRoute('/admin/pages/')({
   validateSearch: Search,
   loader: () => loadPages(),
   head: adminHead('pages.title'),
-  staticData: ownHeaderWide,
+  staticData: ownHeader,
+  pendingComponent: adminPending((t) => t('admin', 'pages.title'), 'list'),
   component: Pages,
   server: {
     handlers: {

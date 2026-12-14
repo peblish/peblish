@@ -1,12 +1,14 @@
 import type { Uuid } from '@peblish/schema/ids';
-import { and, asc, eq, isNull, not, sql } from 'drizzle-orm';
+import type { ActorRef } from '@peblish/schema/views';
+import { and, asc, desc, eq, isNull, not, sql } from 'drizzle-orm';
 import { communityBlockedBy } from '../blocks/predicate.ts';
-import { db } from '../db/read.ts';
+import { db, type Queryable } from '../db/read.ts';
 import { actors } from '../db/tables/actors.ts';
 import { follows } from '../db/tables/follows.ts';
 import { instances } from '../db/tables/instances.ts';
 import { communityRemovals } from '../moderation/tables.ts';
 import { peerBlocked } from '../peers/gate.ts';
+import { ageClear } from '../posts/feed-predicate.ts';
 
 // Owned by lane FED-A. What the UI asks about follows: is this one pending, and what do I follow.
 
@@ -78,4 +80,59 @@ export async function followedCommunities(
     .orderBy(asc(actors.name), asc(instances.domain), asc(actors.id))
     .$dynamic();
   return options.limit === undefined ? query : query.limit(options.limit);
+}
+
+/** Where a page of follows ended: the last row's follow time as Postgres prints it, and its community's id. */
+export type FollowPosition = { at: string; id: Uuid };
+
+export type OwnFollow = { community: ActorRef; state: 'pending' | 'accepted'; followedAt: string; position: FollowPosition };
+
+/**
+ * A page of the communities `actorId` follows or asked to join, newest follow first, by the
+ * sidebar's rule (feeds/shell.ts): open communities only, none age-gated before a 16+
+ * declaration, none on a host this server blocks, none the person blocks, itself or through its
+ * host. `limit + 1` rows are read so the caller knows whether more follow.
+ */
+export async function followsPage(
+  actorId: Uuid,
+  page: { after?: FollowPosition | null; limit: number },
+  q: Queryable = db(),
+): Promise<OwnFollow[]> {
+  const { after } = page;
+  const rows = await q
+    .select({
+      id: actors.id,
+      apId: actors.apId,
+      kind: actors.kind,
+      name: actors.name,
+      displayName: actors.displayName,
+      local: actors.local,
+      host: instances.domain,
+      state: follows.state,
+      createdAt: follows.createdAt,
+      at: sql<string>`${follows.createdAt}::text`,
+    })
+    .from(follows)
+    .innerJoin(actors, eq(actors.id, follows.followeeId))
+    .innerJoin(instances, eq(instances.id, actors.instanceId))
+    .where(
+      and(
+        eq(follows.followerId, actorId),
+        eq(actors.kind, 'Group'),
+        isNull(actors.deletedAt),
+        sql`not exists (select 1 from ${communityRemovals} where ${communityRemovals.communityId} = ${actors.id})`,
+        ageClear(sql`(${actors.sensitive} or ${actors.nsfl})`, { actorId }),
+        not(peerBlocked(actors.instanceId)),
+        not(communityBlockedBy(actorId, { id: actors.id, instanceId: actors.instanceId })),
+        after ? sql`(${follows.createdAt}, ${actors.id}) < (${after.at}::timestamptz, ${after.id}::uuid)` : undefined,
+      ),
+    )
+    .orderBy(desc(follows.createdAt), desc(actors.id))
+    .limit(page.limit + 1);
+  return rows.map(({ host, state, createdAt, at, ...row }) => ({
+    community: { ...row, handle: row.local ? row.name : `${row.name}@${host}` },
+    state,
+    followedAt: createdAt.toISOString(),
+    position: { at, id: row.id },
+  }));
 }

@@ -500,7 +500,12 @@ test('the link says whether the finder is open and names it, and draws pressed, 
   browser,
   baseURL,
 }) => {
-  const background = (link: Locator) => link.evaluate((element) => getComputedStyle(element).backgroundColor);
+  // Rest, pressed and open each take one of Mux's translucent neutral fills; the image layer is read too, in case one comes back.
+  const background = (link: Locator) =>
+    link.evaluate((element) => {
+      const { backgroundColor, backgroundImage } = getComputedStyle(element);
+      return `${backgroundColor} ${backgroundImage}`;
+    });
   const context = await browser.newContext({ baseURL, reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   await gotoHydrated(page, '/');

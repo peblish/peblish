@@ -14,7 +14,7 @@ const feeds: readonly string[] = Object.values(feedPaths);
 /**
  * The phone's five destinations (Commons): Home (the feeds), Communities (the directory and the
  * communities under it), Create, the inbox with its unread count, and You, the You page (the viewer, their
- * account's pages, Appearance and the site's pages); a visitor's fifth is Sign in, as there is no one to be
+ * account's pages and the site's pages); a visitor's fifth is Sign in, as there is no one to be
  * (Create and the inbox ask them to sign in too).
  * Plain links, so the bar works with scripts off; shown only on a phone (shell.css).
  */
@@ -24,10 +24,10 @@ export function PhoneTabs({ session, shell, pathname }: { session: SessionView |
   const tabs: BottomTab[] = [
     {
       id: 'home',
-      href: feedPaths.subscribed,
+      href: feedPaths.home,
       label: t('shell', 'tab.home'),
       icon: <HouseIcon />,
-      current: at(feedPaths.subscribed, feeds.includes(pathname)),
+      current: at(feedPaths.home, feeds.includes(pathname)),
     },
     {
       id: 'communities',

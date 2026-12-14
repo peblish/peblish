@@ -9,7 +9,8 @@ import { CommentEdit } from './input.ts';
 /**
  * The author's edit of their own comment. The body is replaced and rendered again; the language
  * is kept unless the edit gives one. An edit that changes nothing writes nothing and emits
- * nothing, so "edited" only ever means an edit.
+ * nothing, so "edited" only ever means an edit. Answers the post the comment is under, so a
+ * caller can read the comment back.
  */
 export const updateComment = defineMutation({
   action: 'comment.update',
@@ -21,7 +22,7 @@ export const updateComment = defineMutation({
     const [comment] = await t.db.select().from(comments).where(eq(comments.id, commentId));
     if (!comment) throw new Refused('comment.update', 'target.not_found');
     const language = input.language === undefined ? comment.language : input.language;
-    if (input.bodyMd === comment.bodyMd && language === comment.language) return { changed: false };
+    if (input.bodyMd === comment.bodyMd && language === comment.language) return { changed: false, postId: comment.postId };
     const { origin } = await localInstance(t.db);
     await t.db
       .update(comments)
@@ -35,6 +36,6 @@ export const updateComment = defineMutation({
       authorId: comment.authorId,
       local: comment.local,
     });
-    return { changed: true };
+    return { changed: true, postId: comment.postId };
   },
 });

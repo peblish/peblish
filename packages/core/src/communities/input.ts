@@ -1,15 +1,16 @@
 import { type } from 'arktype';
+import { storable } from '../storable.ts';
 
 // The editable fields of a local community (lane F). Pure ArkType with no database import, so
 // a web form validates with the same schema core enforces. The name is not here: it comes from
 // the community.create subject and never changes (it is part of the ap_id).
 
 /** Text trimmed first, then held to its length. An empty description, warning or rule body is stored as null. */
-const displayName = type('string.trim').to('1 <= string <= 100');
-const description = type('string.trim').to('string <= 10000');
-const postingWarning = type('string.trim').to('string <= 500');
-const ruleTitle = type('string.trim').to('1 <= string <= 200');
-const ruleBody = type('string.trim').to('string <= 5000');
+const displayName = storable.to('string.trim').to('1 <= string <= 100');
+const description = storable.to('string.trim').to('string <= 10000');
+const postingWarning = storable.to('string.trim').to('string <= 500');
+const ruleTitle = storable.to('string.trim').to('1 <= string <= 200');
+const ruleBody = storable.to('string.trim').to('string <= 5000');
 /** ISO 639-1 or 639-3 code in lower case, as posts.language holds it; 'und' for undetermined. */
 const language = type(/^[a-z]{2,3}$/);
 

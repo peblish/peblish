@@ -26,3 +26,8 @@ export function SkelBlock({ ratio }: { ratio: 'wide' | 'thumb' }) {
 export function SkelPill({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
   return <Skeleton.Block className="pb-skel-pill" data-size={size} />;
 }
+
+/** A form control (a text field), as tall as Mux's field. */
+export function SkelField() {
+  return <Skeleton.Block className="pb-skel-field" />;
+}

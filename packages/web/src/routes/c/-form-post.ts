@@ -29,7 +29,7 @@ export async function postCommunityForm(
   if (Object.keys(problems).length > 0) return reply(request, cookies, { ok: false, reason: 'community.invalid' }, back);
   const patch = toPatch(values);
   if (target.creating) {
-    const made = await createCommunityAs(principal, { name: values.name, ...patch });
+    const made = await createCommunityAs(principal, { name: values.name, ...patch }, session.sessionId);
     return made.ok ? reply(request, cookies, made, back, communityPath({ handle: made.name })) : reply(request, cookies, made, back);
   }
   const id = await findCommunityId(target.handle);

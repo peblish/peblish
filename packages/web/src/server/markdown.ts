@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { publicOrigin } from '@peblish/core/config';
 import { imageSource, type ImageContent } from '@peblish/core/media/image-src';
+import type { ProxyOptions } from '@peblish/core/media/proxy-url';
 import { mediaProxyKey, proxyUrlBuilder, unwrapProxyUrl, type MediaContent } from '@peblish/core/media/proxy-url';
 import { deniedMediaDomains } from '@peblish/core/peers/gate';
 import { renderMarkdown } from '@peblish/core/markdown/render';
@@ -23,10 +24,10 @@ export interface SiteMarkdown {
    * siteMarkdown() sets. Without it, or with remote media switched off, off-origin images show
    * as links: viewer IPs never reach remote hosts (decision 5).
    */
-  proxy?: (url: string, content?: MediaContent | null) => string;
+  proxy?: (url: string, content?: MediaContent | null, options?: ProxyOptions) => string;
   /** Reads a proxy path this instance signed back to the URL it carries (siteMarkdown() sets it); without it such paths under this origin are dropped. */
   unwrap?: (url: URL) => string | null;
-  /** Peer domains whose media is denied (new peers are quarantined until approved); their images show as links. */
+  /** Peer domains whose media is denied (an admin quarantined or purged it, or blocked the peer); their images show as links. */
   deniedDomains?: readonly string[];
 }
 
@@ -47,9 +48,10 @@ export interface MarkdownRenderer {
   /**
    * Where a page loads an image from, such as a post's `thumbnailUrl` or an image post's `url`:
    * the URL itself on this instance, the signed proxy path for a remote one (for `content`), or
-   * null when it must not load (the caller shows a link or nothing).
+   * null when it must not load (the caller shows a link or nothing). `options.avatar` marks an
+   * actor's picture drawn as a small avatar (a feed row), so the proxy serves a small copy.
    */
-  image(url: string | null | undefined, content?: ImageContent): string | null;
+  image(url: string | null | undefined, content?: ImageContent, options?: ProxyOptions): string | null;
 }
 
 /** The settings of this instance: PUBLIC_ORIGIN, the stored kill switch and the remote-media proxy. */
@@ -68,8 +70,8 @@ export async function siteMarkdown(): Promise<SiteMarkdown> {
 
 export async function createMarkdownRenderer(site?: SiteMarkdown): Promise<MarkdownRenderer> {
   const { origin, remoteMedia, proxy, unwrap, deniedDomains } = site ?? (await siteMarkdown());
-  const image = (url: string | null | undefined, content?: ImageContent) =>
-    imageSource(url, { origin, remoteMedia, proxy, unwrap, deniedDomains }, content ?? null);
+  const image = (url: string | null | undefined, content?: ImageContent, options?: ProxyOptions) =>
+    imageSource(url, { origin, remoteMedia, proxy, unwrap, deniedDomains }, content ?? null, options);
   const rendered = new Map<string, RenderedMarkdown>();
   const sanitized = new Map<string, SanitizedHtml>();
   // Keyed by a hash of the input and its options, so large bodies are not kept twice.

@@ -54,6 +54,8 @@ describe('who the cap counts', () => {
       '/no-such-page',
       '/media/a/b/c',
       '/assets/gone.js',
+      '/api',
+      '/apis/v1',
     ]) {
       expect(isSignedOutPageRender(page(path))).toBe(true);
     }
@@ -63,8 +65,40 @@ describe('who the cap counts', () => {
   test('never a signed-in reader, another method, a server function, a probe or media', () => {
     expect(isSignedOutPageRender(page('/u/someone@lemmy.test', { headers: signedIn }))).toBe(false);
     expect(isSignedOutPageRender(page('/auth/login', { method: 'POST', body: '' }))).toBe(false);
-    for (const path of ['/_serverFn/abc123', '/healthz', '/readyz', '/media/0190', '/media/proxy/sig/target']) {
+    for (const path of [
+      '/_serverFn/abc123',
+      '/api/v1/site',
+      '/api/v1/post/like',
+      '/healthz',
+      '/readyz',
+      '/media/0190',
+      '/media/proxy/sig/target',
+    ]) {
       expect(isSignedOutPageRender(page(path))).toBe(false);
+    }
+  });
+
+  test('an Atom feed always counts: it reads no session, so a session cookie does not let it past', () => {
+    const feeds = [
+      '/feed.atom',
+      '/local/feed.atom',
+      '/c/news@lemmy.test/feed.atom',
+      '/u/someone/feed.atom',
+      '/c/news/feed.atom?limit=5',
+      // Spellings the router serves the same feed under.
+      '/FEED.ATOM',
+      '/local/feed.atom/',
+      '/feed%2Eatom',
+      '/u/someone/Feed.Atom',
+    ];
+    for (const path of feeds) {
+      expect(isSignedOutPageRender(page(path))).toBe(true);
+      expect(isSignedOutPageRender(page(path, { headers: signedIn }))).toBe(true);
+      expect(isSignedOutPageRender(page(path, { method: 'HEAD', headers: signedIn }))).toBe(true);
+    }
+    // Any other page with a session cookie is a signed-in reader's, an unreadable escape included.
+    for (const path of ['/feed.atom/x', '/c/news/feed.atomx', '/c/news/%E0%A4%A']) {
+      expect(isSignedOutPageRender(page(path, { headers: signedIn }))).toBe(false);
     }
   });
 
@@ -122,13 +156,15 @@ describe('the limit and the queue', () => {
     expect(head.body).toBeNull();
   });
 
-  test('signed-in readers and server functions pass a full cap', async () => {
+  test('signed-in readers, server functions and the API pass a full cap; a feed with a session cookie does not', async () => {
     const { ui } = renders();
     const fetch = withRenderCap(ui, cap({ queue: 0 }), quiet);
     await fetch(page('/u/a@x.test'));
     expect((await fetch(page('/u/b@x.test'))).status).toBe(503);
     expect((await fetch(page('/u/b@x.test', { headers: signedIn }))).status).toBe(200);
     expect((await fetch(page('/_serverFn/abc'))).status).toBe(200);
+    expect((await fetch(page('/api/v1/site', { headers: { authorization: 'Bearer token' } }))).status).toBe(200);
+    expect((await fetch(page('/c/b@x.test/feed.atom', { headers: signedIn }))).status).toBe(503);
   });
 });
 

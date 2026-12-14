@@ -1,4 +1,3 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { prefsCookie, skipWithoutKit } from '../support/kit.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
@@ -9,7 +8,7 @@ import { galleryStates, stateProblems } from '../support/states.ts';
 // forced colours and reduced motion and at a phone's width, whatever brand pack site.brand names. The
 // row's forms post to the real endpoints; the reply cases answer for them here, so no database is needed.
 // Branch 5 (lane f-notify) adds the followed thread's and the accepted follow's rows, the date groups,
-// Mark all read's status row with its Undo, and the post's Follow thread bell and rail switch.
+// Mark all read's status row with its Undo, and the post's Follow thread bell.
 test.beforeEach(async ({ request }) => skipWithoutKit(request));
 
 const notices = ['inbox-replies', 'inbox-mentions', 'inbox-moderation', 'inbox-account', 'inbox-follows'];
@@ -565,38 +564,38 @@ test('the bell is one toggle named Follow thread whose pressed state and shape c
     'action',
     '/notifications?intent=unwatch&post=00000000-0000-7000-8000-000000000100',
   );
-  await gotoHydrated(page, '/kit/thread-follow-rail');
-  const toggle = (state: string) => page.locator(`[data-kit-state="${state}"]`).getByRole('switch', { name: 'Follow thread' });
-  await expect(toggle('rest')).not.toBeChecked();
-  await expect(toggle('selected')).toBeChecked();
+  // On its way, it is busy and Mux's spinner takes its icon's place.
+  await expect(bell('pending')).toHaveAttribute('aria-busy', 'true');
+  await expect(bell('pending').locator('svg.lucide')).toBeHidden();
+  await expect(bell('pending').locator('svg:not(.lucide)')).toBeVisible();
+  // What following does is the bell's tooltip, on hover and keyboard focus.
+  await bell('rest').focus();
+  await expect(page.getByRole('tooltip')).toHaveText('New comments here come to your inbox.');
 });
 
-// The rail's switch: the helper drives hover, focus and press on a sample's first control, which for Mux's Switch
-// is its visually hidden native input, so its states are checked here instead: off, on and on its way, in light,
-// dark and forced colours, by axe; and on and off from the keyboard on the post page (follows.spec.ts). The rail
-// is not on a phone (the frame hides it below 62rem), so it has no phone target.
-for (const [scheme, forcedColors] of [
-  ['light', 'none'],
-  ['dark', 'none'],
-  ['light', 'active'],
-] as const) {
-  test(`/kit/thread-follow-rail in ${scheme}${forcedColors === 'active' ? ' under forced colours' : ''}: off, on and pending pass axe`, async ({
-    browser,
-    baseURL,
+// The bell moves once on a press (post.css): a follow rings the ringing bell, an unfollow sets the quiet one down,
+// and nothing loops. Under reduced motion, the system's or Mux's, only the icon changes.
+for (const reduced of [false, true]) {
+  test(`a press on the bell ${reduced ? 'changes its icon alone under reduced motion' : 'rings it once, and an unfollow settles it'}`, async ({
+    page,
   }) => {
-    const context = await browser.newContext({ baseURL, colorScheme: scheme, forcedColors });
-    await context.addCookies([{ ...prefsCookie('card', scheme), url: baseURL! }]);
-    const page = await context.newPage();
-    await gotoHydrated(page, '/kit/thread-follow-rail');
-    const toggle = (state: string) => page.locator(`[data-kit-state="${state}"]`).getByRole('switch', { name: 'Follow thread' });
-    await expect(toggle('rest')).not.toBeChecked();
-    await expect(toggle('selected')).toBeChecked();
-    await expect(toggle('pending')).toHaveAttribute('aria-readonly', 'true');
-    const axe = await new AxeBuilder({ page })
-      .include('[data-kit-state]')
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
-      .analyze();
-    expect(axe.violations.map(({ id }) => id)).toEqual([]);
-    await context.close();
+    await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' });
+    await gotoHydrated(page, '/kit/thread-follow-press');
+    const bell = page.getByRole('button', { name: 'Follow thread', exact: true });
+    const moving = () =>
+      bell.locator('svg').evaluate((icon) => icon.getAnimations().map((animation) => (animation as CSSAnimation).animationName));
+    expect(await moving()).toEqual([]);
+    await bell.click();
+    await expect(bell).toHaveAttribute('aria-pressed', 'true');
+    if (reduced) expect(await moving()).toEqual([]);
+    else await expect.poll(moving).toEqual(['post-bell-ring']);
+    await expect.poll(moving).toEqual([]);
+    // Its end clears the mark (with no animation there is no end, and the mark, agreeing with nothing new, stays still).
+    if (!reduced) await expect(bell).not.toHaveAttribute('data-changed');
+    await bell.click();
+    await expect(bell).toHaveAttribute('aria-pressed', 'false');
+    if (reduced) expect(await moving()).toEqual([]);
+    else await expect.poll(moving).toEqual(['post-bell-settle']);
+    await expect.poll(moving).toEqual([]);
   });
 }

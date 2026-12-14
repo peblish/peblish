@@ -15,7 +15,11 @@
     display: flex;
     flex-direction: column;
     gap: var(--muxui-semantic-layout-content-gap);
-    padding-block-start: var(--muxui-semantic-layout-group-gap);
+  }
+  /* The form's bar (PageHeader), and a phone's site banner under it, run the column's width through the form's
+     side padding, as on a .pb-page. */
+  .cm-form > :is(.pb-frame-vh:first-child, .pb-app__banner--view) {
+    margin-inline: calc(-1 * var(--muxui-semantic-layout-inset-large));
   }
   .cm-banner {
     display: block;
@@ -23,7 +27,8 @@
     max-block-size: 160px;
     margin-block-start: var(--muxui-semantic-layout-content-gap);
   }
-  /* The header: the icon, the name and handle, Join at the end; the facts and Mod tools under them. */
+  /* The header: the icon, the name and handle, Join at the end; the facts under them (and, without scripts where
+     the rail gives way, a moderator's links). */
   .cm-hero {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -59,7 +64,7 @@
     gap: var(--muxui-semantic-layout-control-gap);
   }
   .cm-stats,
-  .cm-tools {
+  .cm-mod-links {
     grid-column: 1 / -1;
   }
   /* A refused join or leave puts its Notice on a line of its own under the button. */
@@ -71,14 +76,12 @@
     gap: var(--muxui-semantic-layout-control-gap);
     margin: 0;
   }
-  .cm-tool-row,
-  .cm-tool-links {
+  /* A moderator's links in place (actions/moderate.tsx), in one row. */
+  .cm-mod-links {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--muxui-semantic-layout-content-gap);
-  }
-  .cm-tool-links {
     margin: 0;
     padding: 0;
     list-style: none;
@@ -120,16 +123,39 @@
     padding: 0;
     list-style: none;
   }
+  /* Each moderator: the link (avatar and handle) spans the row as a subgrid, its avatar centred down both
+     lines as before, and the role and note sit under the handle, outside the link. */
   .cm-mods li {
-    display: flex;
-    align-items: center;
-    gap: var(--muxui-semantic-layout-tight-gap);
-  }
-  .cm-mod {
-    display: flex;
-    flex-direction: column;
-    min-inline-size: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(24px, auto) auto;
+    column-gap: var(--muxui-semantic-layout-tight-gap);
     overflow-wrap: anywhere;
+  }
+  /* Out-specifies the rail's inline-flex links below. */
+  .cm-mods .cm-mod.muxui-link {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-row: 1 / -1;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+    /* The row's gaps, not Mux Link's own. */
+    gap: normal;
+    align-items: center;
+  }
+  .cm-mod .muxui-avatar {
+    grid-row: 1 / -1;
+  }
+  .cm-mod__note {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  /* The hover underline stays off the avatar's initial, as on a name card's moderator pictures: only the handle takes it. */
+  .cm-mods .cm-mod:is(:hover, [data-muxui-state-hovered]) {
+    text-decoration: none;
+  }
+  .cm-mod:is(:hover, [data-muxui-state-hovered]) .pb-handle {
+    text-decoration: underline;
   }
   /* The charter's links, in the rail (also the About tab's), are 24px targets (WCAG 2.2, 2.5.8). */
   .cm-rail .muxui-link {
@@ -160,7 +186,66 @@
       padding: 0 var(--muxui-semantic-layout-inset-large) var(--muxui-reference-dimension-space-l);
       border-inline: 0;
     }
+    /* The About tab's rail is the charter alone: Mod tools in the header (or, without scripts, the links in
+       place) stand in for its Moderation panel here. */
+    .cm-rail .mod-rail {
+      display: none;
+    }
+    /* With Mod tools beside them, the community's actions take a row of their own, as on a phone, so the name
+       keeps its width. */
+    .cm-hero:has(.mod-menu) {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .cm-hero:has(.mod-menu) .cm-actions {
+      grid-column: 1 / -1;
+    }
+    .cm-hero:has(.mod-menu) :is(.cm-actions, .cm-join) {
+      justify-content: flex-start;
+    }
     /* The Posts tab names the list here; its heading stays for assistive technology. */
+    .cm-posts-title {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  /* The same below WIDE_AT (side-state.ts, 1289px), where shell.css drops the rail too: keep the two equal. */
+  @media (width < 1289px) {
+    .cm-tabs {
+      display: flex;
+      margin-block-end: var(--muxui-semantic-layout-inset-small);
+    }
+    .cm-page[data-tab='about'] .cm-posts {
+      display: none;
+    }
+    .pb-frame:has(> .cm-page[data-tab='about']) {
+      grid-template-rows: auto auto minmax(0, 1fr);
+    }
+    .pb-frame:has(> .cm-page[data-tab='about']) > .cm-rail {
+      display: flex;
+      grid-column: 1;
+      grid-row: 3;
+      position: static;
+      max-block-size: none;
+      overflow: visible;
+      padding: 0 var(--muxui-semantic-layout-inset-large) var(--muxui-reference-dimension-space-l);
+      border-inline: 0;
+    }
+    .cm-rail .mod-rail {
+      display: none;
+    }
+    .cm-hero:has(.mod-menu) {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .cm-hero:has(.mod-menu) .cm-actions {
+      grid-column: 1 / -1;
+    }
+    .cm-hero:has(.mod-menu) :is(.cm-actions, .cm-join) {
+      justify-content: flex-start;
+    }
     .cm-posts-title {
       position: absolute;
       inline-size: 1px;
@@ -194,12 +279,12 @@
     }
   }
 
-  /* The form. */
+  /* The form, a group gap under the bar: the community's handle first when it is edited. */
+  .cm-form > :is(.cm-form-head, :not(.cm-form-head) + .cm-form-layout) {
+    margin-block-start: var(--muxui-semantic-layout-group-gap);
+  }
   .cm-form-head {
-    display: flex;
-    flex-direction: column;
-    gap: var(--muxui-semantic-layout-micro-gap);
-    padding-block: var(--muxui-semantic-layout-group-gap) var(--muxui-semantic-layout-content-gap);
+    padding-block-end: var(--muxui-semantic-layout-content-gap);
   }
   .cm-form-layout {
     display: grid;
@@ -261,17 +346,6 @@
     display: inline-flex;
     gap: var(--muxui-semantic-layout-micro-gap);
   }
-  .cm-image-row {
-    display: flex;
-    flex-direction: column;
-    gap: var(--muxui-semantic-layout-micro-gap);
-  }
-  .cm-image-pick {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--muxui-semantic-layout-control-gap);
-  }
   .cm-savebar {
     position: sticky;
     inset-block-end: 0;
@@ -282,6 +356,101 @@
     padding-block: var(--muxui-semantic-layout-inset-small);
     border-block-start: 1px solid var(--muxui-semantic-border-default);
     background: var(--muxui-semantic-surface-background);
+  }
+  /* The Moderators page (mock C): Add above the list, in one column under the community's handle. */
+  .cm-modpage__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--muxui-semantic-layout-group-gap);
+    max-inline-size: 720px;
+  }
+  /* Add: the handle field's parts on the form's grid, so the button sits on the input's line and the hint and
+     any refusal run under both. The field's root only groups them (its gap becomes the grid's). */
+  .cm-modadd {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--muxui-semantic-layout-control-gap);
+    align-items: center;
+  }
+  .cm-modadd > .muxui-input__root {
+    display: contents;
+  }
+  .cm-modadd :is(.muxui-input__label, .muxui-input__description, .muxui-input__error) {
+    grid-column: 1 / -1;
+  }
+  .cm-modadd > .muxui-button {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  /* The list: who, Owner and You, since when, and Remove at the end; on a phone the badges and date go under the handle. */
+  .cm-modlist {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cm-modrow {
+    display: grid;
+    grid-template-columns: minmax(0, auto) auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--muxui-semantic-layout-tight-gap) var(--muxui-semantic-layout-group-gap);
+    min-block-size: var(--muxui-semantic-control-size-lg);
+    padding-block: var(--muxui-semantic-layout-tight-gap);
+    border-block-start: 1px solid var(--muxui-semantic-border-faint);
+    overflow-wrap: anywhere;
+  }
+  .cm-modrow__who {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--muxui-semantic-layout-tight-gap);
+    min-inline-size: 0;
+  }
+  .cm-modrow__badges {
+    display: inline-flex;
+    gap: var(--muxui-semantic-layout-tight-gap);
+  }
+  .cm-modrow__act {
+    justify-self: end;
+  }
+  .cm-modrow__confirm {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--muxui-semantic-layout-tight-gap) var(--muxui-semantic-layout-group-gap);
+  }
+  .cm-modrow__confirm-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--muxui-semantic-layout-group-gap);
+  }
+  .cm-modremove {
+    display: flex;
+    flex-direction: column;
+    gap: var(--muxui-semantic-layout-content-gap);
+  }
+  @media (max-width: 600px) {
+    .cm-modrow {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .cm-modrow__badges,
+    .cm-modrow__note {
+      grid-column: 1;
+    }
+    .cm-modrow__act {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    /* A row with neither badge keeps no empty line. */
+    .cm-modrow__badges:empty {
+      display: none;
+    }
+    .cm-modadd > .muxui-button {
+      grid-column: 1 / -1;
+      grid-row: auto;
+      justify-self: start;
+    }
   }
   @media (max-width: 800px) {
     .cm-form-layout {

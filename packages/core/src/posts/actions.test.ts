@@ -36,6 +36,7 @@ test('a refusal comes back as a result, from the precheck and from the recheck',
     ok: false,
     reason: 'post.author_required',
   });
+  expect(await updatePostAs(author, created.id, { url: 'https://example.test/a' })).toEqual({ ok: false, reason: 'post.kind_fixed' });
 
   // A double submit: both pass the precheck or one is refused inside its transaction; either way one result is ok and one is target.deleted.
   const results = await Promise.all([deletePostAs(author, created.id), deletePostAs(author, created.id)]);

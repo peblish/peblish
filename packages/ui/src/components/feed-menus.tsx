@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { CheckIcon, ChevronDown, type IconProps } from './icons.tsx';
 import { Menu } from './menu.tsx';
 import { Text } from './text.tsx';
@@ -38,29 +38,10 @@ function Choice({ choice, current, labels }: { choice: MenuChoice<string>; curre
   );
 }
 
-/** The frame's phone width (shell.css), where the header gives way to the phone's bars. */
-const phone = '(max-width: 859.98px)';
-const watchPhone = (change: () => void) => {
-  const query = matchMedia(phone);
-  query.addEventListener('change', change);
-  return () => query.removeEventListener('change', change);
-};
-
-/** Whether the window is phone width; false on the server, which cannot know. */
-function usePhone() {
-  return useSyncExternalStore(
-    watchPhone,
-    () => matchMedia(phone).matches,
-    () => false,
-  );
-}
-
 /**
- * The trigger, a ghost Mux trigger: the glyph of the choice in force, its name and a chevron, squared to the
- * glyph alone on a phone (the name kept as its label); or with `iconOnly` the glyph alone at every width. The
- * server draws Mux's `narrow` form, which squares itself on a viewport 30rem wide or narrower, so a small
- * phone's first paint is square too; once hydrated, the frame's 860px width picks `square`. Disabled until
- * the page has hydrated: Mux's menus need scripts.
+ * The trigger, a ghost Mux trigger at the bar's medium size: the glyph of the choice in force, its name
+ * and a chevron, or with `iconOnly` the glyph alone (Mux draws it square). Disabled until the page has
+ * hydrated: Mux's menus need scripts.
  */
 function Trigger({
   icon: Icon,
@@ -75,25 +56,18 @@ function Trigger({
   iconOnly?: boolean | undefined;
   children?: ReactNode;
 }) {
-  const compact = usePhone();
-  const glyph = Icon ? <Icon /> : <ChevronDown />;
   if (iconOnly) {
     return (
       <Menu.Trigger iconOnly aria-label={labels.trigger} disabled={disabled}>
-        {glyph}
+        {Icon ? <Icon /> : <ChevronDown />}
       </Menu.Trigger>
     );
   }
   return (
-    <Menu.Trigger
-      variant="ghost"
-      iconOnly={compact ? 'square' : 'narrow'}
-      icon={glyph}
-      trailingIcon={<ChevronDown />}
-      aria-label={labels.trigger}
-      disabled={disabled}
-    >
+    <Menu.Trigger variant="ghost" aria-label={labels.trigger} disabled={disabled}>
+      {Icon && <Icon />}
       {children}
+      <ChevronDown />
     </Menu.Trigger>
   );
 }
@@ -119,7 +93,7 @@ export interface SortMenuProps<Sort extends string, Period extends string, View 
   disabled?: boolean;
   /** The view's choices after the sorts, in a section of their own. */
   viewSection?: ViewSection<View>;
-  /** The trigger is the sort's glyph alone at every width; otherwise it names the sort, glyph alone on a phone. */
+  /** The trigger is the sort's glyph alone, where the bar has no room for its name. */
   iconOnly?: boolean;
   className?: string;
 }

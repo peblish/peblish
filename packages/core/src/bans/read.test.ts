@@ -1,13 +1,29 @@
+import type { ActingPrincipal } from '@peblish/schema/authz';
 import { sql } from 'drizzle-orm';
 import { beforeEach, expect, test } from 'vitest';
 import { writer } from '../db/write.ts';
 import { truncateAll } from '../testing/db.ts';
 import { admin, seedAdmin, seedComment, seedModerator, seedPost } from '../testing/seed-az.ts';
 import { localUser, seedActor, seedInstance } from '../testing/seed.ts';
-import { contentCounts, findActorByHandle, listSiteBans, moderatedCommunities } from './read.ts';
+import {
+  contentCounts,
+  findActorByHandle,
+  listSiteBans,
+  moderatedCommunities,
+  pageSiteBans,
+  readSiteBan,
+  type SiteBanPosition,
+} from './read.ts';
 import { siteBanAs, siteUnbanAs } from './service.ts';
 
 beforeEach(truncateAll);
+
+/** The site bans as an admin reads them; a refusal fails the test. */
+async function bansOf(viewer: ActingPrincipal) {
+  const listed = await listSiteBans(viewer);
+  if (!listed.ok) throw new Error(`refused: ${listed.reason}`);
+  return listed.bans;
+}
 
 async function world() {
   const local = await seedInstance('feddit.test');
@@ -77,15 +93,44 @@ test('the list holds the bans in force, newest first, and the service answers a 
   expect(await siteBanAs(asAdmin, w.spammer.id, { reason: 'Spam' })).toMatchObject({ ok: true });
   expect(await siteBanAs(asAdmin, w.spammer.id, {})).toEqual({ ok: false, reason: 'target.site_banned' });
   expect(await siteBanAs(localUser(w.mira.id), w.remote.id, {})).toEqual({ ok: false, reason: 'auth.admin_required' });
-  await siteBanAs(asAdmin, w.remote.id, { expiresAt: new Date(Date.now() + 86_400_000).toISOString() });
-  const rows = await listSiteBans();
+  await siteBanAs(asAdmin, w.remote.id, { reason: 'Flooding', expiresAt: new Date(Date.now() + 86_400_000).toISOString() });
+  const rows = await bansOf(asAdmin);
   expect(rows.map((row) => [row.person.handle, row.home, row.reason, row.source, row.bannedBy?.handle])).toEqual([
-    ['wasp@lemmy.test', 'lemmy.test', null, 'local', 'Andrew'],
+    ['wasp@lemmy.test', 'lemmy.test', 'Flooding', 'local', 'Andrew'],
     ['spammer', 'feddit.test', 'Spam', 'local', 'Andrew'],
   ]);
   expect(rows[0]?.expiresAt).not.toBeNull();
   await writer().execute(sql`update site_bans set expires_at = now() - interval '1 second' where actor_id = ${w.remote.id}`);
-  expect((await listSiteBans()).map((row) => row.person.handle)).toEqual(['spammer']);
+  expect((await bansOf(asAdmin)).map((row) => row.person.handle)).toEqual(['spammer']);
   expect(await siteUnbanAs(asAdmin, w.spammer.id, {})).toMatchObject({ ok: true });
-  expect(await listSiteBans()).toEqual([]);
+  expect(await bansOf(asAdmin)).toEqual([]);
+});
+
+test('the bans page a few at a time without skipping or repeating one that shares its time, and one ban reads by its person', async () => {
+  const w = await world();
+  const asAdmin = admin(w.andrew.id);
+  for (const person of [w.spammer, w.remote, w.mira])
+    expect(await siteBanAs(asAdmin, person.id, { reason: 'Spam' })).toMatchObject({ ok: true });
+  // Two bans in the same microsecond: the person's id orders them.
+  await writer().execute(
+    sql`update site_bans set created_at = '2026-12-01 10:00:00.123456+00' where actor_id in (${w.spammer.id}, ${w.remote.id})`,
+  );
+  const seen: string[] = [];
+  let after: SiteBanPosition | null = null;
+  do {
+    const page = await pageSiteBans(asAdmin, { after, limit: 1 });
+    if (!page.ok) throw new Error(page.reason);
+    seen.push(...page.bans.slice(0, 1).map((ban) => ban.person.handle));
+    after = page.bans.length > 1 ? page.bans[0]!.position : null;
+  } while (after);
+  expect(seen.toSorted()).toEqual(['Mira', 'spammer', 'wasp@lemmy.test']);
+  expect(seen[0]).toBe('Mira');
+
+  expect(await readSiteBan(asAdmin, w.remote.id)).toMatchObject({
+    ok: true,
+    ban: { person: { handle: 'wasp@lemmy.test' }, reason: 'Spam' },
+  });
+  expect(await readSiteBan(asAdmin, w.andrew.id)).toEqual({ ok: true, ban: null });
+  expect(await readSiteBan(localUser(w.mira.id), w.remote.id)).toEqual({ ok: false, reason: 'auth.admin_required' });
+  expect(await pageSiteBans(localUser(w.mira.id), { limit: 5 })).toEqual({ ok: false, reason: 'auth.admin_required' });
 });

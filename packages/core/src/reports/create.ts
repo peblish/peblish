@@ -10,6 +10,7 @@ import { reports } from '../db/tables/moderation.ts';
 import type { Queryable } from '../db/read.ts';
 import { defineMutation } from '../tx/mutation.ts';
 import { Refused } from '../tx/refused.ts';
+import { storable } from '../storable.ts';
 import { audienceOf } from './categories.ts';
 import { forwardHosts } from './forward.ts';
 import type { ReportTarget } from './types.ts';
@@ -17,10 +18,10 @@ import type { ReportTarget } from './types.ts';
 export const detailsLimit = 2000;
 
 /**
- * The reporter's free text; for a forwarded local report the hosts the form named (`hosts`); for
- * an inbound Flag its id and the document as received.
+ * The reporter's free text (no NUL, storable.ts); for a forwarded local report the hosts the form
+ * named (`hosts`); for an inbound Flag its id and the document as received.
  */
-export const ReportInput = type({ details: 'string', 'hosts?': 'string[]', 'apId?': 'string.url', 'raw?': 'unknown' });
+export const ReportInput = type({ details: storable, 'hosts?': 'string[]', 'apId?': 'string.url', 'raw?': 'unknown' });
 export type ReportInput = typeof ReportInput.infer;
 
 /**

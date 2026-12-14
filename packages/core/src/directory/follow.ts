@@ -1,5 +1,6 @@
 import type { Principal } from '@peblish/schema/authz';
 import type { Uuid } from '@peblish/schema/ids';
+import { readCommunityRef } from '../communities/read.ts';
 import { followAs, unfollowAs } from '../follows/service.ts';
 import type { Result } from '../identity/result.ts';
 
@@ -13,8 +14,15 @@ export async function joinCommunityAs(principal: Principal, communityId: Uuid): 
   return result.ok ? { ok: true, state: result.state } : result;
 }
 
-/** Leaves the community, or cancels a pending join. Not joined is `target.not_found`. */
+/**
+ * Leaves the community, or cancels a pending join. Leaving a community that is there but not
+ * joined did what it was asked, so a second press, a retry or a request already gone answers as
+ * done. A community that is not there (a made-up id, or one deleted or removed since) is
+ * `target.not_found`, and any other refusal stands.
+ */
 export async function leaveCommunityAs(principal: Principal, communityId: Uuid): Promise<Result<object>> {
   const result = await unfollowAs(principal, communityId);
-  return result.ok ? { ok: true } : result;
+  if (result.ok) return { ok: true };
+  if (result.reason === 'target.not_found' && (await readCommunityRef(communityId))) return { ok: true };
+  return result;
 }

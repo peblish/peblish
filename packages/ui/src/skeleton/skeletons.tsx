@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Text } from '../components/text.tsx';
 import type { Density } from '../components/post-row.tsx';
-import { SkelBlock, SkelCircle, SkelLine, SkelPill, type Width } from './shape.tsx';
+import { SkelBlock, SkelCircle, SkelField, SkelLine, SkelPill, type Width } from './shape.tsx';
 
 /**
  * The loading layouts each screen reserves, drawn in the real components' own layout classes
@@ -186,6 +186,53 @@ export function InboxSkeleton({ label }: { label?: string }) {
           </div>
         </div>
       ))}
+    </Group>
+  );
+}
+
+/** A page of text (a site or legal page): its title, then paragraphs. */
+export function PageSkeleton({ label }: { label?: string }) {
+  return (
+    <Group label={label} className="pb-skeleton--page">
+      <SkelLine kind="title" width={50} />
+      {([4, 3, 4] as const).map((lines, index) => (
+        <div key={index} className="pb-skel__lines">
+          {Array.from({ length: lines }, (_, line) => (
+            <SkelLine key={line} width={line === lines - 1 ? 70 : 100} />
+          ))}
+        </div>
+      ))}
+    </Group>
+  );
+}
+
+/** A list or a staff table: rows of a name and a line of details, a hairline between them. */
+export function ListSkeleton({ label, rows = 6 }: { label?: string; rows?: number }) {
+  const widths: readonly Width[] = [60, 40, 70, 50, 60, 30];
+  return (
+    <Group label={label} className="pb-skeleton--list">
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} className="pb-skel__lines pb-skel__item">
+          <SkelLine kind="label" width={widths[index % widths.length]} />
+          <SkelLine kind="meta" width={90} />
+        </div>
+      ))}
+    </Group>
+  );
+}
+
+/** A form (a settings page): fields, each a label over its control, then the form's button. */
+export function FormSkeleton({ label, fields = 4 }: { label?: string; fields?: number }) {
+  const widths: readonly Width[] = [20, 30, 20, 40];
+  return (
+    <Group label={label} className="pb-skeleton--form">
+      {Array.from({ length: fields }, (_, index) => (
+        <div key={index} className="pb-skel__lines pb-skel__field">
+          <SkelLine kind="label" width={widths[index % widths.length]} />
+          <SkelField />
+        </div>
+      ))}
+      <SkelPill size="lg" />
     </Group>
   );
 }

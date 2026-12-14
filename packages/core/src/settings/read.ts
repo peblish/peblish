@@ -9,9 +9,10 @@ import { siteSettings } from '../db/tables/site.ts';
 /**
  * Keys every page draws (the shell reads them on each document): a stored value that fails the contract is read
  * as the default rather than thrown, so one bad row cannot take every page down; readSettingsChecked names it for
- * the admin page. Every other key refuses a bad value, as before.
+ * the admin page. Every other key refuses a bad value, as before. A row whose key is not in the contract (`site.width`,
+ * the retired width preset) is never read.
  */
-const presentational: ReadonlySet<SiteSettingKey> = new Set(['site.banner', 'site.width']);
+const presentational: ReadonlySet<SiteSettingKey> = new Set(['site.banner']);
 
 /** The stored value checked against its contract: null when it fails and the key falls back to its default. */
 function checkedValue<K extends SiteSettingKey>(key: K, value: unknown): SiteSettingValue<K> | null {
@@ -21,7 +22,7 @@ function checkedValue<K extends SiteSettingKey>(key: K, value: unknown): SiteSet
   return result instanceof type.errors ? null : result;
 }
 
-/** A site setting's stored value, or its contract default when no row exists (or, for the banner and the width, when the row is unreadable). */
+/** A site setting's stored value, or its contract default when no row exists (or, for the banner, when the row is unreadable). */
 export async function readSetting<K extends SiteSettingKey>(key: K, q: Queryable = db()): Promise<SiteSettingValue<K>> {
   const [row] = await q.select({ value: siteSettings.value }).from(siteSettings).where(eq(siteSettings.key, key));
   return (row && checkedValue(key, row.value)) ?? contract[key].default;
@@ -53,6 +54,7 @@ export async function readSettingsChecked(q: Queryable = db()): Promise<{ values
     'inbox.enabled': read('inbox.enabled'),
     'uploads.enabled': read('uploads.enabled'),
     'registration.cap': read('registration.cap'),
+    'communities.member_create': read('communities.member_create'),
     'modlog.trusted_instances': read('modlog.trusted_instances'),
     'site.name': read('site.name'),
     'site.description': read('site.description'),
@@ -66,8 +68,8 @@ export async function readSettingsChecked(q: Queryable = db()): Promise<{ values
     'delivery.enabled': read('delivery.enabled'),
     'remote_nsfw.accepted': read('remote_nsfw.accepted'),
     'site.brand': read('site.brand'),
-    'site.width': read('site.width'),
     'site.banner': read('site.banner'),
+    'api.enabled': read('api.enabled'),
   };
   return { values, unreadable: unreadable.sort() };
 }

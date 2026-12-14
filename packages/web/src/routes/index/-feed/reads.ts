@@ -66,3 +66,31 @@ export function grow(path: string, position: FeedPosition, n: number): () => voi
 }
 
 export const isGrowth = (path: string, position: FeedPosition, n: number) => growth === `${listOf(path, position)} ${n}`;
+
+/** How many rows each list's newest answer was read for, a preload's too: the answer the router keeps for it holds that many. */
+const depths = new Map<string, number>();
+
+/** An answer for the list, read for `n` rows, landed; the router keeps it (route.ts). Nothing on the server. */
+export function landedDepth(path: string, position: FeedPosition, n: number): void {
+  if (typeof window !== 'undefined') depths.set(listOf(path, position), n);
+}
+
+/** Whether the list's kept answer holds the `n` rows an address asks for, so it can serve that address. */
+export const keptHolds = (path: string, position: FeedPosition, n: number) => (depths.get(listOf(path, position)) ?? 0) >= n;
+
+/** The lists drawn now, by how many of the page's lists draw each: a feed's, from its first render until it unmounts. */
+const shown = new Map<string, number>();
+
+/** A list is drawn (FeedCards); call what this returns when it no longer is. */
+export function onScreen(path: string, position: FeedPosition): () => void {
+  const list = listOf(path, position);
+  shown.set(list, (shown.get(list) ?? 0) + 1);
+  return () => {
+    const left = (shown.get(list) ?? 1) - 1;
+    if (left > 0) shown.set(list, left);
+    else shown.delete(list);
+  };
+}
+
+/** Whether the list is drawn now: also while the router heads elsewhere (a post opened from it still loading). */
+export const isOnScreen = (path: string, position: FeedPosition) => shown.has(listOf(path, position));

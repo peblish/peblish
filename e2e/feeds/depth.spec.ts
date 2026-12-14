@@ -7,7 +7,7 @@ import { gotoHydrated } from '../support/route-marker.ts';
 // The feed's place is in its address: the list writes how many rows it holds into its own history entry
 // (`n`), and any load of that entry reads them again, fresh, in one answer from the server. These run on
 // a reader whose Subscribed feed is one community of 220 posts, two years old, so they are also the
-// oldest in All (packages/core/src/testing/seed-depth.ts). They wait on the requests they hold and on
+// oldest on Home (packages/core/src/testing/seed-depth.ts). They wait on the requests they hold and on
 // what is on screen. The steps share the seed and change posts, so they run in order.
 test.skip(Boolean(process.env.BASE_URL), 'needs the lane database for its seed (DATABASE_URL)');
 test.describe.configure({ mode: 'serial' });
@@ -155,7 +155,7 @@ async function sortBy(page: Page, sort: 'New' | 'Old') {
 test('signed out, with batch two still loading when the reader opens a slow post, Back draws no row before the fresh answer, and a post removed meanwhile never appears', async ({
   page,
 }) => {
-  await gotoHydrated(page, '/all?sort=old');
+  await gotoHydrated(page, '/?sort=old');
   await expect(rows(page).first()).toContainText(title(220));
   const held = await holdReads(page);
   // Batch two (rows 21 to 40) is asked for, and waits.
@@ -243,7 +243,7 @@ async function lateBatch(page: Page, feed: string, { opened, removed }: { opened
 
 test('signed out, a batch that answers only after the reader has come Back draws nothing, writes no depth and leaves the fresh read alone', ({
   page,
-}) => lateBatch(page, '/all?sort=old', { opened: 218, removed: 205 }));
+}) => lateBatch(page, '/?sort=old', { opened: 218, removed: 205 }));
 
 test.describe('signed in, on a phone', () => {
   test.use({ viewport: { width: 390, height: 800 }, hasTouch: true });
@@ -252,13 +252,13 @@ test.describe('signed in, on a phone', () => {
     page,
   }) => {
     await signedIn(page);
-    await lateBatch(page, '/?sort=new', { opened: 3, removed: 10 });
+    await lateBatch(page, '/subscribed?sort=new', { opened: 3, removed: 10 });
   });
 });
 
 test('a load-more still out when the reader goes Back to another document draws nothing and writes no depth', async ({ page }) => {
   await page.goto('/about');
-  await gotoHydrated(page, '/all?sort=old');
+  await gotoHydrated(page, '/?sort=old');
   const held = await holdReads(page);
   await rows(page).last().scrollIntoViewIfNeeded();
   await expect.poll(() => held.length).toBe(1);
@@ -289,7 +289,7 @@ test('a load-more still out when the reader goes Back to another document draws 
   // Back went through (a write of the depth by the leaving page would have cancelled it), and Forward reads one batch.
   await expect(page).toHaveURL(/\/about$/);
   await page.goForward();
-  await expect(page).toHaveURL(/\/all\?sort=old$/);
+  await expect(page).toHaveURL(/\/\?sort=old$/);
   await expect(shownRows(page)).toHaveCount(20);
   await agrees(page);
 });
@@ -298,7 +298,7 @@ test('a reader still at the end of the list when they go Back to another documen
   page,
 }) => {
   await page.goto('/about');
-  await gotoHydrated(page, '/all?sort=old');
+  await gotoHydrated(page, '/?sort=old');
   const held = await holdReads(page);
   await rows(page).last().scrollIntoViewIfNeeded();
   await expect.poll(() => held.length).toBe(1);
@@ -326,7 +326,7 @@ test('a reader still at the end of the list when they go Back to another documen
 test('a batch out while the page goes into the back-forward cache draws nothing once it is shown again; a hidden tab loads on as usual', async ({
   page,
 }) => {
-  await gotoHydrated(page, '/all?sort=old');
+  await gotoHydrated(page, '/?sort=old');
   const held = await holdReads(page);
   await rows(page).last().scrollIntoViewIfNeeded();
   await expect.poll(() => held.length).toBe(1);
@@ -368,9 +368,9 @@ test('from 80 New rows, Back to a slow Old sort, then Forward: 80 rows, and the 
   page,
 }) => {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=old');
+  await gotoHydrated(page, '/subscribed?sort=old');
   await sortBy(page, 'New');
-  await page.waitForURL('**/?sort=new');
+  await page.waitForURL('**/subscribed?sort=new');
   await loadTo(page, 80);
   await link(page, title(61)).scrollIntoViewIfNeeded();
   await settled(page);
@@ -391,7 +391,7 @@ test('from 80 New rows, Back to a slow Old sort, then Forward: 80 rows, and the 
 
 test('two posts that swapped between batches while the reader was away are both shown once', async ({ page }) => {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   await loadTo(page, 60);
   await link(page, title(50)).scrollIntoViewIfNeeded();
   const count = await holding(page);
@@ -419,7 +419,7 @@ const isVoteOn = (id: string) => (request: Request) =>
 
 test("an upvote acknowledged while the loader's reload is on its way survives that reload's older answer", async ({ page }) => {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   const card = rows(page).first();
   const id = (await card.locator('.pb-post__title a').getAttribute('href'))!.split('/').pop()!;
   const score = Number(await card.locator('.pb-vote__score').textContent());
@@ -466,7 +466,7 @@ test("an upvote acknowledged while the loader's reload is on its way survives th
 
 test('a vote cast on the post page and saved while Back is on its way shows on the feed', async ({ page }) => {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   const row = rows(page).nth(2);
   await expect(row).toContainText(title(3));
   const score = Number(await row.locator('.pb-vote__score').textContent());
@@ -516,7 +516,7 @@ test("a take-back that answers no tally (the post is withheld from the reader no
   page,
 }) => {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   const card = rows(page).nth(1);
   const id = (await card.locator('.pb-post__title a').getAttribute('href'))!.split('/').pop()!;
   const answered = () => page.waitForResponse((response) => isVoteOn(id)(response.request()));
@@ -547,7 +547,7 @@ test("a take-back that answers no tally (the post is withheld from the reader no
 
 test('Back, Forward, Back leaves no request running for an entry the reader has left', async ({ page }) => {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   await loadTo(page, 40);
   await link(page, title(30)).scrollIntoViewIfNeeded();
   const count = await holding(page);
@@ -570,8 +570,8 @@ test('Back, Forward, Back leaves no request running for an entry the reader has 
 
 test('an address deeper than 200 rows comes back with 200, and the list loads on below them', async ({ page }) => {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new&n=280');
-  await expect(page).toHaveURL(/\/\?sort=new&n=200$/);
+  await gotoHydrated(page, '/subscribed?sort=new&n=280');
+  await expect(page).toHaveURL(/\/subscribed\?sort=new&n=200$/);
   await expect(rows(page)).toHaveCount(200);
   await agrees(page);
   await expect(rows(page).last()).toContainText(title(200));
@@ -583,15 +583,15 @@ test('an address deeper than 200 rows comes back with 200, and the list loads on
 test('an address at the cap with fewer rows left than that shows them all, and the end of the feed', async ({ page }) => {
   await signedIn(page);
   // The third page's address, from the second page's plain Next page link: 180 posts are left after row 40.
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   // A page's links with a cursor are its own address and the next page's.
   const nextOf = async (href: string) => {
     const html = await page.evaluate((href) => fetch(href).then((response) => response.text()), href);
-    return [...html.matchAll(/href="(\/\?sort=new&amp;cursor=[^"&]+)"/g)]
+    return [...html.matchAll(/href="(\/subscribed\?sort=new&amp;cursor=[^"&]+)"/g)]
       .map((match) => match[1]!.replaceAll('&amp;', '&'))
       .find((link) => link !== href);
   };
-  const third = await nextOf((await nextOf('/?sort=new'))!);
+  const third = await nextOf((await nextOf('/subscribed?sort=new'))!);
   await gotoHydrated(page, `${third!}&n=200`);
   await expect(rows(page)).toHaveCount(180);
   await expect(rows(page).first()).toContainText(title(41));
@@ -602,8 +602,8 @@ test('an address at the cap with fewer rows left than that shows them all, and t
 test('an address with no whole number of batches is one batch', async ({ page }) => {
   await signedIn(page);
   for (const n of ['7', 'abc', '-20']) {
-    await gotoHydrated(page, `/?sort=new&n=${n}`);
-    await expect(page).toHaveURL(/\/\?sort=new$/);
+    await gotoHydrated(page, `/subscribed?sort=new&n=${n}`);
+    await expect(page).toHaveURL(/\/subscribed\?sort=new$/);
     await expect(rows(page)).toHaveCount(20);
     await agrees(page);
   }
@@ -611,7 +611,7 @@ test('an address with no whole number of batches is one batch', async ({ page })
 
 test('a reload at depth comes back to the same rows and place', async ({ page }) => {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   await loadTo(page, 80);
   await link(page, title(61)).scrollIntoViewIfNeeded();
   await settled(page);
@@ -629,7 +629,7 @@ test('a reload at depth comes back to the same rows and place', async ({ page })
  */
 async function backFromPost(page: Page, when: 'before it draws' | 'after it draws') {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   await loadTo(page, 40);
   await link(page, title(30)).scrollIntoViewIfNeeded();
   await settled(page);
@@ -649,7 +649,7 @@ async function backFromPost(page: Page, when: 'before it draws' | 'after it draw
     await expect(shownRows(page)).toHaveCount(0);
     held[0]!.go();
     post();
-    await page.waitForURL(`**/?sort=new&n=${count}`);
+    await page.waitForURL(`**/subscribed?sort=new&n=${count}`);
     await expect(shownRows(page)).toHaveCount(count);
     await agrees(page);
     await expect(link(page, title(38))).toHaveCount(0);
@@ -668,7 +668,7 @@ test('Back after the post has drawn shows no row until the fresh answer, nor a p
 
 test('two quick Backs, through a page still loading, draw no row from before and come back to the place', async ({ page }) => {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   await loadTo(page, 60);
   await link(page, title(45)).scrollIntoViewIfNeeded();
   await settled(page);
@@ -688,7 +688,7 @@ test('two quick Backs, through a page still loading, draw no row from before and
     // Back to the post, still loading, and at once Back again, to the feed.
     await page.goBack();
     await page.goBack();
-    await page.waitForURL(`**/?sort=new&n=${count}`);
+    await page.waitForURL(`**/subscribed?sort=new&n=${count}`);
     await expect.poll(() => held.length).toBeGreaterThan(0);
     post();
     for (const read of held) read.go();
@@ -706,7 +706,7 @@ test("the sidebar's link to the feed shown, pressed while a post it opened loads
   page,
 }) => {
   await signedIn(page);
-  await gotoHydrated(page, '/');
+  await gotoHydrated(page, '/subscribed');
   await loadTo(page, 40);
   await link(page, title(25)).scrollIntoViewIfNeeded();
   await settled(page);
@@ -718,8 +718,8 @@ test("the sidebar's link to the feed shown, pressed while a post it opened loads
   try {
     const seen = await watchFor(page, title(5));
     const held = await holdReads(page);
-    await page.getByRole('complementary', { name: 'Sidebar' }).locator('a[href="/"]').first().click();
-    await page.waitForURL((url) => url.pathname === '/' && url.search === '');
+    await page.getByRole('complementary', { name: 'Sidebar' }).locator('a[href="/subscribed"]').first().click();
+    await page.waitForURL((url) => url.pathname === '/subscribed' && url.search === '');
     await expect.poll(() => held.length).toBe(1);
     await expect(shownRows(page)).toHaveCount(0);
     post();
@@ -727,7 +727,7 @@ test("the sidebar's link to the feed shown, pressed while a post it opened loads
     // The first page, fresh, and an address that says so.
     await expect(rows(page)).toHaveCount(20);
     await agrees(page);
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/subscribed$/);
     await expect(link(page, title(5))).toHaveCount(0);
     expect(await seen()).toBe(false);
   } finally {
@@ -736,14 +736,14 @@ test("the sidebar's link to the feed shown, pressed while a post it opened loads
 });
 
 test('choosing the sort already chosen, at depth, changes nothing; another sort starts again at one batch', async ({ page }) => {
-  await gotoHydrated(page, '/all?sort=old&n=100');
+  await gotoHydrated(page, '/?sort=old&n=100');
   await expect(rows(page)).toHaveCount(100);
   await agrees(page);
   const reads: Request[] = [];
   page.on('request', (request) => isFeedRead(new URL(request.url())) && reads.push(request));
   await sortBy(page, 'Old');
   await settled(page);
-  await expect(page).toHaveURL(/\/all\?sort=old&n=100$/);
+  await expect(page).toHaveURL(/\/\?sort=old&n=100$/);
   expect(reads).toHaveLength(0);
   await agrees(page);
   // Row 68, then Back: the 100 rows the address still says.
@@ -753,15 +753,15 @@ test('choosing the sort already chosen, at depth, changes nothing; another sort 
   await expect(rows(page)).toHaveCount(100);
   await agrees(page);
   await sortBy(page, 'New');
-  await page.waitForURL('**/all?sort=new');
+  await page.waitForURL((url) => url.pathname === '/' && url.search === '?sort=new');
   await expect(rows(page)).toHaveCount(20);
   await agrees(page);
 });
 
 test('an address just past the cap reads as the cap', async ({ page }) => {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new&n=201');
-  await expect(page).toHaveURL(/\/\?sort=new&n=200$/);
+  await gotoHydrated(page, '/subscribed?sort=new&n=201');
+  await expect(page).toHaveURL(/\/subscribed\?sort=new&n=200$/);
   await expect(rows(page)).toHaveCount(200);
   await agrees(page);
 });
@@ -769,8 +769,8 @@ test('an address just past the cap reads as the cap', async ({ page }) => {
 test('a period under a sort that has none is dropped, and loading more reads only the batches after it', async ({ page }) => {
   const reads: Request[] = [];
   page.on('request', (request) => isFeedRead(new URL(request.url())) && reads.push(request));
-  await gotoHydrated(page, '/all?sort=old&period=week');
-  await expect(page).toHaveURL(/\/all\?sort=old$/);
+  await gotoHydrated(page, '/?sort=old&period=week');
+  await expect(page).toHaveURL(/\/\?sort=old$/);
   await loadTo(page, 40);
   await holding(page);
   await agrees(page);
@@ -785,7 +785,7 @@ test('a period under a sort that has none is dropped, and loading more reads onl
 async function arrivalsAbove(page: Page) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   await loadTo(page, 60);
   const opened = link(page, title(45));
   await opened.scrollIntoViewIfNeeded();
@@ -827,7 +827,7 @@ test.describe('on a phone', () => {
 
   test("a tap on a row's title puts that row back where it stood", async ({ page }) => {
     await signedIn(page);
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     await loadTo(page, 40);
     await opensFromItsRow(page, 30, (row) => row.locator('.pb-post__title a').tap());
   });
@@ -837,7 +837,7 @@ test.describe('on a phone', () => {
 // at all by the Back before it: posts arrived above, and the anchor put the opened post back where it stood.
 test('when the post the reader opened is no longer among the fresh rows, Back puts the window where it was', async ({ page }) => {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   await loadTo(page, 60);
   const top = (n: number) => link(page, title(n)).evaluate((element) => Math.round(element.getBoundingClientRect().top));
   await link(page, title(45)).scrollIntoViewIfNeeded();
@@ -881,11 +881,11 @@ test('when the post the reader opened is no longer among the fresh rows, Back pu
  */
 async function leftForAPostNotOpened(page: Page, before?: 'modified' | 'middle' | 'prevented' | 'cancelled') {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   await link(page, title(10)).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title(10));
-  await page.getByRole('complementary', { name: 'Sidebar' }).locator('a[href="/"]').first().click();
-  await page.waitForURL((url) => url.pathname === '/' && url.search === '');
+  await page.getByRole('complementary', { name: 'Sidebar' }).locator('a[href="/subscribed"]').first().click();
+  await page.waitForURL((url) => url.pathname === '/subscribed' && url.search === '');
   await loadTo(page, 60);
   await link(page, title(42)).scrollIntoViewIfNeeded();
   await settled(page);
@@ -906,7 +906,7 @@ async function leftForAPostNotOpened(page: Page, before?: 'modified' | 'middle' 
     );
     await link(page, title(10)).click();
     await settled(page);
-    await expect(page).toHaveURL(/\/\?n=60$/);
+    await expect(page).toHaveURL(/\/subscribed\?n=60$/);
   } else if (before === 'cancelled') {
     await link(page, title(10)).scrollIntoViewIfNeeded();
     const pressed = (await link(page, title(10)).boundingBox())!;
@@ -916,7 +916,7 @@ async function leftForAPostNotOpened(page: Page, before?: 'modified' | 'middle' 
     await page.mouse.move(away.x + away.width / 2, away.y + away.height / 2, { steps: 5 });
     await page.mouse.up();
     await settled(page);
-    await expect(page).toHaveURL(/\/\?n=60$/);
+    await expect(page).toHaveURL(/\/subscribed\?n=60$/);
   }
   const count = await holding(page);
   const y = await page.evaluate(() => Math.round(scrollY));
@@ -949,13 +949,13 @@ test('a press on a row link taken away before it is let go opens nothing and lea
 
 test("a Card's link to another of the feed's posts makes the card the place, not that post's row", async ({ page }) => {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   await view(page, 'Card');
   // Post 2 links to post 12, on this server.
   const target = await link(page, title(12)).getAttribute('href');
   run('link', title(2), new URL(target!, page.url()).href);
   try {
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     const card = rows(page).filter({ has: page.locator('.pb-post__title a', { hasText: new RegExp(`^${title(2)}$`) }) });
     const top = () => card.evaluate((element) => Math.round(element.getBoundingClientRect().top));
     const offset = await top();
@@ -1035,7 +1035,7 @@ async function picturesLoaded(page: Page, titles: string[], density: 'Card' | 'C
 test('in Card view, pictures that come after Back move nothing: the post the reader opened stays where it stood', async ({ page }) => {
   await signedIn(page);
   const pictures = await servePictures(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   await view(page, 'Card');
   await loadTo(page, 40);
   const top = () => link(page, title(30)).evaluate((element) => Math.round(element.getBoundingClientRect().top));
@@ -1070,10 +1070,10 @@ test('a picture that comes after its row is drawn moves no row, in the views tha
   run('picture', 'true', ...shown);
   try {
     for (const density of ['Card', 'Classic'] as const) {
-      await gotoHydrated(page, '/?sort=new');
+      await gotoHydrated(page, '/subscribed?sort=new');
       await view(page, density);
       pictures.hold();
-      await gotoHydrated(page, '/?sort=new');
+      await gotoHydrated(page, '/subscribed?sort=new');
       const tops = () => rows(page).evaluateAll((rows) => rows.slice(0, 8).map((row) => Math.round(row.getBoundingClientRect().top)));
       const before = await tops();
       pictures.release();
@@ -1127,7 +1127,7 @@ test('every way into a post from its row puts that row back where it stood: Ente
   await servePictures(page);
   run('picture', 'true', title(27));
   try {
-    await gotoHydrated(page, '/?sort=new');
+    await gotoHydrated(page, '/subscribed?sort=new');
     await view(page, 'Card');
     await loadTo(page, 40);
     await opensFromItsRow(page, 21, (row) => row.locator('.pb-post__title a').press('Enter'));
@@ -1141,7 +1141,7 @@ test('every way into a post from its row puts that row back where it stood: Ente
 test('with reduced motion, Back puts the place back in one step', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   await loadTo(page, 60);
   await link(page, title(41)).scrollIntoViewIfNeeded();
   await settled(page);
@@ -1171,7 +1171,7 @@ test('with reduced motion, Back puts the place back in one step', async ({ page 
  */
 async function wheelOnTheWayBack(page: Page, dx: number, dy: number) {
   await signedIn(page);
-  await gotoHydrated(page, '/?sort=new');
+  await gotoHydrated(page, '/subscribed?sort=new');
   await loadTo(page, 40);
   const row = rows(page).filter({ has: page.locator('.pb-post__title a', { hasText: new RegExp(`^${title(21)}$`) }) });
   await row.scrollIntoViewIfNeeded();
@@ -1223,13 +1223,13 @@ test('a sideways wheel on the way back (a trackpad swiping Back) is no scroll: t
 
 test('an ordinary visit to a feed reads one batch, once, and draws it', async ({ page }) => {
   await signedIn(page);
-  await gotoHydrated(page, `/?sort=new`);
+  await gotoHydrated(page, `/subscribed?sort=new`);
   await link(page, title(1)).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title(1));
   const reads: Request[] = [];
   page.on('request', (request) => isFeedRead(new URL(request.url())) && reads.push(request));
-  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('link', { name: 'All', exact: true }).click();
-  await page.waitForURL('**/all');
+  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('link', { name: 'Home', exact: true }).click();
+  await page.waitForURL((url) => url.pathname === '/' && url.search === '');
   await expect(rows(page)).toHaveCount(20);
   await agrees(page);
   expect(reads).toHaveLength(1);
@@ -1238,23 +1238,23 @@ test('an ordinary visit to a feed reads one batch, once, and draws it', async ({
 
 test('a link back to a feed the router still holds draws none of its rows before the fresh answer', async ({ page }) => {
   const sidebar = (name: string) => page.getByRole('complementary', { name: 'Sidebar' }).getByRole('link', { name, exact: true });
-  await gotoHydrated(page, '/all');
-  await expect(page.locator('main.feed[data-feed="all"]')).toHaveCount(1);
+  await gotoHydrated(page, '/');
+  await expect(page.locator('main.feed[data-feed="home"]')).toHaveCount(1);
   await sidebar('Local').click();
   await expect(page.locator('main.feed[data-feed="local"]')).toHaveCount(1);
   const held = await holdReads(page);
-  await sidebar('All').click();
+  await sidebar('Home').click();
   await expect.poll(() => held.length).toBe(1);
-  // The page the reader was on, then the feed's loading page: never the rows All had when the reader left it.
+  // The page the reader was on, then the feed's loading page: never the rows Home had when the reader left it.
   await expect(page.locator('#pb-main main[aria-busy="true"]').getByRole('status')).toHaveText('Loading posts');
-  await expect(page.locator('main.feed[data-feed="all"]')).toHaveCount(0);
+  await expect(page.locator('main.feed[data-feed="home"]')).toHaveCount(0);
   held[0]!.go();
-  await expect(page.locator('main.feed[data-feed="all"] .feed-list > li')).toHaveCount(20);
+  await expect(page.locator('main.feed[data-feed="home"] .feed-list > li')).toHaveCount(20);
   await agrees(page);
 });
 
 test("a press on the frame's link to the feed shown, at depth, puts the list at its top without reading it again", async ({ page }) => {
-  await gotoHydrated(page, '/all');
+  await gotoHydrated(page, '/');
   await loadTo(page, 40);
   await rows(page).nth(30).scrollIntoViewIfNeeded();
   await settled(page);
@@ -1262,10 +1262,10 @@ test("a press on the frame's link to the feed shown, at depth, puts the list at 
   const reads: Request[] = [];
   page.on('request', (request) => isFeedRead(new URL(request.url())) && reads.push(request));
   // The sidebar's link has no `n`: the address's depth is how far the list has loaded, not another page.
-  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('link', { name: 'All', exact: true }).click();
+  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('link', { name: 'Home', exact: true }).click();
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   await expect(rows(page).first().locator('.pb-post__title a')).toBeFocused();
-  await expect(page).toHaveURL(new RegExp(`/all\\?n=${count}$`));
+  await expect(page).toHaveURL(new RegExp(`/\\?n=${count}$`));
   await expect(rows(page)).toHaveCount(count);
   await agrees(page);
   expect(reads).toHaveLength(0);
@@ -1275,12 +1275,12 @@ test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
   test('an address with n=60 is drawn with 60 rows by the server, and the next page is a plain link', async ({ page }) => {
-    await page.goto('/all?sort=old&n=60');
+    await page.goto('/?sort=old&n=60');
     await expect(rows(page)).toHaveCount(60);
     await agrees(page);
     await expect(rows(page).first()).toContainText(title(220));
     const next = page.getByRole('link', { name: 'Next page' });
-    await expect(next).toHaveAttribute('href', /^\/all\?sort=old&cursor=[^&]+$/);
+    await expect(next).toHaveAttribute('href', /^\/\?sort=old&cursor=[^&]+$/);
     // It goes on from the last of the 60.
     await next.click();
     await expect(rows(page).first()).toContainText(title(160));
@@ -1289,20 +1289,20 @@ test.describe('without JavaScript', () => {
   test('the sort and Top period already chosen lead to the address shown: the rows stay, and no history entry is added', async ({
     page,
   }) => {
-    await page.goto('/all');
-    await page.goto('/all?sort=top&period=all&n=60');
+    await page.goto('/');
+    await page.goto('/?sort=top&period=all&n=60');
     await expect(rows(page)).toHaveCount(60);
     const links = page.locator('.feed-no-script');
     for (const name of ['Top', 'All time']) {
       await expect(links.getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page');
       await links.getByRole('link', { name, exact: true }).click();
-      await expect(page).toHaveURL(/\/all\?sort=top&period=all&n=60$/);
+      await expect(page).toHaveURL(/\/\?sort=top&period=all&n=60$/);
       await expect(rows(page)).toHaveCount(60);
     }
     // Another sort or period is another list, from its first batch.
-    await expect(links.getByRole('link', { name: 'New', exact: true })).toHaveAttribute('href', '/all?sort=new');
-    await expect(links.getByRole('link', { name: 'Week', exact: true })).toHaveAttribute('href', '/all?sort=top&period=week');
+    await expect(links.getByRole('link', { name: 'New', exact: true })).toHaveAttribute('href', '/?sort=new');
+    await expect(links.getByRole('link', { name: 'Week', exact: true })).toHaveAttribute('href', '/?sort=top&period=week');
     await page.goBack();
-    await expect(page).toHaveURL(/\/all$/);
+    await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/);
   });
 });

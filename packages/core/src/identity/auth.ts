@@ -11,6 +11,7 @@ import { writer } from '../db/write.ts';
 import { logLine } from '../log-line.ts';
 import { sendMail } from './mail.ts';
 import { sessionTwoFactorMarker } from './session-two-factor.ts';
+import { signInCompletion } from './sign-in-plugin.ts';
 import { totpReplayGuard } from './totp-replay.ts';
 import { totpSetupGuard } from './totp-setup.ts';
 
@@ -105,11 +106,19 @@ function createAuth(origin: string) {
     // may confirm it), then the replay guard (one code, one session). The marker records the
     // sessions that passed two-factor, which admin authority needs. Recovery codes are sealed
     // like the TOTP secret (better-auth's default, stated so an upgrade cannot quietly change it).
+    // allowPasswordless only drops the password for an account that has none (signed up with an
+    // emailed code or Google); two-factor.ts then asks such an account for an emailed action code.
+    // signInCompletion signs in after a proof that is not a password (sign-in.ts).
     plugins: [
-      twoFactor({ issuer: host, backupCodeOptions: { amount: 10, length: 10, storeBackupCodes: 'encrypted' } }),
+      twoFactor({
+        issuer: host,
+        allowPasswordless: true,
+        backupCodeOptions: { amount: 10, length: 10, storeBackupCodes: 'encrypted' },
+      }),
       totpSetupGuard(),
       totpReplayGuard(),
       sessionTwoFactorMarker(),
+      signInCompletion(),
     ],
     // Through our own line (log-line.ts): an error argument as its errorLine, nothing on more
     // than one line. Two of its messages that can run here quote a URL or an Origin header it

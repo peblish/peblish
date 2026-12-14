@@ -1,6 +1,9 @@
 import type { Principal } from '@peblish/schema/authz';
+import type { Uuid } from '@peblish/schema/ids';
 import { ageOn, dateOfBirth } from '@peblish/schema/identity';
+import { eq } from 'drizzle-orm';
 import { authorize } from '../authz/authorize.ts';
+import { db, type Queryable } from '../db/read.ts';
 import { ageDeclarations } from '../identity/tables.ts';
 import { refusedAsResult, type Result } from '../identity/result.ts';
 import { defineMutation } from '../tx/mutation.ts';
@@ -38,4 +41,14 @@ export async function declareAgeAs(
   const decision = await authorize('age.declare', principal, { age: dob ? ageOn(dob, now) : null });
   if (!decision.ok) return decision;
   return refusedAsResult(() => declareAge(decision.grant, undefined));
+}
+
+/** Whether the account declared 16+: the declaration every sensitive-content gate reads (gate.ts gateOf). */
+export async function hasDeclaredAge(actorId: Uuid, q: Queryable = db()): Promise<boolean> {
+  const rows = await q
+    .select({ actorId: ageDeclarations.actorId })
+    .from(ageDeclarations)
+    .where(eq(ageDeclarations.actorId, actorId))
+    .limit(1);
+  return rows.length > 0;
 }

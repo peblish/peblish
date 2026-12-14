@@ -10,7 +10,7 @@ import { comments, posts } from '../db/tables/content.ts';
 import { reports } from '../db/tables/moderation.ts';
 import type { Result } from '../identity/result.ts';
 import { readPost, type PostPage, type Viewer } from '../posts/read.ts';
-import { audienceOf, categoriesFor, mayFederate, type ReportAudience, type ReportCategory } from './categories.ts';
+import { audienceOf, categoriesFor, mayFederate, type ReportAudience, type ReportCategory, type ReportSubject } from './categories.ts';
 import { forwardHosts } from './forward.ts';
 import { cut, plainText, readActors } from './read.ts';
 import type { ReportTarget } from './types.ts';
@@ -55,8 +55,8 @@ export async function readReportForm(
 ): Promise<Result<ReportForm>> {
   const decision = await authorize('report.create', principal, { target, category: 'other', forward: false }, { db: q });
   if (!decision.ok) return decision;
-  const options = (hosts: readonly string[]): ReportCategoryOption[] =>
-    categoriesFor(target.kind).map((key) => ({
+  const options = (subject: ReportSubject, hosts: readonly string[]): ReportCategoryOption[] =>
+    categoriesFor(subject).map((key) => ({
       key,
       audience: audienceOf(key, target.kind),
       forwardable: hosts.length > 0 && mayFederate(key, target.kind),
@@ -65,13 +65,14 @@ export async function readReportForm(
     const [actor] = await readActors(q, [target.id]);
     const ref = actor?.[1];
     if (!ref) return { ok: false, reason: 'target.not_found' };
+    const kind = ref.kind === 'Group' ? 'community' : 'person';
     return {
       ok: true,
       target,
-      about: { kind: ref.kind === 'Group' ? 'community' : 'person', handle: ref.handle, community: null },
+      about: { kind, handle: ref.handle, community: null },
       quote: null,
       hosts: [],
-      categories: options([]),
+      categories: options(kind, []),
     };
   }
   const [row] =
@@ -130,7 +131,7 @@ export async function readReportForm(
     about: { kind: target.kind, handle: named ? author.handle : null, community: community.handle },
     quote: shown ? cut(text) : null,
     hosts,
-    categories: options(hosts),
+    categories: options(target.kind, hosts),
   };
 }
 

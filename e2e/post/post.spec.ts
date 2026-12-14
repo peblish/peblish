@@ -135,7 +135,7 @@ test.describe('anyone', () => {
   test('a deleted post is a readable tombstone with status 200', async ({ page }) => {
     const { status, text } = await html(page, seed.posts.deleted);
     expect(status).toBe(200);
-    expect(text).toContain('This post was deleted');
+    expect(text).toContain('Deleted by its author');
     expect(text).not.toContain('Deleted post');
     expect(text).not.toContain('Deleted body');
     await gotoHydrated(page, url(seed.posts.deleted));
@@ -217,14 +217,16 @@ test.describe('a German browser', () => {
   test('the post page speaks German to a German browser, hydrates keeping the server’s date, with no axe violations', async ({ page }) => {
     const log = recordConsole(page);
     const response = await page.goto(url(seed.posts.plain), { waitUntil: 'commit' });
-    const [, title, server] = /<time[^>]*title="([^"]*)"[^>]*>([^<]*)<\/time>/.exec((await response?.text()) ?? '') ?? [];
+    // The first time printed in full: the rail's Posted (the meta line's age is a span, its date its title).
+    const [, title, server] = /<time[^>]*title="([^"]*)"[^>]*>([^<]+)<\/time>/.exec((await response?.text()) ?? '') ?? [];
     await page.locator('html[data-hydrated="1"]').waitFor({ state: 'attached' });
     await expect(page.getByRole('group', { name: 'Für diesen Beitrag abstimmen' })).toBeVisible();
     // The date and time are German and were formatted once, on the server: hydration printed the same text. The
-    // meta line shows them in full, as its title does.
+    // rail shows them in full, as its title and the meta line's do.
     expect(server).toMatch(/^\d{1,2}\. \p{L}+\.? \d{4}, \d{2}:\d{2} UTC$/u);
     expect(title).toBe(server);
-    const time = page.locator('.post-meta time');
+    await expect(page.locator('.post .pb-post__meta time')).toHaveAttribute('title', server ?? '');
+    const time = page.locator('.pb-rail time').first();
     await expect(time).toHaveText(server ?? '');
     await expect(time).toHaveAttribute('title', title ?? '');
     await page.waitForLoadState('networkidle');
@@ -326,7 +328,7 @@ test.describe('the author', () => {
     await gotoHydrated(page, url(seed.posts.deletable));
     await expect(page.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', `/submit?edit=${seed.posts.deletable}`);
     await page.getByRole('button', { name: 'Delete' }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('This post was deleted');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deleted by you');
 
     const other = await (await browser.newContext()).newPage();
     expect((await html(other, seed.posts.deletable)).text).not.toContain('Deletable body');
@@ -351,7 +353,7 @@ test.describe('the author', () => {
     await expect(remove).toHaveAttribute('value', 'delete');
     await expect(page.locator('form', { has: remove })).toHaveAttribute('method', 'post');
     await remove.click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('This post was deleted');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deleted by you');
     expect(new URL(page.url()).search).toBe('');
     await page.getByRole('button', { name: 'Restore' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Deletable post');

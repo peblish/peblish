@@ -66,3 +66,15 @@ export function NsfwCover({ revealed, onReveal, eligible, pending, size = 'slot'
     </div>
   );
 }
+
+/**
+ * The cover's glyph alone, where a picture's box is too small for its words and Show (a recent post's 48px
+ * thumbnail): the same quiet slot, nothing in it to reveal. Decorative, since the row's NSFW flag says why.
+ */
+export function NsfwCoverMark({ className }: { className?: string }) {
+  return (
+    <div className={['pb-cover', className].filter(Boolean).join(' ')} data-size="mark">
+      <CoverIcon aria-hidden="true" />
+    </div>
+  );
+}

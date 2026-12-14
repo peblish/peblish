@@ -27,6 +27,8 @@ const post = (extra: Partial<PostView>): PostView => ({
   contentHtml: null,
   excerpt: null,
   author: carol,
+  authorIconUrl: null,
+  communityIconUrl: null,
   authorBadge: 'moderator',
   community: {
     id: '019a0000-0000-7000-8000-0000000c0111',
@@ -43,6 +45,7 @@ const post = (extra: Partial<PostView>): PostView => ({
   nsfl: false,
   locked: false,
   featured: false,
+  featuredLocal: false,
   deleted: false,
   removed: false,
   counts: { upvotes: 0, downvotes: 0, comments: 0 },
@@ -78,6 +81,9 @@ test('a tombstone is named as its row names it: removed when both flags are set'
   expect(tombstoneWord({ removed: true, deleted: true }, labels)).toBe('[removed]');
   expect(tombstoneWord({ removed: true, deleted: false }, labels)).toBe('[removed]');
   expect(tombstoneWord({ removed: false, deleted: true }, labels)).toBe('[deleted]');
+  // The viewer's own, where the row says so.
+  expect(tombstoneWord({ removed: false, deleted: true, mine: true }, { ...labels, deletedMine: 'Deleted by you' })).toBe('Deleted by you');
+  expect(tombstoneWord({ removed: true, deleted: true, mine: true }, { ...labels, deletedMine: 'Deleted by you' })).toBe('[removed]');
 });
 
 test('the reply bar names a tombstone by its word for everyone, staff too, as its row does; a live comment by its handle', () => {

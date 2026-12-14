@@ -54,7 +54,16 @@ export const loadCommunityPage = createServerFn({ method: 'GET' })
     const { actor } = page;
     const remote = !actor.local;
     const feed = await readFeed(
-      { feed: 'all', sort: data.sort, period: data.period, cursor: data.cursor, limit: defaultPageSize, scope: { communityId: id } },
+      // A first page leads with the community's pins; the rows after leave them out.
+      {
+        feed: 'all',
+        sort: data.sort,
+        period: data.period,
+        cursor: data.cursor,
+        limit: defaultPageSize,
+        scope: { communityId: id },
+        pinned: true,
+      },
       viewer,
     );
     const sidebar = page.summaryMd
@@ -100,6 +109,12 @@ export const loadCommunityPage = createServerFn({ method: 'GET' })
       banned: page.banned,
       canPost: page.canPost,
       canModerate: page.canModerate,
+      /** An owner or a site admin of a community this server hosts: the aside's moderator list links to Manage. */
+      canManageModerators:
+        actor.local &&
+        page.canModerate &&
+        viewer !== null &&
+        (viewer.siteRole === 'admin' || page.moderators.some((row) => row.actor.id === viewer.actorId && row.role === 'owner')),
       viewer: slotViewer,
       about: sidebar,
       rules: page.rules.map((rule) => ({
@@ -114,7 +129,8 @@ export const loadCommunityPage = createServerFn({ method: 'GET' })
       })),
       languages: page.languages.map((code) => (code === 'und' ? text('page.language.und') : languageName(locale, code))),
       feed: {
-        items: feed.items.map((post) => feedItem(post, renderer.image)),
+        // The community's own rows leave the community out, so its picture's address is not sent.
+        items: feed.items.map((post) => ({ ...feedItem(post, renderer.image), communityAvatarSrc: null })),
         next: feed.next,
         now: now.toISOString(),
         signedIn: viewer !== null,

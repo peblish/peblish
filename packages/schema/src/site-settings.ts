@@ -7,11 +7,6 @@ export const brandPacks = ['feddit'] as const;
 export const SiteBrand = type.enumerated('', ...brandPacks);
 export type SiteBrand = typeof SiteBrand.infer;
 
-/** `site.width`: the centre column's preset. */
-export const siteWidths = ['narrow', 'default', 'wide'] as const;
-export const SiteWidth = type.enumerated(...siteWidths);
-export type SiteWidth = typeof SiteWidth.infer;
-
 // The site settings key contract. Anyone may read; only lane ADM's admin settings service
 // writes (c/settings). A missing row means the default below.
 const definitions = {
@@ -23,6 +18,11 @@ const definitions = {
   'inbox.enabled': { schema: type('boolean'), default: true },
   /** Image uploads stay off until M26 scanning is live (decision 4). */
   'uploads.enabled': { schema: type('boolean'), default: false },
+  /**
+   * Whether members with two-factor on may create communities (up to the cap in core's
+   * communities/member-create.ts). Off stops new member creates only; site admins always may.
+   */
+  'communities.member_create': { schema: type('boolean'), default: false },
   /** Beta cap on accounts: local people with a login who have not deleted it. Sign-up refuses at the cap. */
   'registration.cap': { schema: type('number.integer >= 0'), default: 25 },
   /** Instances (lowercase domains, as in instances.domain) whose modlog reasons the public modlog shows. */
@@ -49,10 +49,10 @@ const definitions = {
   'remote_nsfw.accepted': { schema: type('boolean'), default: false },
   /** The instance's brand pack: its colours, mark, wordmark and icons. None renders the site as before. */
   'site.brand': { schema: SiteBrand, default: '' as const },
-  /** The width preset of the centre column. */
-  'site.width': { schema: SiteWidth, default: 'default' as const },
   /** The site banner (banner.ts); off until an admin publishes one. */
   'site.banner': { schema: SiteBanner, default: defaultBanner },
+  /** The token-authenticated JSON API (/api/v1): off until an admin turns it on, so deploying it exposes nothing. */
+  'api.enabled': { schema: type('boolean'), default: false },
 };
 
 /** One key: the schema a stored value must pass, and the value when no row exists. */
@@ -69,4 +69,5 @@ export const killSwitches = [
   'uploads.enabled',
   'posting.enabled',
   'delivery.enabled',
+  'api.enabled',
 ] as const satisfies readonly SiteSettingKey[];

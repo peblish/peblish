@@ -7,21 +7,20 @@ import { LinkedDisclosure } from '@peblish/ui/components/linked-disclosure';
 import { Notice } from '@peblish/ui/components/notice';
 import { Quote } from '@peblish/ui/components/quote';
 import { Select } from '@peblish/ui/components/select';
-import { Table } from '@peblish/ui/components/table';
 import { Text } from '@peblish/ui/components/text';
 import { TextAreaField } from '@peblish/ui/components/text-area';
 import { TextField } from '@peblish/ui/components/text-field';
 import { Time } from '@peblish/ui/components/time';
 import { useRouter } from '@tanstack/react-router';
 import { type } from 'arktype';
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import { useTranslate } from '../../../../i18n/use-translate.ts';
 import { rich } from '../../../auth/-ui/form.tsx';
 import { useDate } from '../../../auth/-ui/page.tsx';
 import { communityPath, commentPath, postPath, userPath } from '../../../../shell/paths.ts';
 import { asReportError, errorKey, type ReportError } from '../../../report/-ui/errors.ts';
 import { queueHref, type QueueView } from '../-href.ts';
-import { TableCard } from '../../-table-card.tsx';
+import { AdminRow, AdminRows } from '../../-rows.tsx';
 
 const Answer = type({ 'redirect?': 'string', 'error?': 'string' });
 
@@ -29,24 +28,6 @@ const subjectKind = (subject: QueueSubject) =>
   subject.kind === 'actor' ? (subject.person.kind === 'Group' ? 'community' : 'person') : subject.kind === 'gone' ? 'post' : subject.kind;
 
 const targetValue = (group: QueueGroup) => `${group.target.kind}:${group.target.id}`;
-
-/**
- * Mux Table is a React Aria grid: in a cell it takes the arrow keys, Tab and typed letters to move
- * between cells. The queue's rows hold forms, so while focus is in a text field or select of a
- * row the keys are kept from the grid (a capture listener on window runs before React's) and do
- * what they do in any field. Buttons and links in the rows keep the grid's keys.
- */
-function useFieldKeys() {
-  useEffect(() => {
-    const keep = (event: KeyboardEvent) => {
-      const target = event.target;
-      if (target instanceof Element && target.matches('input, textarea, select') && target.closest('.rq-table .muxui-table__cell'))
-        event.stopPropagation();
-    };
-    window.addEventListener('keydown', keep, true);
-    return () => window.removeEventListener('keydown', keep, true);
-  }, []);
-}
 
 /**
  * A link that shows or hides part of a row. Without JavaScript it is a link to the queue with the
@@ -147,6 +128,52 @@ function QueueForm({
   );
 }
 
+/** Line one: what was reported, and where and by whom (a post or comment), or who (a person or community). */
+function Subject({ group }: { group: QueueGroup }) {
+  const { t } = useTranslate();
+  const { subject } = group;
+  return (
+    <>
+      {t('reports', `queue.type.${subjectKind(subject)}`)}
+      {subject.kind === 'post' || subject.kind === 'comment' ? (
+        <>
+          {' '}
+          {rich(t('reports', 'queue.where'), {
+            community: (
+              <Link href={communityPath(subject.community)}>
+                <Handle prefix="!" handle={subject.community.handle} />
+              </Link>
+            ),
+            author: (
+              <Link href={userPath(subject.author)}>
+                <Handle prefix="@" handle={subject.author.handle} />
+              </Link>
+            ),
+          })}
+        </>
+      ) : subject.kind === 'actor' ? (
+        <>
+          {' '}
+          <Link href={subject.person.kind === 'Group' ? communityPath(subject.person) : userPath(subject.person)}>
+            <Handle prefix={subject.person.kind === 'Group' ? '!' : '@'} handle={subject.person.handle} />
+          </Link>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** Line one as plain text, whole on hover where the line cuts it short. */
+function subjectText(group: QueueGroup, t: ReturnType<typeof useTranslate>['t']): string {
+  const { subject } = group;
+  const kind = t('reports', `queue.type.${subjectKind(subject)}`);
+  if (subject.kind === 'post' || subject.kind === 'comment')
+    return `${kind} ${t('reports', 'queue.where', { community: `!${subject.community.handle}`, author: `@${subject.author.handle}` })}`;
+  if (subject.kind === 'actor') return `${kind} ${subject.person.kind === 'Group' ? '!' : '@'}${subject.person.handle}`;
+  return kind;
+}
+
+/** Under the two lines: the reported words (blurred until Show), or why there are none, and Open. */
 function Content({ group, view }: { group: QueueGroup; view: QueueView }) {
   const { t } = useTranslate();
   const { subject } = group;
@@ -158,92 +185,52 @@ function Content({ group, view }: { group: QueueGroup; view: QueueView }) {
         ? postPath(subject.postId)
         : commentPath(subject.postId, subject.id)
       : null;
-  const kind = subjectKind(subject);
+  const quote = (subject.kind === 'post' || subject.kind === 'comment') && subject.quote;
   return (
     <div className="rq-content">
-      <Text as="p" size="sm">
-        <Text variant="label" size="sm">
-          {t('reports', `queue.type.${kind}`)}
-        </Text>
-        {subject.kind === 'post' || subject.kind === 'comment' ? (
-          <>
-            {' '}
-            {rich(t('reports', 'queue.where'), {
-              community: (
-                <Link href={communityPath(subject.community)}>
-                  <Handle prefix="!" handle={subject.community.handle} />
-                </Link>
-              ),
-              author: (
-                <Link href={userPath(subject.author)}>
-                  <Handle prefix="@" handle={subject.author.handle} />
-                </Link>
-              ),
-            })}
-          </>
-        ) : subject.kind === 'actor' ? (
-          <>
-            {' '}
-            <Link href={subject.person.kind === 'Group' ? communityPath(subject.person) : userPath(subject.person)}>
-              <Handle prefix={subject.person.kind === 'Group' ? '!' : '@'} handle={subject.person.handle} />
-            </Link>
-          </>
-        ) : null}
-      </Text>
-      {(subject.kind === 'post' || subject.kind === 'comment') && subject.quote && (
-        <div className="rq-quote">
-          {/* Blur by default: in the markup, but blurred, unselectable and hidden from assistive technology until Show. */}
-          <Quote edge className="rq-quote__text" aria-hidden={shown ? undefined : 'true'} data-hidden={shown ? undefined : 'true'}>
-            {subject.quote}
-          </Quote>
+      {quote && (
+        <Quote edge className="rq-quote__text" aria-hidden={shown ? undefined : 'true'} data-hidden={shown ? undefined : 'true'}>
+          {quote}
+        </Quote>
+      )}
+      <div className="rq-quote">
+        {quote && !shown && (
+          <Text size="sm" color="muted">
+            {t('reports', 'queue.hidden')}
+          </Text>
+        )}
+        {quote && (
           <Toggle shown={shown} href={queueHref(view, { show: shown ? null : group.key })} onToggle={() => setShown(!shown)}>
             {shown ? t('reports', 'queue.hide') : t('reports', 'queue.show')}
           </Toggle>
-          {!shown && (
-            <Text size="sm" color="muted">
-              {t('reports', 'queue.hidden')}
-            </Text>
-          )}
-        </div>
-      )}
-      {(subject.kind === 'post' || subject.kind === 'comment') && !subject.quote && subject.withheld && (
-        <Text as="p" size="sm" color="muted">
-          {t('reports', `queue.withheld.${subject.withheld}`)}
-        </Text>
-      )}
-      {subject.kind === 'gone' && (
-        <Text as="p" size="sm" color="muted">
-          {t('reports', 'queue.gone')}
-        </Text>
-      )}
-      {open && (
-        <Link href={open} className="rq-open">
-          {t('reports', 'queue.open')}
-        </Link>
-      )}
+        )}
+        {(subject.kind === 'post' || subject.kind === 'comment') && !subject.quote && subject.withheld && (
+          <Text size="sm" color="muted">
+            {t('reports', `queue.withheld.${subject.withheld}`)}
+          </Text>
+        )}
+        {subject.kind === 'gone' && (
+          <Text size="sm" color="muted">
+            {t('reports', 'queue.gone')}
+          </Text>
+        )}
+        {open && (
+          <Link href={open} className="rq-open">
+            {t('reports', 'queue.open')}
+          </Link>
+        )}
+      </div>
     </div>
   );
 }
 
+/** Each report of the group, behind Reporters and details. */
 function Reports({ group, view }: { group: QueueGroup; view: QueueView }) {
-  const { t, locale } = useTranslate();
+  const { t } = useTranslate();
   const date = useDate();
   const [shown, setShown] = useState(view.details === group.key);
-  const count = new Intl.PluralRules(locale).select(group.count) === 'one' ? 'queue.reports.one' : 'queue.reports.other';
   return (
     <div className="rq-reports">
-      <Text as="p" size="sm">
-        {t('reports', count, { count: group.count })}
-        {group.escalatedBy && (
-          <Text size="sm" color="muted">
-            {' '}
-            {rich(t('reports', 'queue.escalatedBy'), { handle: <Handle prefix="@" handle={group.escalatedBy.handle} /> })}
-          </Text>
-        )}
-      </Text>
-      <Text as="p" size="sm" color="muted">
-        {group.categories.map((category) => t('reports', `category.${category}`)).join(', ')}
-      </Text>
       {/* A link, not a Mux Disclosure: the row stays readable and openable without JavaScript, and a read-only row holds no button. */}
       <Toggle shown={shown} href={queueHref(view, { details: shown ? null : group.key })} onToggle={() => setShown(!shown)}>
         {t('reports', 'queue.details')}
@@ -393,8 +380,12 @@ function Actions({ group, tab, admin, view }: { group: QueueGroup; tab: QueueTab
   );
 }
 
-/** One row per group: content, reports, age and the actions the viewer has here; `label` names the table and its card. */
-export function QueueTable({
+/**
+ * One row per group (two-line rows, ../../-rows.tsx): what was reported and its count, then its categories,
+ * age and who escalated it, then its words, its reports and the actions the viewer has here, under the
+ * rest. `label` names the list.
+ */
+export function QueueList({
   groups,
   tab,
   admin,
@@ -410,28 +401,36 @@ export function QueueTable({
   label?: string;
 }) {
   const { t, locale } = useTranslate();
-  useFieldKeys();
   const name = label ?? t('reports', 'queue.title');
+  const plural = (count: number) => (new Intl.PluralRules(locale).select(count) === 'one' ? 'queue.reports.one' : 'queue.reports.other');
   return (
-    <TableCard label={name} className="rq-table">
-      <Table
-        aria-label={name}
-        columns={[
-          { id: 'content', label: t('reports', 'queue.col.content'), isRowHeader: true },
-          { id: 'reports', label: t('reports', 'queue.col.reports') },
-          { id: 'age', label: t('reports', 'queue.col.age') },
-          { id: 'actions', label: t('reports', 'queue.col.actions') },
-        ]}
-        rows={groups.map((group) => ({
-          id: group.key,
-          values: {
-            content: <Content group={group} view={view} />,
-            reports: <Reports group={group} view={view} />,
-            age: <Time iso={group.oldestAt} locale={locale} now={new Date(now)} />,
-            actions: <Actions group={group} tab={tab} admin={admin} view={view} />,
-          },
-        }))}
-      />
-    </TableCard>
+    <AdminRows label={name} className="rq-list">
+      {groups.map((group) => (
+        <AdminRow
+          key={group.key}
+          stacked
+          title={<Subject group={group} />}
+          full={subjectText(group, t)}
+          status={
+            <Text size="sm" color="muted" className="rq-count">
+              {t('reports', plural(group.count), { count: group.count })}
+            </Text>
+          }
+          details={[
+            group.categories.map((category) => t('reports', `category.${category}`)).join(', '),
+            <Time key="age" iso={group.oldestAt} locale={locale} now={new Date(now)} />,
+            group.escalatedBy ? (
+              <span key="escalated">
+                {rich(t('reports', 'queue.escalatedBy'), { handle: <Handle prefix="@" handle={group.escalatedBy.handle} /> })}
+              </span>
+            ) : null,
+          ]}
+          end={<Actions group={group} tab={tab} admin={admin} view={view} />}
+        >
+          <Content group={group} view={view} />
+          <Reports group={group} view={view} />
+        </AdminRow>
+      ))}
+    </AdminRows>
   );
 }

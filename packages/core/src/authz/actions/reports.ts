@@ -53,7 +53,7 @@ export const policies = {
     const { principal, subject, db } = request;
     if (principal.kind === 'system') return deny('auth.required');
     const { target, category, forward } = subject;
-    if (!categoriesFor(target.kind).includes(category)) return deny('report.category_invalid');
+    if (target.kind !== 'actor' && !categoriesFor(target.kind).includes(category)) return deny('report.category_invalid');
     let communityId: Uuid | null = null;
     let remoteRecipient = false;
     if (target.kind === 'actor') {
@@ -63,6 +63,8 @@ export const policies = {
         .where(eq(actors.id, target.id));
       if (!actor) return deny('target.not_found');
       if (actor.kind === 'Application') return deny('target.protected');
+      // A community has its own list: no Under 16.
+      if (!categoriesFor(actor.kind === 'Group' ? 'community' : 'person').includes(category)) return deny('report.category_invalid');
       if (actor.id === principal.actorId) return deny('report.self');
       if (actor.deletedAt) return deny('target.deleted');
       if (actor.kind === 'Group') {

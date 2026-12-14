@@ -1,10 +1,10 @@
-import { contentCounts, findActorByHandle, listSiteBans, type SiteBanRow } from '@peblish/core/bans/read';
+import { listSiteBans, siteBanCandidate, type SiteBanRow } from '@peblish/core/bans/read';
 import type { ActorRef } from '@peblish/schema/views';
 import { redirect } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { setResponseStatus } from '@tanstack/react-start/server';
 import { type } from 'arktype';
-import { pageSession } from '../../../server/auth.ts';
+import { pageSession, principalOf } from '../../../server/auth.ts';
 import { adminPaths } from '../../../shell/paths.ts';
 import { type Access, accessOf } from '../settings/-access.ts';
 import { input } from '../../../server/input.ts';
@@ -29,15 +29,20 @@ export const loadBans = createServerFn({ method: 'GET' })
       setResponseStatus(403);
       return { access };
     }
-    const bans = await listSiteBans();
+    // Core checks admin standing again; a refusal here (two-factor turned off since) is the same denial.
+    const principal = principalOf(session.view);
+    const listed = await listSiteBans(principal);
+    if (!listed.ok) {
+      setResponseStatus(403);
+      return { access: 'not-admin' };
+    }
+    const { bans } = listed;
     const handle = data.person?.trim();
     if (!handle) return { access: 'ok', bans, candidate: null };
-    // A site ban takes a bot (a Service) as well as a person.
-    const person = await findActorByHandle(handle, ['Person', 'Service']);
-    if (!person) return { access: 'ok', bans, candidate: { missing: handle } };
-    return {
-      access: 'ok',
-      bans,
-      candidate: { person, counts: await contentCounts(person.id), banned: bans.some((ban) => ban.person.id === person.id) },
-    };
+    const found = await siteBanCandidate(principal, handle);
+    if (!found.ok) {
+      setResponseStatus(403);
+      return { access: 'not-admin' };
+    }
+    return { access: 'ok', bans, candidate: found.candidate ?? { missing: handle } };
   });

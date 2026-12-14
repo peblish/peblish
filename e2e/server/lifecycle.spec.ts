@@ -170,7 +170,7 @@ test.describe('server lifecycle', () => {
     socket.on('data', (chunk) => (reply += chunk));
     const body = 'identifier=%40nobody&password=not-a-password';
     socket.write(
-      `POST /auth/sign-in HTTP/1.1\r\nHost: ${hostname}:${port}\r\nOrigin: ${origin}\r\nContent-Type: application/x-www-form-urlencoded\r\n` +
+      `POST /auth/password HTTP/1.1\r\nHost: ${hostname}:${port}\r\nOrigin: ${origin}\r\nContent-Type: application/x-www-form-urlencoded\r\n` +
         `Content-Length: ${body.length}\r\nConnection: close\r\n\r\n${body.slice(0, 10)}`,
     );
     return { rest: () => socket.write(body.slice(10)), reply: once(socket, 'close').then(() => reply.split('\r\n')[0]) };

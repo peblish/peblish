@@ -85,6 +85,13 @@ const registries: Registry[] = [
     kind: { merge: 'list', list: 'federationJobs', itemType: { name: 'Job', from: '@peblish/core/outbox/jobs' } },
   },
   {
+    // The JSON API's operations (web api/operation.ts), one per file; the dispatcher serves the list.
+    out: 'packages/web/src/registry/api-operations.gen.ts',
+    files: 'packages/web/src/api/operations/*.ts',
+    exportName: 'operation',
+    kind: { merge: 'list', list: 'apiOperations', itemType: { name: 'ApiOperation', from: 'packages/web/src/api/operation.ts' } },
+  },
+  {
     out: 'packages/web/src/registry/i18n.gen.ts',
     files: 'packages/web/src/i18n/*.json',
     exportName: 'default',

@@ -1,4 +1,5 @@
 import { Tokenizer, type TokenizerCallbacks } from 'htmlparser2';
+import { withoutNul } from '../storable.ts';
 
 // What a page says about itself, read from its <head>: Open Graph first, Twitter cards and the
 // plain <title> and description after. The tokenizer is htmlparser2's (linear in the input, as
@@ -87,8 +88,9 @@ class HeadReader implements TokenizerCallbacks {
   onend(): void {}
 }
 
+/** One line of at most `max` characters, with no NUL (the database stores no NUL; storable.ts). */
 const tidy = (text: string | undefined, max: number) => {
-  const collapsed = text?.replace(/\s+/g, ' ').trim().slice(0, max).trim();
+  const collapsed = text && withoutNul(text).replace(/\s+/g, ' ').trim().slice(0, max).trim();
   return collapsed ? collapsed : null;
 };
 

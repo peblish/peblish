@@ -46,9 +46,10 @@ export interface ClassifyEnv {
 /**
  * One document to map and apply, or the reason there is nothing to do with it. `rewritten` is
  * set when the document is no longer what the peer sent (a Note made into a Page), so what is
- * relayed must be this document and not the bytes that arrived.
+ * relayed must be this document and not the bytes that arrived. `failed` is a member of a batch
+ * that could not be read (a MappingError), which fails alone.
  */
-export type Item = { json: JsonObject; rewritten?: true } | { skipped: Skipped };
+export type Item = { json: JsonObject; rewritten?: true } | { skipped: Skipped } | { failed: string };
 
 const isObject = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value);
 const idOf = (value: unknown): string | null =>
@@ -163,7 +164,15 @@ export async function classify(json: unknown, env: ClassifyEnv): Promise<Item[]>
     const members = batchOf(json.object);
     if (members !== null) {
       if (members.length === 0) return [{ skipped: skip('announce.empty') }];
-      return Promise.all(members.slice(0, maxBatch).map((member) => classifyOne({ ...json, object: member }, env, 0)));
+      // A member that cannot be read is left out with its reason; the others are still applied.
+      return Promise.all(
+        members.slice(0, maxBatch).map((member) =>
+          classifyOne({ ...json, object: member }, env, 0).catch((error: unknown) => {
+            if (error instanceof MappingError) return { failed: error.message };
+            throw error;
+          }),
+        ),
+      );
     }
   }
   return [await classifyOne(json, env, 0)];

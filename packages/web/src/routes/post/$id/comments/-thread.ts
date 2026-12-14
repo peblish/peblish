@@ -40,8 +40,8 @@ export type ThreadData = {
   actions: { community: ActorRef; viewer: SlotViewer } | null;
   /** For a moderator: the removed comments, with the modlog reason. */
   removals: { id: Uuid; handle: string; reason: string | null }[];
-  /** The focus comment's Markdown, when the viewer wrote it and can still edit it. */
-  own: { id: Uuid; bodyMd: string } | null;
+  /** The Markdown of the viewer's own live comments on the page, by id: what their Edit opens with. */
+  own: Record<Uuid, string>;
   /** The viewer's previous visit to the thread, null on a first one, and how many comments are new since (core visits.ts). */
   previousVisitAt: string | null;
   newCount: number;
@@ -61,14 +61,25 @@ export const requestedSort = (): ThreadSort => parseSort(URL.parse(getRequest().
 /** The `after` cursor of the page being requested, in the same way. */
 export const requestedAfter = (): string | null => URL.parse(getRequest().url)?.searchParams.get('after') ?? null;
 
-function render(renderer: MarkdownRenderer, { view, body }: ThreadComment): CommentView {
+/**
+ * A comment rendered for `viewerId`: its text as HTML, `mine` on the viewer's own (a tombstone of theirs too, which goes
+ * without its author all the same: the flag is all it says), and the removal's reason where core gave one (its author
+ * and the moderators).
+ */
+function render(
+  renderer: MarkdownRenderer,
+  { view, body, removal }: ThreadComment,
+  viewerId: Uuid | null,
+  moderator: boolean,
+): CommentView {
   const contentHtml =
     body?.kind === 'markdown'
       ? renderer.render(body.source, { idPrefix: view.id, content: { kind: 'comment', id: view.id, apId: view.apId } }).html
       : body
         ? renderer.sanitize(body.html, { baseUrl: body.baseUrl, content: { kind: 'comment', id: view.id, apId: view.apId } }).html
         : null;
-  return { ...view, contentHtml };
+  const mine = viewerId !== null && view.author.id === viewerId;
+  return { ...view, contentHtml, ...(mine && { mine }), ...(removal && (mine || moderator) && { removalReason: removal.reason }) };
 }
 
 function replyState(page: PostPage, session: { view: SessionView } | null): ThreadData['reply'] {
@@ -109,30 +120,38 @@ export function threadData(options: {
 }): ThreadData {
   const { page, session, renderer, after, thread } = options;
   const viewer: Viewer = session ? { actorId: session.view.actorId, siteRole: session.view.siteRole } : null;
-  const focused = thread.focus ? thread.comments.find(({ view }) => view.id === thread.focus?.id) : undefined;
-  const mine = focused && viewer?.actorId === focused.view.author.id && !focused.view.deleted && !focused.view.removed;
+  const viewerId = viewer?.actorId ?? null;
   return {
     postId: page.view.id,
     postAuthorId: authorShown(page, viewer?.actorId ?? null) ? page.view.author.id : null,
     sort: thread.sort,
     after,
     // A tombstone goes without its author, address and text, but to the community's staff, who act on it (restore, ban).
-    comments: thread.comments.map((comment) => commentForViewer(render(renderer, comment), page.moderator)),
+    comments: thread.comments.map((comment) => commentForViewer(render(renderer, comment, viewerId, page.moderator), page.moderator)),
     now: new Date().toISOString(),
     focus: thread.focus,
     next: thread.next,
     reply: replyState(page, session),
-    viewerId: viewer?.actorId ?? null,
+    viewerId,
     actions: viewer
       ? {
           community: page.view.community,
           viewer: { actorId: viewer.actorId, moderator: page.moderator, admin: viewer.siteRole === 'admin' },
         }
       : null,
-    removals: thread.comments.flatMap(({ view, removal }) =>
-      removal ? [{ id: view.id, handle: view.author.handle, reason: removal.reason }] : [],
+    // Core tells a removed comment's author the reason too; the list of removals, with their authors, is the moderators'.
+    removals: page.moderator
+      ? thread.comments.flatMap(({ view, removal }) =>
+          removal ? [{ id: view.id, handle: view.author.handle, reason: removal.reason }] : [],
+        )
+      : [],
+    own: Object.fromEntries(
+      thread.comments.flatMap(({ view, body }) =>
+        viewerId !== null && view.author.id === viewerId && !view.deleted && !view.removed && body?.kind === 'markdown'
+          ? [[view.id, body.source]]
+          : [],
+      ),
     ),
-    own: mine && focused.body?.kind === 'markdown' ? { id: focused.view.id, bodyMd: focused.body.source } : null,
     previousVisitAt: thread.previousVisitAt,
     newCount: thread.newCount,
   };

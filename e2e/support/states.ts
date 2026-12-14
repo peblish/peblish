@@ -50,7 +50,7 @@ const controls =
 const formControls = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), select, textarea, form button';
 
 /** Waits for every animation that ends (a pending spinner's never does). */
-const settle = (page: Page) =>
+export const settle = (page: Page) =>
   page.evaluate(() =>
     Promise.allSettled(
       document

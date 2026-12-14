@@ -7,7 +7,7 @@ import { translatePlural } from '../../../../i18n/translate.ts';
 import { useTranslate } from '../../../../i18n/use-translate.ts';
 import { communityPath } from '../../../../shell/paths.ts';
 import type { QueueView } from '../-href.ts';
-import { QueueTable } from './queue.tsx';
+import { QueueList } from './queue.tsx';
 
 /** The words for a community's count under each tab: what its groups are there. */
 const countKey = {
@@ -21,11 +21,11 @@ const countKey = {
 /**
  * The queue by community (Commons' moderation queue): one section per community, named by its
  * heading (the community's name, a link to it, and how many groups it holds under this tab in all),
- * over the queue's own table of its rows on this page. A community with nothing waiting says so.
+ * over the queue's own list of its rows on this page. A community with nothing waiting says so.
  * The admins' own reports (people, and the admins-only categories) are one section with no
- * community, which only an admin is ever sent. Each table's scrolling card is a region, so each is
- * named for its community by handle ("Reports in !art"), which no two communities share, and the
- * admins' one apart from its section's heading.
+ * community, which only an admin is ever sent. Each list is named for its community by handle
+ * ("Reports in !art"), which no two communities share, and the admins' one apart from its
+ * section's heading.
  */
 export function QueueGroups({
   groups,
@@ -71,7 +71,7 @@ export function QueueGroups({
               </Text>
             </div>
             {group.rows.length > 0 ? (
-              <QueueTable
+              <QueueList
                 groups={group.rows}
                 tab={tab}
                 admin={admin}

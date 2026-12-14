@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { headedPage } from '../support/headed-page.ts';
 import { recordConsole } from '../support/route-marker.ts';
 
 // The bar's title shows once the page's h1 has scrolled under it (useHeadingInView, shell/view-header.tsx),
@@ -8,6 +9,7 @@ import { recordConsole } from '../support/route-marker.ts';
 test.use({ viewport: { width: 1280, height: 400 } });
 
 test('a page that hydrates with its bar scrolled out of the window still hydrates cleanly', async ({ page }) => {
+  const path = await headedPage(page.request);
   // A document longer than the frame, without a change to the page's markup, so hydration sees the server's.
   await page.addInitScript(() => {
     const sheet = new CSSStyleSheet();
@@ -22,7 +24,7 @@ test('a page that hydrates with its bar scrolled out of the window still hydrate
     if (route.request().resourceType() === 'script') await gate;
     await route.fallback();
   });
-  await page.goto('/about', { waitUntil: 'commit' });
+  await page.goto(path, { waitUntil: 'commit' });
   await page.locator('#pb-main main h1').waitFor();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const bar = page.locator('#pb-main > .pb-frame-vh');
@@ -39,6 +41,7 @@ test('a page that hydrates with its bar scrolled out of the window still hydrate
 });
 
 test('once the bar is back in the window, a heading under it gives the bar its name', async ({ page }) => {
+  const path = await headedPage(page.request);
   await page.addInitScript(() => {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync('body::after { content: ""; display: block; block-size: 300vh; }');
@@ -51,7 +54,7 @@ test('once the bar is back in the window, a heading under it gives the bar its n
     if (route.request().resourceType() === 'script') await gate;
     await route.fallback();
   });
-  await page.goto('/about', { waitUntil: 'commit' });
+  await page.goto(path, { waitUntil: 'commit' });
   await page.locator('#pb-main main h1').waitFor();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   release();
@@ -61,11 +64,15 @@ test('once the bar is back in the window, a heading under it gives the bar its n
   // Back where the bar sticks, with the heading's foot under the bar's lower edge though still in the window.
   const bar = page.locator('#pb-main > .pb-frame-vh');
   await page.evaluate(() => window.scrollTo(0, 0));
-  const { heading, edge } = await page.evaluate(() => ({
-    heading: document.querySelector('#pb-main main h1')!.getBoundingClientRect().bottom,
-    edge: document.querySelector('#pb-main > .pb-frame-vh')!.getBoundingClientRect().bottom,
-  }));
-  await page.evaluate((y) => window.scrollTo(0, y), Math.ceil(heading - edge + 8));
+  // The edge where the bar sticks (it moves up to there as the site banner above it scrolls away).
+  const { heading, stuck } = await page.evaluate(() => {
+    const bar = document.querySelector<HTMLElement>('#pb-main > .pb-frame-vh')!;
+    return {
+      heading: document.querySelector('#pb-main main h1')!.getBoundingClientRect().bottom,
+      stuck: parseFloat(getComputedStyle(bar).top) + bar.getBoundingClientRect().height,
+    };
+  });
+  await page.evaluate((y) => window.scrollTo(0, y), Math.ceil(heading - stuck + 8));
   const now = await page.evaluate(() => ({
     heading: document.querySelector('#pb-main main h1')!.getBoundingClientRect().bottom,
     edge: document.querySelector('#pb-main > .pb-frame-vh')!.getBoundingClientRect().bottom,

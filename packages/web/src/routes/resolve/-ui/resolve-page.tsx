@@ -14,6 +14,7 @@ import type { MessageKey } from '../../../i18n/translate.ts';
 import { openInRouter } from '../../../shell/client-links.ts';
 import { useRouteHydrated } from '../../../shell/hydration.ts';
 import { directoryPaths } from '../../../shell/paths.ts';
+import { PageHeader } from '../../../shell/view-header.tsx';
 
 // /resolve after directory-table.html, in Mux UI: one field for a handle or a link. A GET only shows the
 // form (?q= prefills it); the POST does the finding. Without script the answer is a 303 to the
@@ -35,11 +36,7 @@ export function ResolvePage({ signedIn, q, error: initial }: { signedIn: boolean
   useRouteHydrated();
   return (
     <main className="pb-page dir">
-      <div className="dir-toolbar">
-        <Text as="h1" variant="heading" size="sm">
-          {t('directory', 'resolve.title')}
-        </Text>
-      </div>
+      <PageHeader title={t('directory', 'resolve.title')} />
       {signedIn ? (
         <ResolveForm q={q} initial={asResolveError(initial)} />
       ) : (

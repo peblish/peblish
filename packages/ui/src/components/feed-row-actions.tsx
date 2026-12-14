@@ -33,7 +33,7 @@ export interface FeedRowSave {
  * stop per row, by keyboard and by touch, as a comment's is. The trigger needs scripts: disabled until the
  * page has hydrated. Until then, and with scripts off, a `save` with a `form` takes the trigger's place as
  * a one-button form (a bookmark named by the post), so the row can still be saved. Both are Mux's small
- * icon-only buttons.
+ * icon-only buttons, Share's size.
  */
 export function FeedRowActions({
   labels,

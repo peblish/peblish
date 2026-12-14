@@ -18,6 +18,7 @@ import { seedActor, seedInstance } from './seed.ts';
 //   node packages/core/src/testing/seed-b2.ts remote-media <true|false>
 //   node packages/core/src/testing/seed-b2.ts remote-image-post <remote image url>
 //   node packages/core/src/testing/seed-b2.ts sensitive-thumbnail-post <remote image url>
+//   node packages/core/src/testing/seed-b2.ts peer-image-post <remote image url> <new|quarantined>
 // Each prints one JSON value. Test code only.
 
 /** The signed /media/proxy path the instance would put in a page for `url`. */
@@ -89,6 +90,35 @@ export async function seedSensitiveThumbnailPost(imageUrl: string) {
   };
 }
 
+/**
+ * A public post from a new peer (no controls row) or one whose media an admin quarantined, with a
+ * remote thumbnail, and the proxy path a page would show for it (signed for the post, the peer
+ * its supplier). Names are unique per call.
+ */
+export async function seedPeerImagePost(imageUrl: string, media: 'new' | 'quarantined') {
+  const suffix = randomBytes(3).toString('hex');
+  const remote = await seedInstance(`peer-${media}-${suffix}.test`, false);
+  if (media === 'quarantined') await writer().insert(peerControls).values({ instanceId: remote.id, media: 'quarantined' });
+  const author = await seedActor(remote, 'Person', `peer_author_${suffix}`);
+  const community = await seedActor(remote, 'Group', `peer_${suffix}`);
+  const id = uuidv7();
+  await writer()
+    .insert(posts)
+    .values({
+      id,
+      apId: `${remote.origin}/post/${suffix}`,
+      local: false,
+      instanceId: remote.id,
+      authorId: author.id,
+      communityId: community.id,
+      title: `Peer picture ${suffix}`,
+      thumbnailUrl: imageUrl,
+      publishedAt: new Date(),
+    });
+  const path = proxyUrlBuilder(await mediaProxyKey())(imageUrl, { kind: 'post', id, supplier: remote.domain });
+  return { postId: id, path };
+}
+
 if (import.meta.main) {
   try {
     const [command, value] = process.argv.slice(2);
@@ -98,9 +128,11 @@ if (import.meta.main) {
       console.log(JSON.stringify(value === 'true'));
     } else if (command === 'remote-image-post' && value) console.log(JSON.stringify(await seedRemoteImagePost(value)));
     else if (command === 'sensitive-thumbnail-post' && value) console.log(JSON.stringify(await seedSensitiveThumbnailPost(value)));
+    else if (command === 'peer-image-post' && value && (process.argv[4] === 'new' || process.argv[4] === 'quarantined'))
+      console.log(JSON.stringify(await seedPeerImagePost(value, process.argv[4])));
     else
       throw new Error(
-        'usage: node packages/core/src/testing/seed-b2.ts proxy-path <url> | remote-media <true|false> | remote-image-post <url> | sensitive-thumbnail-post <url>',
+        'usage: node packages/core/src/testing/seed-b2.ts proxy-path <url> | remote-media <true|false> | remote-image-post <url> | sensitive-thumbnail-post <url> | peer-image-post <url> <new|quarantined>',
       );
   } finally {
     await closePools();

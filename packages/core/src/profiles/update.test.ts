@@ -59,6 +59,8 @@ describe('updateProfile', () => {
     const mine = person(w.alice.id);
     expect(await updateProfileAs(mine, w.alice.id, { displayName: 'x'.repeat(101) })).toEqual({ ok: false, reason: 'profile.invalid' });
     expect(await updateProfileAs(mine, w.alice.id, { bio: 'x'.repeat(2_001) })).toEqual({ ok: false, reason: 'profile.invalid' });
+    // Text Postgres cannot store is refused before the write, not failed by it.
+    expect(await updateProfileAs(mine, w.alice.id, { bio: 'tea\u0000time' })).toEqual({ ok: false, reason: 'profile.invalid' });
     expect(await updateProfileAs(mine, w.alice.id, { displayName: 'x'.repeat(100), bio: 'x'.repeat(2_000) })).toMatchObject({ ok: true });
     expect(await updateProfileAs({ kind: 'anonymous' }, w.alice.id, {})).toEqual({ ok: false, reason: 'auth.required' });
     expect(await updateProfileAs(person(w.bob.id), w.alice.id, { bio: 'hi' })).toEqual({ ok: false, reason: 'profile.not_own' });

@@ -3,7 +3,7 @@ import { globSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { BlockedDestinationError, createSafeFetch, FetchTimeoutError, safeFetch, type SafeFetchInit } from './fetch.ts';
 import { isPublicAddress } from './public-address.ts';
 
@@ -203,6 +203,23 @@ test('a server that never answers, or stalls inside the body, times out', async 
   await expect(slow('/silent')).rejects.toBeInstanceOf(FetchTimeoutError);
   await expect(slow('/stalls')).rejects.toBeInstanceOf(FetchTimeoutError);
   expect(Date.now() - started).toBeLessThan(1_500);
+});
+
+test("the caller's signal stops the request, connection included, and is not reported as a timeout", async () => {
+  let closed = false;
+  const { port } = await pair((req, res) => {
+    res.on('close', () => (closed = true));
+    res.write('start');
+  });
+  const controller = new AbortController();
+  const request = fetcher(`http://open.test:${port}/stalls`, init({ signal: controller.signal }));
+  await new Promise((done) => setTimeout(done, 50));
+  controller.abort();
+  const error: unknown = await request.catch((reason: unknown) => reason);
+  expect(error).not.toBeInstanceOf(FetchTimeoutError);
+  expect(error).toBe(controller.signal.reason);
+  // The server sees the connection go.
+  await vi.waitFor(() => expect(closed).toBe(true));
 });
 
 /**

@@ -7,9 +7,12 @@ import { modlog } from '../db/tables/moderation.ts';
 import { siteSettings } from '../db/tables/site.ts';
 import { writer } from '../db/write.ts';
 import { pageRevisions, pages } from '../pages/tables.ts';
+import { localInstance } from '../db/local-instance.ts';
 import { PASSWORD, seedAccount, seedTwoFactor } from './seed-a.ts';
+import { seedModerator, seedPost } from './seed-az.ts';
+import { seedActor } from './seed.ts';
 
-// Lane ADM's seed, a CLI for the e2e run (`node packages/core/src/testing/seed-adm.ts e2e | e2e-pages | e2e-switches`).
+// Lane ADM's seed, a CLI for the e2e run (`node packages/core/src/testing/seed-adm.ts e2e | e2e-pages | e2e-switches | e2e-google | e2e-custom-code`).
 // Test code only.
 
 /** The settings the Settings spec saves, and those the Pages spec fills: back to their contract defaults (a missing row is the default). */
@@ -62,6 +65,37 @@ export async function seedAdmMember() {
   return { name, password: PASSWORD };
 }
 
+/** Custom code's rows (settings/custom-code.ts): gone, as on an instance that never had any. */
+const resetCustomCode = () => resetSettings(['custom.header', 'custom.footer', 'custom.css']);
+
+/**
+ * For the custom code spec: its admin, a moderator of a fresh community who is no admin, a member who wrote a post
+ * in that community, and the post, under this run's own names; custom code cleared.
+ */
+async function seedCustomCode() {
+  await resetCustomCode();
+  const suffix = Math.random().toString(36).slice(2, 8);
+  const here = await localInstance(db());
+  const instance = { ...here, domain: new URL(here.origin).host, local: true };
+  const moderator = await seedAccount(`code_mod_${suffix}`);
+  const author = await seedAccount(`code_author_${suffix}`);
+  const community = await seedActor(instance, 'Group', `code_${suffix}`);
+  await seedModerator(community, { id: moderator.actorId });
+  const post = await seedPost(
+    instance,
+    community,
+    { id: author.actorId },
+    { title: `Custom code ${suffix}`, bodyMd: 'Body', contentHtml: '<p>Body</p>' },
+  );
+  return {
+    admin: await seedAdmin('adm_code_admin', 'peblish-e2e-adm-code-secret-0001'),
+    moderator: { name: moderator.name, password: PASSWORD },
+    member: { name: author.name, password: PASSWORD },
+    community: { handle: community.name },
+    post: { id: post.id },
+  };
+}
+
 /** The changes each settings.update modlog row recorded, oldest first, with whether the row is public. */
 export async function settingsLog() {
   const rows = await db()
@@ -88,8 +122,29 @@ if (import.meta.main) {
       );
     } else if (command === 'e2e-switches') {
       console.log(JSON.stringify({ admin: await seedAdmin('adm_switch_admin', 'peblish-e2e-adm-switch-secret-01') }));
+    } else if (command === 'e2e-google') {
+      // Google sign-in as a fresh instance has it: not set up (identity/google-config.ts keeps it in this one row).
+      await resetSettings(['google.sign_in']);
+      console.log(JSON.stringify({ admin: await seedAdmin('adm_google_admin', 'peblish-e2e-adm-google-secret-01') }));
+    } else if (command === 'google-reset') {
+      await resetSettings(['google.sign_in']);
+      console.log('{}');
+    } else if (command === 'e2e-custom-code') console.log(JSON.stringify(await seedCustomCode()));
+    else if (command === 'custom-code-set') {
+      // Each field as an admin saved it (no modlog row: test setup), from a JSON object of field to text.
+      const code = JSON.parse(process.argv[3] ?? '{}') as Record<string, string>;
+      await resetCustomCode();
+      const rows = Object.entries(code).map(([field, text]) => ({ key: `custom.${field}`, value: text }));
+      if (rows.length > 0) await writer().insert(siteSettings).values(rows);
+      console.log('{}');
+    } else if (command === 'custom-code-reset') {
+      await resetCustomCode();
+      console.log('{}');
     } else if (command === 'settings-log') console.log(JSON.stringify(await settingsLog()));
-    else throw new Error('usage: node packages/core/src/testing/seed-adm.ts e2e | e2e-pages | e2e-switches | settings-log');
+    else
+      throw new Error(
+        'usage: node packages/core/src/testing/seed-adm.ts e2e | e2e-pages | e2e-switches | e2e-google | google-reset | e2e-custom-code | custom-code-set <json> | custom-code-reset | settings-log',
+      );
   } finally {
     await closePools();
   }

@@ -20,7 +20,7 @@ test.afterAll(async () => page.context().close());
 
 /** What the modlog recorded for settings so far, as the seed reads it. */
 const settingsLog = () => seedAdm('settings-log') as { changes: Record<string, { before: unknown; after: unknown }>; public: boolean }[];
-// Core's kill-switches.test.ts flips all six switches through the real mutation and its readers.
+// Core's kill-switches.test.ts flips the switches through the real mutation and its readers.
 const switches = [
   ['registration.enabled', 'Registration', 'Pause registration', 'Resume registration'],
   ['posting.enabled', 'Posting', 'Pause posting', 'Resume posting'],
@@ -94,6 +94,29 @@ test('Image uploads: turning them on is marked On, turning them off again is mar
   await page.waitForURL(/saved=/);
   await expect(row().getByRole('status')).toHaveText('Paused');
   await expect(row().getByRole('button', { name: 'Turn uploads on' })).toBeVisible();
+});
+
+test('API: turning it on is marked On, turning it off again is marked Paused, and both are logged', async () => {
+  const row = () => page.locator('[data-switch="api.enabled"]');
+  const own = () => settingsLog().filter(({ changes }) => 'api.enabled' in changes);
+  const before = own().length;
+  await gotoHydrated(page, '/admin/settings');
+  await row().getByRole('button', { name: 'Turn the API on' }).click();
+  try {
+    await page.waitForURL(/saved=/);
+    await expect(row().getByText('On', { exact: true })).toBeVisible();
+  } finally {
+    // The API is off by default: put it back before anything else.
+    if (await row().getByRole('button', { name: 'Turn the API off' }).isVisible())
+      await row().getByRole('button', { name: 'Turn the API off' }).click();
+  }
+  await page.waitForURL(/saved=/);
+  await expect(row().getByRole('status')).toHaveText('Paused');
+  await expect(row().getByRole('button', { name: 'Turn the API on' })).toBeVisible();
+  expect(own().slice(before)).toEqual([
+    { changes: { 'api.enabled': { before: false, after: true } }, public: false },
+    { changes: { 'api.enabled': { before: true, after: false } }, public: false },
+  ]);
 });
 
 test('with scripts off a switch posts plainly, and the row shows the stored state each time', async ({ browser }) => {

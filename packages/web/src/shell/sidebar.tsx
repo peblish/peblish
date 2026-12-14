@@ -5,8 +5,6 @@ import {
   ClipboardListIcon,
   CompassIcon,
   FileTextIcon,
-  FlameIcon,
-  GlobeIcon,
   HeartHandshakeIcon,
   HouseIcon,
   InfoIcon,
@@ -14,6 +12,7 @@ import {
   MapPinIcon,
   NetworkIcon,
   ShieldIcon,
+  UserCheckIcon,
   type IconProps,
 } from '@peblish/ui/components/icons';
 import { Menu } from '@peblish/ui/components/menu';
@@ -41,7 +40,9 @@ export type SitePage = { href: string; label: string; icon: ComponentType<IconPr
 /**
  * Folded into the icon rail, the site's pages are one menu at the rail's foot (Mux's Sidebar.Footer, which
  * stays in view while the rail scrolls), named by the site and by a tooltip, as Commons has it, rather than
- * four more icons. With scripts off the menu cannot open, so shell.css shows the section in the rail instead.
+ * four more icons. It is rendered with the column's list, open or folded, so it can fade in and out as the
+ * sidebar folds; shell.css shows it only in the rail. With scripts off the menu cannot open, so shell.css
+ * shows the section in the rail instead.
  */
 export function SiteMenu({ siteName, pages }: { siteName: string; pages: readonly SitePage[] }) {
   const router = useRouter();
@@ -79,7 +80,7 @@ export function SiteMenu({ siteName, pages }: { siteName: string; pages: readonl
  * viewer's communities (a signed-out visitor's: the local ones; sidebar-communities.tsx), then the directory; and
  * the site's own pages under the site's name. Mux's NavList names the landmark (`navLabel`). The shell
  * renders it in the column, where its sections fold (`foldable`, remembered in this browser) and, folded
- * into the rail (`folded`), the site's pages move to the foot menu; and in the phone drawer, where `extra`
+ * into the rail, the site's pages move to the foot menu; and in the phone drawer, where `extra`
  * adds the account's section and nothing folds, as Commons has it. Each marks the current page itself.
  */
 export function Navigation({
@@ -88,14 +89,12 @@ export function Navigation({
   pathname,
   extra,
   foldable = false,
-  folded = false,
 }: {
   session: SessionView | null;
   shell: ShellData;
   pathname: string;
   extra?: ReactNode;
   foldable?: boolean;
-  folded?: boolean;
 }) {
   const { t } = useTranslate();
   const folds = useSectionFolds();
@@ -129,10 +128,9 @@ export function Navigation({
   return (
     <>
       <Sidebar.NavList className="pb-nav" navLabel={t('shell', 'nav.label')}>
-        {session && item(feedPaths.subscribed, t('shell', 'feed.subscribed'), HouseIcon)}
+        {item(feedPaths.home, t('shell', 'feed.home'), HouseIcon)}
+        {session && item(feedPaths.subscribed, t('shell', 'feed.subscribed'), UserCheckIcon)}
         {item(feedPaths.local, t('shell', 'feed.local'), MapPinIcon)}
-        {item(feedPaths.all, t('shell', 'feed.all'), GlobeIcon)}
-        {item(feedPaths.popular, t('shell', 'feed.popular'), FlameIcon)}
         {session && shell.moderating > 0 && item(feedPaths.moderating, t('shell', 'feed.moderating'), ShieldIcon)}
         {session && item(savedPath, t('saves', 'nav'), BookmarkIcon)}
         {shell.reportCount !== null && (
@@ -149,7 +147,7 @@ export function Navigation({
         </Sidebar.Section>
         {extra}
       </Sidebar.NavList>
-      {folded && <SiteMenu siteName={shell.siteName} pages={sitePages} />}
+      {foldable && <SiteMenu siteName={shell.siteName} pages={sitePages} />}
     </>
   );
 }

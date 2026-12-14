@@ -1,5 +1,5 @@
-import type { Principal } from '@peblish/schema/authz';
-import { eq, sql } from 'drizzle-orm';
+import type { ActingPrincipal, Principal } from '@peblish/schema/authz';
+import { and, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { authorize } from '../authz/authorize.ts';
 import { db } from '../db/read.ts';
@@ -36,6 +36,16 @@ const draft = {
   bodyMd: 'Run by {{OPERATOR_NAME}} at {{POSTAL_ADDRESS}}, {{JURISDICTION}}. Write to {{CONTACT_EMAIL}}. Effective {{EFFECTIVE_DATE}}.',
 };
 const rules = { slug: 'rules', language: 'en' };
+
+/** The admin reads' values for an admin with two-factor; a refusal fails the test. */
+const value = <T extends object>(result: ({ ok: true } & T) | { ok: false; reason: string }): T => {
+  if (!result.ok) throw new Error(`refused: ${result.reason}`);
+  return result;
+};
+const draftOf = async (admin: ActingPrincipal, slug: string, language: string) => value(await readDraft(admin, slug, language)).draft;
+const tokensOf = async (admin: ActingPrincipal, slug: string, language: string) =>
+  value(await unresolvedTokens(admin, slug, language)).unresolved;
+const pagesOf = async (admin: ActingPrincipal) => value(await listPages(admin)).pages;
 
 async function fill(admin: Principal) {
   const result = await updateSettingsAs(admin, operator);
@@ -91,7 +101,11 @@ describe('page policies', () => {
     await expect(publishPage(grants.publish, undefined)).rejects.toThrowError(new Refused('page.publish', 'auth.admin_required'));
     await expect(unpublishPage(grants.unpublish, undefined)).rejects.toThrowError(new Refused('page.unpublish', 'auth.admin_required'));
     expect(await writeCounts()).toEqual(before);
-    expect((await readDraft('rules', 'en'))?.title).toBe('Community rules');
+    const [stored] = await db()
+      .select({ title: pages.title })
+      .from(pages)
+      .where(and(eq(pages.slug, 'rules'), eq(pages.language, 'en')));
+    expect(stored?.title).toBe('Community rules');
   });
 });
 
@@ -100,11 +114,13 @@ describe('savePage', () => {
     const { admin, people } = await world();
     expect(await savePageAs(admin, rules, draft)).toEqual({ ok: true, saved: true });
     expect(await savePageAs(admin, { slug: 'rules', language: 'de' }, { title: 'Regeln', bodyMd: '' })).toEqual({ ok: true, saved: true });
-    expect(await readDraft('rules', 'de')).toMatchObject({ title: 'Regeln', bodyMd: '' });
+    expect(await draftOf(admin, 'rules', 'de')).toMatchObject({ title: 'Regeln', bodyMd: '' });
     for (const bad of [
       { title: '', bodyMd: 'x' },
       { title: 'x'.repeat(121), bodyMd: 'x' },
       { title: 'x', bodyMd: 'y'.repeat(50_001) },
+      { title: 'Rul\u0000es', bodyMd: 'x' },
+      { title: 'x', bodyMd: 'a\u0000b' },
     ])
       expect(await savePageAs(admin, rules, bad)).toEqual({ ok: false, reason: 'page.invalid' });
     expect(await db().select().from(modlog)).toEqual([]);
@@ -142,7 +158,7 @@ describe('publishPage', () => {
     });
     expect(revision?.bodyMd).not.toMatch(/\{\{/);
     // The draft keeps its tokens; only the revision is filled.
-    expect((await readDraft('rules', 'en'))?.bodyMd).toBe(draft.bodyMd);
+    expect((await draftOf(admin, 'rules', 'en'))?.bodyMd).toBe(draft.bodyMd);
     const [row] = await db().select({ revision: pages.publishedRevision }).from(pages);
     expect(row?.revision).toBe(result.revisionId);
     const entries = await db().select().from(modlog).where(eq(modlog.action, 'page.publish'));
@@ -193,12 +209,12 @@ describe('publishPage', () => {
     await updateSettingsAs(admin, { ...operator, 'operator.name': '{{CONTACT_EMAIL}}' });
     await saved(admin);
     expect(await publishPageAs(admin, rules)).toEqual({ ok: false, reason: 'page.unresolved_tokens' });
-    expect(await unresolvedTokens('rules', 'en')).toEqual(['{{CONTACT_EMAIL}}']);
+    expect(await tokensOf(admin, 'rules', 'en')).toEqual(['{{CONTACT_EMAIL}}']);
     // Half a token in a value, completed by the draft's text beside it.
     await updateSettingsAs(admin, { 'operator.name': 'Op {{DMCA' });
     await saved(admin, rules, { title: 'Rules', bodyMd: '{{OPERATOR_NAME}}_AGENT}} runs this.' });
     expect(await publishPageAs(admin, rules)).toEqual({ ok: false, reason: 'page.unresolved_tokens' });
-    expect(await unresolvedTokens('rules', 'en')).toEqual(['{{DMCA_AGENT}}']);
+    expect(await tokensOf(admin, 'rules', 'en')).toEqual(['{{DMCA_AGENT}}']);
     expect(await db().select().from(pageRevisions)).toEqual([]);
     expect(await publishedPages('en')).toEqual([]);
   });
@@ -213,11 +229,11 @@ describe('publishPage', () => {
     expect(first?.title).toBe('Community rules');
     await saved(admin, rules, { title: 'Rules, edited', bodyMd: 'New text for {{OPERATOR_NAME}}.' });
     expect(await live()).toEqual(first);
-    expect((await listPages()).find((row) => row.slug === 'rules' && row.language === 'en')?.status).toBe('changed');
+    expect((await pagesOf(admin)).find((row) => row.slug === 'rules' && row.language === 'en')?.status).toBe('changed');
     await publishPageAs(admin, rules);
     expect(await live()).toMatchObject({ title: 'Rules, edited', bodyMd: 'New text for Test Operator.' });
     expect(await db().select().from(pageRevisions)).toHaveLength(2);
-    expect((await listPages()).find((row) => row.slug === 'rules' && row.language === 'en')?.status).toBe('published');
+    expect((await pagesOf(admin)).find((row) => row.slug === 'rules' && row.language === 'en')?.status).toBe('published');
   });
 
   test('a missing draft is target.not_found', async () => {
@@ -235,9 +251,9 @@ describe('unpublishPage', () => {
     await publishPageAs(admin, rules);
     expect(await unpublishPageAs(admin, rules)).toEqual({ ok: true });
     expect(await readPublishedPage('rules', 'en')).toBeNull();
-    expect(await readDraft('rules', 'en')).not.toBeNull();
+    expect(await draftOf(admin, 'rules', 'en')).not.toBeNull();
     expect(await db().select().from(pageRevisions)).toHaveLength(1);
-    expect((await listPages()).find((row) => row.slug === 'rules' && row.language === 'en')?.status).toBe('draft');
+    expect((await pagesOf(admin)).find((row) => row.slug === 'rules' && row.language === 'en')?.status).toBe('draft');
     expect(
       await db().select({ action: modlog.action, actorId: modlog.actorId }).from(modlog).where(eq(modlog.action, 'page.unpublish')),
     ).toEqual([{ action: 'page.unpublish', actorId: people.admin.id }]);
@@ -275,11 +291,11 @@ describe('seedShippedPages', () => {
     expect(await seedShippedPages(admin, shipped)).toEqual({ ok: true, added: 2 });
     await saved(admin, rules, { title: 'My rules', bodyMd: 'Edited by the admin.' });
     expect(await seedShippedPages(admin, shipped)).toEqual({ ok: true, added: 0 });
-    expect(await readDraft('rules', 'en')).toMatchObject({ title: 'My rules', bodyMd: 'Edited by the admin.' });
-    expect(await readDraft('terms', 'en')).toMatchObject({ title: 'Terms' });
+    expect(await draftOf(admin, 'rules', 'en')).toMatchObject({ title: 'My rules', bodyMd: 'Edited by the admin.' });
+    expect(await draftOf(admin, 'terms', 'en')).toMatchObject({ title: 'Terms' });
     await writer().delete(pages).where(eq(pages.slug, 'terms'));
     expect(await seedShippedPages(admin, shipped)).toEqual({ ok: true, added: 1 });
-    expect(await readDraft('rules', 'en')).toMatchObject({ title: 'My rules' });
+    expect(await draftOf(admin, 'rules', 'en')).toMatchObject({ title: 'My rules' });
   });
 
   test('is refused for anyone but an admin with two-factor, and adds nothing', async () => {
@@ -360,9 +376,9 @@ describe('unresolvedTokens', () => {
   test('names what a publish would still find to fill, and nothing once the details are in', async () => {
     const { admin } = await world();
     await saved(admin, rules, { title: 'Rules', bodyMd: '{{OPERATOR_NAME}} {{DMCA_AGENT_NAME}} {{CONTACT_EMAIL}}' });
-    expect(await unresolvedTokens('rules', 'en')).toEqual(['{{OPERATOR_NAME}}', '{{DMCA_AGENT_NAME}}', '{{CONTACT_EMAIL}}']);
+    expect(await tokensOf(admin, 'rules', 'en')).toEqual(['{{OPERATOR_NAME}}', '{{DMCA_AGENT_NAME}}', '{{CONTACT_EMAIL}}']);
     await updateSettingsAs(admin, { 'operator.name': 'Op', 'contact.email': 'a@b.test' });
-    expect(await unresolvedTokens('rules', 'en')).toEqual(['{{DMCA_AGENT_NAME}}']);
-    expect(await unresolvedTokens('rules', 'de')).toEqual([]);
+    expect(await tokensOf(admin, 'rules', 'en')).toEqual(['{{DMCA_AGENT_NAME}}']);
+    expect(await tokensOf(admin, 'rules', 'de')).toEqual([]);
   });
 });

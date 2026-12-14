@@ -1,4 +1,5 @@
 import type { Principal } from '@peblish/schema/authz';
+import type { Uuid } from '@peblish/schema/ids';
 import { min } from 'drizzle-orm';
 import { authorize } from '../authz/authorize.ts';
 import { openGroup } from '../authz/actions/reports.ts';
@@ -10,7 +11,7 @@ import { refusedAsResult, type Result } from '../identity/result.ts';
 import { removeContent } from '../moderation/remove.ts';
 import { readSetting } from '../settings/read.ts';
 import type { ReportAudience, ReportCategory } from './categories.ts';
-import { createReport } from './create.ts';
+import { createReport, ReportInput } from './create.ts';
 import { routeReports } from './route.ts';
 import { resolveReports } from './resolve.ts';
 import { removalStatement } from './statement.ts';
@@ -22,8 +23,13 @@ import type { ReportGroupKey, ReportTarget } from './types.ts';
 /** `hosts` are the hosts the form named for forwarding; the report goes to no other (see createReport). */
 export type NewReport = { target: ReportTarget; category: ReportCategory; forward: boolean; details: string; hosts?: string[] };
 
-export async function createReportAs(principal: Principal, input: NewReport) {
+export async function createReportAs(
+  principal: Principal,
+  input: NewReport,
+): Promise<Result<{ id: Uuid; number: number; apId: string | null }>> {
   const { details, hosts, ...subject } = input;
+  // Details the database cannot store are refused before anything is asked.
+  if (!ReportInput.allows({ details, ...(hosts && { hosts }) })) return { ok: false, reason: 'report.reason_required' };
   const decision = await authorize('report.create', principal, subject);
   if (!decision.ok) return decision;
   return refusedAsResult(() => createReport(decision.grant, { details, ...(hosts && { hosts }) }));

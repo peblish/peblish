@@ -61,10 +61,14 @@ export const ModlogDetails = type({
    * writeModlog. Its instance vouches for the row as much as the actor's does.
    */
   'announcedBy?': 'string',
+  /** community.set_moderator: the role given, null when the person stopped moderating. Rows written before it was recorded have none. */
+  'role?': "'owner' | 'moderator' | null",
   /** community.update: the names of the fields the edit changed. */
   'fields?': 'string[]',
   /** settings.update: each changed key with its value before and after. */
   'changes?': type.Record('string', { before: 'unknown', after: 'unknown' }),
+  /** report.resolve: how the group of reports was closed. */
+  'resolution?': "'resolved' | 'dismissed' | 'removed'",
   /** page.publish: the page and the revision that went live. */
   'page?': { slug: 'string', language: 'string', revision: Uuid },
 });

@@ -1,0 +1,134 @@
+/* RecentPosts (recent-posts.tsx): a rail panel's list of posts, each row one link, a hairline between rows. */
+@layer app {
+  /* The rows' hover runs a little into the panel's padding, so their text keeps the panel's edge. */
+  .pb-recent {
+    display: grid;
+    margin: 0 calc(-1 * var(--muxui-semantic-layout-inset-small));
+    padding: 0;
+    list-style: none;
+  }
+
+  .pb-recent > li + li {
+    border-block-start: 1px solid var(--muxui-semantic-border-faint);
+  }
+
+  /* The meta line across the row, the picture beside the title and counts. */
+  .pb-recent__row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--muxui-semantic-layout-dense-gap) var(--muxui-semantic-layout-group-gap);
+    min-inline-size: 0;
+    padding: var(--muxui-semantic-layout-inset-small);
+    border-radius: var(--muxui-semantic-shape-option-radius);
+  }
+
+  .pb-recent__row:hover {
+    background: var(--muxui-semantic-surface-hover);
+  }
+
+  /* Inline, as a feed row's title link, so the title's two-line clamp holds (a Mux Link is an inline flexbox). */
+  .pb-recent__link {
+    display: inline;
+  }
+
+  /* The title's link covers the whole row, so a press anywhere on it opens the post (and its hover underlines the title). */
+  .pb-recent__link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  /* Inline, not a flexbox, so the handle stays one left-to-right run and a copy or the text read out has no break in
+     it. Its parts are inline blocks, each item centred on the line and spacing itself from the next. */
+  .pb-recent__meta {
+    display: block;
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+
+  .pb-recent__meta > *,
+  .pb-recent__community > *,
+  .pb-recent__community :is(.pb-handle__name, .pb-handle__host) {
+    vertical-align: middle;
+  }
+
+  .pb-recent__meta > :not(:last-child) {
+    margin-inline-end: var(--muxui-semantic-layout-tight-gap);
+  }
+
+  /* The handle ends with room for the age, which the age then draws back into: the line breaks as if the age were
+     part of the handle, so a handle too long for the line takes its age to the next line with its host, and the age
+     never starts a line by itself. 3.5em holds "· 11m". */
+  .pb-recent__meta > .pb-recent__community {
+    margin-inline-end: calc(var(--muxui-semantic-layout-tight-gap) + 3.5em); /* layout */
+  }
+
+  .pb-recent__community {
+    font-weight: var(--muxui-semantic-typography-strong-font-weight);
+  }
+
+  .pb-recent__community .pb-post__avatar {
+    margin-inline-end: var(--muxui-semantic-layout-dense-gap);
+  }
+
+  /* Each part on one line, cut with an ellipsis when it is wider than the tile. Only here is a host ever cut: the
+     link's title attribute (recent-posts.tsx) shows the whole handle on a hover anywhere on the row, and the text read
+     out is whole. The name keeps room for the avatar, so it stays on the first line; the host keeps room for the age,
+     so the host gives way and not the age. */
+  .pb-recent__community :is(.pb-handle__name, .pb-handle__host) {
+    display: inline-block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pb-recent__community .pb-handle__name {
+    max-inline-size: calc(100% - 1.25rem - var(--muxui-semantic-layout-dense-gap));
+  }
+
+  /* A local handle has no host to break before, so its name keeps room for the age as well. */
+  .pb-recent__community .pb-handle__name:last-child {
+    max-inline-size: calc(100% - 1.25rem - var(--muxui-semantic-layout-dense-gap) - var(--muxui-semantic-layout-tight-gap) - 3.5em);
+  }
+
+  .pb-recent__community .pb-handle__host {
+    max-inline-size: calc(100% - var(--muxui-semantic-layout-tight-gap) - 3.5em);
+  }
+
+  .pb-recent__when {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--muxui-semantic-layout-tight-gap);
+    margin-inline-start: -3.5em; /* layout */
+    white-space: nowrap;
+  }
+
+  .pb-recent__title {
+    display: -webkit-box;
+    grid-column: 1;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .pb-recent__counts {
+    grid-column: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pb-recent__thumb {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+    align-self: center;
+    inline-size: 3rem;
+    block-size: 3rem;
+  }
+
+  /* Its hover box lines up with the rows'. */
+  .pb-recent__more {
+    align-self: flex-start;
+    margin-inline-start: calc(-1 * var(--muxui-semantic-layout-inset-small));
+  }
+}

@@ -56,7 +56,7 @@ export function BlocksPage({ data, search }: { data: BlocksData; search: BlocksS
             role="status"
             action={
               <BlockForm kind={kind} fields={{ intent: 'remove', kind, target: data.just.id }}>
-                <Button type="submit" variant="ghost" size="sm">
+                <Button type="submit" variant="neutral" size="sm">
                   {t('blocks', 'just.undo')}
                 </Button>
               </BlockForm>

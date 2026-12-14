@@ -24,10 +24,12 @@ import { useTranslate } from '../../../../i18n/use-translate.ts';
 import { forbidden, formSession, pageSession, principalOf, readForm, sameOrigin } from '../../../../server/auth.ts';
 import { createMarkdownRenderer } from '../../../../server/markdown.ts';
 import { useRouteHydrated } from '../../../../shell/hydration.ts';
+import { readsOnly } from '../../../../shell/kept-pages.ts';
 import { SearchText } from '../../../auth/-route.ts';
 import { accessOf } from '../../settings/-access.ts';
 import { adminHead } from '../../settings/-head.ts';
 import { AdminPage, ownHeader } from '../../-page.tsx';
+import { adminPending } from '../../-pending.tsx';
 import { AccessNotice, SectionTitle } from '../../settings/-ui.tsx';
 import { StatusCell } from '../-status.tsx';
 import { input } from '../../../../server/input.ts';
@@ -54,8 +56,20 @@ const loadEditor = createServerFn({ method: 'GET' })
       setResponseStatus(403);
       return { access } as const;
     }
-    const [draft, rows, unresolved] = await Promise.all([readDraft(slug, language), listPages(), unresolvedTokens(slug, language)]);
-    const row = rows.find((candidate) => candidate.slug === slug && candidate.language === language);
+    const principal = principalOf(session.view);
+    const [read, listed, checked] = await Promise.all([
+      readDraft(principal, slug, language),
+      listPages(principal),
+      unresolvedTokens(principal, slug, language),
+    ]);
+    // Core checks admin standing again; a refusal here (two-factor turned off since) is the same denial.
+    if (!read.ok || !listed.ok || !checked.ok) {
+      setResponseStatus(403);
+      return { access: 'not-admin' } as const;
+    }
+    const { draft } = read;
+    const { unresolved } = checked;
+    const row = listed.pages.find((candidate) => candidate.slug === slug && candidate.language === language);
     return {
       access,
       slug,
@@ -71,6 +85,7 @@ const loadEditor = createServerFn({ method: 'GET' })
  * admin may ask; a cross-site, signed-out or refused call answers null.
  */
 const previewPage = createServerFn({ method: 'POST' })
+  .middleware([readsOnly])
   .validator(input(type({ body: 'string <= 50000' })))
   .handler(async ({ data }): Promise<{ html: string } | null> => {
     const session = sameOrigin(getRequest()) ? await pageSession() : null;
@@ -87,6 +102,7 @@ export const Route = createFileRoute('/admin/pages/$slug/$language')({
   },
   head: adminHead('pages.title'),
   staticData: ownHeader,
+  pendingComponent: adminPending((t) => t('admin', 'pages.title'), 'form'),
   component: Editor,
   server: {
     handlers: {

@@ -10,6 +10,7 @@ import { appendResponseHeader, getRequest, getRequestIP, setResponseHeader } fro
 import { type } from 'arktype';
 import type { FormError } from '../routes/auth/-ui/errors.ts';
 import { editable } from './fetch.ts';
+import { noteSession } from './timing.ts';
 
 // Lane A's server glue between the auth pages and core (better-auth lives in
 // core/identity/auth.ts). Only route server handlers and server functions import this
@@ -155,8 +156,13 @@ export function respond(request: Request, outcome: Outcome): Response {
 export const forbidden = () =>
   new Response('cross-site form posts are refused\n', { status: 403, headers: { 'content-type': 'text/plain' } });
 
-/** The session for a request's cookies; null when signed out. */
-const sessionOf = (request: Request): Promise<CurrentSession | null> => currentSession(forwardedHeaders(request));
+/** The session for a request's cookies; null when signed out. Timed for the request's Server-Timing (timing.ts). */
+async function sessionOf(request: Request): Promise<CurrentSession | null> {
+  const start = performance.now();
+  const session = await currentSession(forwardedHeaders(request));
+  noteSession(performance.now() - start, session?.view.siteRole === 'admin');
+  return session;
+}
 
 /** A form handler's session (null when signed out) and its reply. */
 export type FormSession = { session: CurrentSession | null; reply: (outcome: Outcome) => Response };

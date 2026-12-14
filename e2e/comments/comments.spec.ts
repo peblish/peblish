@@ -6,7 +6,7 @@ import { gotoHydrated, recordConsole } from '../support/route-marker.ts';
 
 // Lane D end to end, on the built server and the lane database: the thread under a post, its
 // sorts and pages, the permalink page that continues a deep thread, tombstones, replying through the
-// docked bar with and without JavaScript, the author's edit and delete, and the budget for a
+// docked bar with and without JavaScript, the author's edit, delete and restore, and the budget for a
 // 500-comment thread. The steps share seeded posts, so they run in order.
 test.skip(Boolean(process.env.BASE_URL), 'needs the lane database for its seed (DATABASE_URL)');
 test.describe.configure({ mode: 'serial' });
@@ -254,8 +254,8 @@ test.describe('anyone', () => {
     expect(text).not.toContain('Deleted text');
     expect(text).not.toContain('Removed text');
     expect(text).not.toContain('Rule 3');
-    expect(text).toContain('[deleted]');
-    expect(text).toContain('[removed by a moderator]');
+    expect(text).toContain('Deleted by its author');
+    expect(text).toContain('Removed by moderators');
     expect(text).toContain('Reply under deleted');
     expect(text).toContain('Reply under removed');
     await gotoHydrated(page, postUrl(seed.posts.tombstones));
@@ -265,7 +265,7 @@ test.describe('anyone', () => {
   test('under a post a moderator removed, the comments are not sent to anyone but the moderators', async ({ page }) => {
     const { status, text } = await html(page, postUrl(seed.posts.removed));
     expect(status).toBe(200);
-    expect(text).toContain('Removed by a moderator');
+    expect(text).toContain('Removed by moderators');
     expect(text).not.toContain('Under a removed post');
     expect(text).not.toContain('Sort comments by');
     expect((await page.request.get(`/post/${seed.posts.removed}/comments/${seed.comments.first}`)).status()).toBe(404);
@@ -558,55 +558,161 @@ test.describe('a signed-in person', () => {
     await other.close();
   });
 
-  test('edits and deletes their own comment on its page, with a plain form; nobody else gets the forms', async ({ page, browser }) => {
+  test('edits their own comment in its row from the menu, the reply bar stepping aside meanwhile; nobody else gets the items', async ({
+    page,
+    browser,
+  }) => {
     await signedIn(page, seed.replier.name);
     await gotoHydrated(page, postUrl(seed.posts.empty));
     const created = await post(page, seed.posts.empty, { intent: 'reply', body: `Mine to change ${seed.suffix}` });
     expect(created.status).toBe(200);
     const id = created.answer.id!;
-
-    // Without JavaScript, Edit is a link to the page with the form open, and Save is a plain post.
-    const plain = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
-    await plain.goto('/auth/sign-in');
-    await signIn(plain, `@${seed.replier.name}`, seed.password);
-    await plain.waitForURL('/');
-    await plain.goto(commentUrl(seed.posts.empty, id));
-    const plainOwn = plain.getByRole('group', { name: 'Your comment' });
-    await plainOwn.getByRole('link', { name: 'Edit', exact: true }).click();
-    await expect(plain).toHaveURL(new RegExp(`${commentUrl(seed.posts.empty, id)}\\?edit=1$`));
-    await plainOwn.getByRole('textbox', { name: 'Edit your comment' }).fill(`No script **edit** ${seed.suffix}`);
-    await plainOwn.getByRole('button', { name: 'Save' }).click();
-    await expect(plain).toHaveURL(new RegExp(`${commentUrl(seed.posts.empty, id)}$`));
-    await expect(plain.locator(`#comment-${id}`).locator('strong')).toHaveText('edit');
-    await expect(plain.locator(`#comment-${id}`)).toContainText('edited');
-    await plain.close();
-
-    // Hydrated, Edit is the Mux Disclosure's own button, open on the ?edit=1 page and closed otherwise.
     const log = recordConsole(page);
-    await gotoHydrated(page, `${commentUrl(seed.posts.empty, id)}?edit=1`);
-    const own = page.getByRole('group', { name: 'Your comment' });
-    await expect(own.getByRole('button', { name: 'Edit', exact: true })).toHaveAttribute('aria-expanded', 'true');
-    await expect(own.getByRole('textbox', { name: 'Edit your comment' })).toBeEditable();
+    await gotoHydrated(page, postUrl(seed.posts.empty));
+    const row = page.locator(`#comment-${id}`);
+    const more = row.getByRole('button', { name: 'More actions' });
+    const bar = page.getByRole('form', { name: 'Reply' });
+    await more.click();
+    const menu = page.getByRole('menu', { name: 'Comment actions' });
+    await expect(menu.getByRole('group', { name: 'Your comment' }).getByRole('menuitem')).toHaveText(['Edit', 'Delete']);
+    await menu.getByRole('menuitem', { name: 'Edit' }).click();
+    const field = row.getByRole('textbox', { name: 'Edit your comment' });
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue(`Mine to change ${seed.suffix}`);
+    // The field takes the text's place and the row's actions; the docked reply bar steps aside until it closes.
+    await expect(row.getByRole('button', { name: 'Reply' })).toHaveCount(0);
+    await expect(bar).toBeHidden();
+    await row.getByRole('button', { name: 'Cancel' }).click();
+    await expect(field).toHaveCount(0);
+    await expect(bar).toBeVisible();
+    await expect(more).toBeFocused();
+
+    await more.click();
+    await page.getByRole('menuitem', { name: 'Edit' }).click();
+    await field.fill(`Changed **text** ${seed.suffix}`);
+    await row.getByRole('button', { name: 'Save' }).click();
+    await expect(row.locator('strong')).toHaveText('text');
+    await expect(row.locator('> .pb-comment__head')).toContainText('edited');
+    await expect(row).toContainText('Saved.');
+    await expect(bar).toBeVisible();
+    await expect(more).toBeFocused();
     expect(log.hydrationProblems()).toEqual([]);
+
+    // The comment a permalink page starts from has the same items in its row; the page's own group is gone.
     await gotoHydrated(page, commentUrl(seed.posts.empty, id));
-    await expect(own.getByRole('link', { name: 'Edit' })).toHaveCount(0);
-    await own.getByRole('button', { name: 'Edit', exact: true }).click();
-    await own.getByRole('textbox', { name: 'Edit your comment' }).fill(`Changed **text** ${seed.suffix}`);
-    await own.getByRole('button', { name: 'Save' }).click();
-    await expect(page).toHaveURL(new RegExp(`${commentUrl(seed.posts.empty, id)}$`));
-    await expect(page.locator(`#comment-${id}`).locator('strong')).toHaveText('text');
-    await expect(page.locator(`#comment-${id}`)).toContainText('edited');
+    await expect(page.getByRole('group', { name: 'Your comment' })).toHaveCount(0);
+    await row.getByRole('button', { name: 'More actions' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeVisible();
+    await page.keyboard.press('Escape');
 
     const stranger = await (await browser.newContext()).newPage();
     await signedIn(stranger, seed.author.name);
-    await gotoHydrated(stranger, commentUrl(seed.posts.empty, id));
-    await expect(stranger.getByRole('group', { name: 'Your comment' })).toHaveCount(0);
+    await gotoHydrated(stranger, postUrl(seed.posts.empty));
+    await stranger.locator(`#comment-${id}`).getByRole('button', { name: 'More actions' }).click();
+    await expect(stranger.getByRole('menuitem', { name: 'Copy link' })).toBeVisible();
+    await expect(stranger.getByRole('menuitem', { name: 'Edit' })).toHaveCount(0);
+    await expect(stranger.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0);
+    await stranger.close();
+  });
+
+  test('deletes their own comment after a dialog asks, and restores it from its row; others see it was deleted by its author', async ({
+    page,
+    browser,
+  }) => {
+    await signedIn(page, seed.replier.name);
+    await gotoHydrated(page, postUrl(seed.posts.empty));
+    const created = await post(page, seed.posts.empty, { intent: 'reply', body: `Mine to delete ${seed.suffix}` });
+    const id = created.answer.id!;
+    await gotoHydrated(page, postUrl(seed.posts.empty));
+    const row = page.locator(`#comment-${id}`);
+    await row.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Delete your comment?' });
+    await expect(dialog).toContainText('Its replies stay, and you can restore it.');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row).toContainText(`Mine to delete ${seed.suffix}`);
+
+    await row.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await dialog.getByRole('button', { name: 'Delete comment' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row.locator('> .pb-comment__head')).toContainText('Deleted by you');
+    await expect(row).not.toContainText(`Mine to delete ${seed.suffix}`);
+    const restore = row.getByRole('button', { name: 'Restore' });
+    await expect(restore).toBeFocused();
+    await expect(page.getByRole('status').filter({ hasText: 'Comment deleted.' })).toHaveCount(1);
+
+    const stranger = await (await browser.newContext()).newPage();
+    await signedIn(stranger, seed.author.name);
+    await gotoHydrated(stranger, postUrl(seed.posts.empty));
+    const theirs = stranger.locator(`#comment-${id}`);
+    await expect(theirs.locator('> .pb-comment__head')).toContainText('Deleted by its author');
+    await expect(theirs.getByRole('button')).toHaveCount(1); // the fold button alone: no Restore, no menu
     await stranger.close();
 
-    await page.getByRole('group', { name: 'Your comment' }).getByRole('button', { name: 'Delete' }).click();
-    await expect(page.locator(`#comment-${id}`)).toContainText('[deleted]');
-    await expect(page.locator(`#comment-${id}`)).not.toContainText('Changed');
-    await expect(page.getByRole('group', { name: 'Your comment' })).toHaveCount(0);
+    await restore.click();
+    await expect(row).toContainText(`Mine to delete ${seed.suffix}`);
+    await expect(row.getByRole('button', { name: 'Restore' })).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'Comment restored.' })).toHaveCount(1);
+  });
+
+  test('edits, deletes and restores their own comment without JavaScript: links in the row, the question in the row', async ({
+    browser,
+  }) => {
+    const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage();
+    await page.goto('/auth/sign-in');
+    await signIn(page, `@${seed.replier.name}`, seed.password);
+    await page.waitForURL('/');
+    await page.goto(postUrl(seed.posts.empty));
+    await page.getByRole('textbox', { name: 'Reply' }).fill(`Plain mine ${seed.suffix}`);
+    await page.getByRole('button', { name: 'Reply', exact: true }).click();
+    const id = /#comment-([0-9a-f-]+)$/.exec(page.url())![1]!;
+    const row = page.locator(`#comment-${id}`);
+
+    // Edit is a link to the page with the field open in the row; Save is a plain post, back at the comment.
+    await row.getByRole('link', { name: 'Edit' }).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]edit=${id}#comment-${id}$`));
+    await expect(page.getByRole('form', { name: 'Reply' })).toBeHidden();
+    await row.getByRole('textbox', { name: 'Edit your comment' }).fill(`No script **edit** ${seed.suffix}`);
+    await row.getByRole('button', { name: 'Save' }).click();
+    await expect(page).toHaveURL(new RegExp(`/post/${seed.posts.empty}#comment-${id}$`));
+    await expect(row.locator('strong')).toHaveText('edit');
+    await expect(row.locator('> .pb-comment__head')).toContainText('edited');
+
+    // Delete asks in the row (?delete=): Cancel is a link back, Delete a plain post.
+    await row.getByRole('link', { name: 'Delete' }).click();
+    await expect(page).toHaveURL(new RegExp(`[?&]delete=${id}#comment-${id}$`));
+    await expect(row).toContainText('Delete this comment?');
+    await row.getByRole('link', { name: 'Cancel' }).click();
+    await expect(row).not.toContainText('Delete this comment?');
+    await row.getByRole('link', { name: 'Delete' }).click();
+    await row.getByRole('button', { name: 'Delete' }).click();
+    await expect(page).toHaveURL(new RegExp(`/post/${seed.posts.empty}#comment-${id}$`));
+    await expect(row.locator('> .pb-comment__head')).toContainText('Deleted by you');
+    await expect(row).not.toContainText('No script');
+
+    await row.getByRole('button', { name: 'Restore' }).click();
+    await expect(row.locator('strong')).toHaveText('edit');
+    await page.close();
+  });
+
+  test('their removed comment says so with the reason, and has no Restore; their deleted one has it', async ({ page }) => {
+    await signedIn(page, seed.replier.name);
+    await gotoHydrated(page, postUrl(seed.posts.tombstones));
+    const removed = page.locator(`#comment-${seed.comments.removed}`);
+    await expect(removed.locator('> .pb-comment__head')).toContainText('Removed by moderators');
+    await expect(removed.locator('> .pb-comment__head svg.lucide-shield')).toHaveCount(1);
+    await expect(removed.locator('> .pb-comment__main > .pb-comment__note')).toHaveText('Reason: Rule 3: no ads');
+    await expect(removed.locator('> .pb-comment__main > .pb-comment__actions').getByRole('button')).toHaveCount(0);
+    const deleted = page.locator(`#comment-${seed.comments.deleted}`);
+    await expect(deleted.locator('> .pb-comment__head')).toContainText('Deleted by you');
+    await expect(deleted.locator('> .pb-comment__main > .pb-comment__actions').getByRole('button', { name: 'Restore' })).toBeVisible();
+    // Nobody but its author and the moderators is told why.
+    const { text } = await html(page, postUrl(seed.posts.tombstones));
+    expect(text).toContain('Rule 3: no ads');
+    await page.context().clearCookies();
+    expect((await html(page, postUrl(seed.posts.tombstones))).text).not.toContain('Rule 3');
   });
 });
 
@@ -670,8 +776,9 @@ test.describe('a moderator', () => {
     await gotoHydrated(page, postUrl(seed.posts.removed));
     await expect(page.getByText(`Under a removed post ${seed.suffix}`)).toBeVisible();
 
+    // Nor anyone else but the removed comment's author (the replier: their own case is above).
     const reader = await (await browser.newContext()).newPage();
-    await signedIn(reader, seed.replier.name);
+    await signedIn(reader, seed.author.name);
     expect((await html(reader, postUrl(seed.posts.tombstones))).text).not.toContain('Rule 3');
     await reader.close();
   });

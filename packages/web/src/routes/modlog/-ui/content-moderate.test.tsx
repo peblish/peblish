@@ -31,6 +31,7 @@ test('a profile ban with several moderated communities posts the community chose
       person={actor('tobi', 'Person', 3)}
       viewer={{ actorId: actor('mira', 'Person', 4).id, moderator: true, admin: false }}
       moderatedCommunities={[technik, art]}
+      bannedFrom={[]}
       back="/u/tobi"
     />,
   );
@@ -39,4 +40,31 @@ test('a profile ban with several moderated communities posts the community chose
   expect(form.match(/name="community"/g)).toHaveLength(1);
   expect(form).toMatch(/<select[^>]*name="community"/);
   expect(form).not.toMatch(/<input[^>]*type="hidden"[^>]*name="community"/);
+  // A ban has a length and needs a reason; Lift ban (below) has neither.
+  expect(form).toMatch(/name="duration"/);
+  expect(form).toMatch(/<textarea[^>]*required/);
+});
+
+test('a profile’s Lift ban among several communities posts the chosen one, with no ban length and an optional reason', () => {
+  const [technik, art] = [actor('technik', 'Group', 1), actor('art', 'Group', 2)];
+  const html = renderToStaticMarkup(
+    <ProfileModerateTools
+      person={actor('tobi', 'Person', 3)}
+      viewer={{ actorId: actor('mira', 'Person', 4).id, moderator: true, admin: false }}
+      moderatedCommunities={[technik, art]}
+      bannedFrom={[technik, art]}
+      back="/u/tobi"
+      fallback
+    />,
+  );
+  // Banned from both: Lift ban is the only form, and it stands in for the aside until the page hydrates.
+  expect(html).toContain('mod-fallback');
+  const forms = html.match(/<form[^>]*>[\s\S]*?<\/form>/g) ?? [];
+  expect(forms).toHaveLength(1);
+  const [form = ''] = forms;
+  expect(form).toMatch(/<input[^>]*name="intent"[^>]*value="unban"|<input[^>]*value="unban"[^>]*name="intent"/);
+  expect(form.match(/name="community"/g)).toHaveLength(1);
+  expect(form).toMatch(/<select[^>]*name="community"/);
+  expect(form).not.toMatch(/name="duration"/);
+  expect(form).not.toMatch(/<textarea[^>]*required/);
 });

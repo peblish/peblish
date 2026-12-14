@@ -13,7 +13,7 @@ import { useState } from 'react';
 import { useTranslate } from '../../i18n/use-translate.ts';
 import { usePostCardLabels, useVoteLabels } from '../../shell/labels.ts';
 import { communityPath, postPath, userPath } from '../../shell/paths.ts';
-import { now, posts, thumbnailSrc } from './-samples.ts';
+import { authorAvatarSrc, authorInitial, communityAvatarSrc, communityInitial, now, posts, thumbnailSrc } from './-samples.ts';
 import type { Composition } from './-states.tsx';
 
 // The Commons shared pieces' state pages (/kit/<key>), registered in -states.tsx. Sample content is
@@ -29,6 +29,10 @@ function Row({ post, density, voteDisabled, cover }: { post: PostView; density: 
       labels={usePostCardLabels()}
       locale={locale}
       thumbnailSrc={thumbnailSrc(post)}
+      authorAvatarSrc={authorAvatarSrc(post)}
+      authorInitial={authorInitial(post)}
+      communityAvatarSrc={communityAvatarSrc(post)}
+      communityInitial={communityInitial(post)}
       voteDisabled={voteDisabled}
       cover={cover}
       onShare={() => undefined}

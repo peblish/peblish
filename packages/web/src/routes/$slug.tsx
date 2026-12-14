@@ -1,9 +1,12 @@
 import { createFileRoute, notFound } from '@tanstack/react-router';
+import { PageSkeleton } from '@peblish/ui/skeleton/skeletons';
 import { DEFAULT_LOCALE } from '../i18n/negotiate.ts';
+import { useTranslate } from '../i18n/use-translate.ts';
 import { headTitle, ownTitle, rootTitleData } from '../shell/title.ts';
 import { LegalPage } from './-legal/legal-page.tsx';
 import legalCss from './-legal/legal.css?url';
 import { loadLegalPage } from './-legal/load.ts';
+import { ownHeader, ViewHeader } from '../shell/view-header.tsx';
 
 // /<slug>: the instance's own pages (terms, privacy, rules, about and the other legal texts), from
 // the CMS pages lane ADM's admin Pages tab publishes. Only the fixed slugs answer; any other single
@@ -27,8 +30,21 @@ export const Route = createFileRoute('/$slug')({
         : [];
     return { meta: title, links: [{ rel: 'stylesheet', href: legalCss }] };
   },
+  staticData: ownHeader,
+  pendingComponent: LegalPending,
   component: Legal,
 });
+
+/** The page's loading host: its bar (the title comes with the page) and paragraphs, in the page's own column. */
+function LegalPending() {
+  const { t } = useTranslate();
+  return (
+    <main className="pb-page legal-page" aria-busy="true">
+      <ViewHeader />
+      <PageSkeleton label={t('shell', 'loading.page')} />
+    </main>
+  );
+}
 
 function Legal() {
   return <LegalPage data={Route.useLoaderData()} />;

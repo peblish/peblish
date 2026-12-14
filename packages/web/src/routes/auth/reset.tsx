@@ -1,5 +1,6 @@
 import { auth, authErrorCode } from '@peblish/core/identity/auth';
 import { attempt } from '@peblish/core/identity/throttle';
+import { resetPasswordWithToken } from '@peblish/core/identity/two-factor';
 import { PASSWORD_MAX, PASSWORD_MIN } from '@peblish/schema/identity';
 import { Button } from '@peblish/ui/components/button';
 import { Link } from '@peblish/ui/components/link';
@@ -14,6 +15,7 @@ import { asFormError } from './-ui/errors.ts';
 import { AuthForm, Field, Hidden } from './-ui/form.tsx';
 import { authHead, SearchText } from './-route.ts';
 import { AuthPage, FormActions } from './-ui/page.tsx';
+import { ownHeader } from '../../shell/view-header.tsx';
 
 const Search = type({ 'error?': SearchText, 'token?': SearchText, 'sent?': SearchText });
 const Body = type({ intent: "'request'", email: 'string' }).or({ intent: "'reset'", token: 'string', password: 'string' });
@@ -21,6 +23,7 @@ const Body = type({ intent: "'request'", email: 'string' }).or({ intent: "'reset
 export const Route = createFileRoute('/auth/reset')({
   validateSearch: Search,
   head: authHead,
+  staticData: ownHeader,
   component: Reset,
   server: {
     handlers: {
@@ -34,6 +37,8 @@ export const Route = createFileRoute('/auth/reset')({
           // goes out in the background, and a failure to send is only logged. The budget is per
           // address typed, account or not, so being refused says nothing about an account either.
           const email = body.email.trim().toLowerCase();
+          // Longer than any address: refused before it becomes a throttle key too long for the index.
+          if (email.length > 320) return respond(request, { error: 'email.invalid', back: '/auth/reset' });
           if (!(await attempt('reset-mail', { ip: clientIp(request), id: email })).allowed)
             return respond(request, { error: 'rate.limited', back: '/auth/reset' });
           await api.requestPasswordReset({ body: { email } });
@@ -43,13 +48,13 @@ export const Route = createFileRoute('/auth/reset')({
         if (body.password.length < PASSWORD_MIN) return respond(request, { error: 'password.too_short', ...back });
         if (body.password.length > PASSWORD_MAX) return respond(request, { error: 'password.too_long', ...back });
         try {
-          // Every session ends (revokeSessionsOnPasswordReset).
-          await api.resetPassword({ body: { token: body.token, newPassword: body.password } });
+          // Every session ends (revokeSessionsOnPasswordReset), and every API token.
+          await resetPasswordWithToken(body.token, body.password);
         } catch (error) {
           if (authErrorCode(error) === undefined) throw error;
           return respond(request, { error: 'reset.invalid', ...back });
         }
-        return respond(request, { redirect: '/auth/sign-in?reset=done' });
+        return respond(request, { redirect: '/auth/password?reset=done' });
       },
     },
   },

@@ -37,7 +37,7 @@ test.describe('the report form', () => {
     await page.getByRole('button', { name: 'Send report' }).click();
     await expect(page).toHaveURL(/\/report\/sent\?n=\d+/);
     await expect(page.getByRole('heading', { name: /^Report #\d+ sent$/ })).toBeVisible();
-    await expect(page.getByText(/you will get a message in your inbox/)).toBeVisible();
+    await expect(page.getByText('A moderator or admin will review it. The person you reported will not learn who you are.')).toBeVisible();
     await expect(page.getByRole('link', { name: `Block @${seed.author.name}` })).toHaveAttribute(
       'href',
       `/settings/blocks?person=${seed.author.name}`,
@@ -62,7 +62,7 @@ test.describe('the report form', () => {
 
   test('the sent page is the reporter’s alone', async ({ page, browser }) => {
     await signedIn(page, seed.reporter.name);
-    await page.goto(formUrl(seed.posts.form[1]!));
+    await gotoHydrated(page, formUrl(seed.posts.form[1]!));
     await tick(page.getByRole('radio', { name: /^Spam/ }));
     await page.getByRole('button', { name: 'Send report' }).click();
     await expect(page).toHaveURL(/\/report\/sent\?n=\d+/);
@@ -146,7 +146,7 @@ test.describe('the queue', () => {
   const queue = '/admin/reports';
 
   /** The group rows by the title of what was reported. */
-  const row = (page: Page, title: string) => page.locator('tbody tr', { hasText: title });
+  const row = (page: Page, title: string) => page.locator('.rq-list > li', { hasText: title });
 
   async function adminIn(page: Page) {
     await gotoHydrated(page, '/auth/sign-in');
@@ -177,12 +177,12 @@ test.describe('the queue', () => {
       await expect(row(page, title)).toBeVisible();
     }
     // Sensitive content is withheld from the queue: its row names no title, only that it is hidden.
-    await expect(page.locator('tbody tr', { hasText: 'Sensitive content is not shown here' })).toHaveCount(1);
-    await expect(page.locator('tbody')).not.toContainText(seed.titles.sensitive);
+    await expect(page.locator('.rq-list > li', { hasText: 'Sensitive content is not shown here' })).toHaveCount(1);
+    await expect(page.locator('.rq-groups')).not.toContainText(seed.titles.sensitive);
     // Another community, an admins-only category and a person report are not theirs to read.
-    await expect(page.locator('tbody')).not.toContainText(seed.titles.other);
-    await expect(page.locator('tbody')).not.toContainText(seed.titles.adminOnly);
-    await expect(page.locator('tbody')).not.toContainText(`@${seed.author.name}`.replace('@', '') + ' Person');
+    await expect(page.locator('.rq-groups')).not.toContainText(seed.titles.other);
+    await expect(page.locator('.rq-groups')).not.toContainText(seed.titles.adminOnly);
+    await expect(page.locator('.rq-groups')).not.toContainText(`@${seed.author.name}`.replace('@', '') + ' Person');
     // The page is only a moderator's Reports tab, and holds no image at all.
     expect(await page.locator('main').innerHTML()).not.toContain('<img');
     const hate = row(page, seed.titles.hate);
@@ -222,7 +222,7 @@ test.describe('the queue', () => {
     await signedIn(page, seed.outsider.name);
     await page.goto(queue);
     await expect(row(page, seed.titles.other)).toBeVisible();
-    await expect(page.locator('tbody')).not.toContainText(seed.titles.hate);
+    await expect(page.locator('.rq-groups')).not.toContainText(seed.titles.hate);
   });
 
   test('dismiss and escalate, without JavaScript', async ({ browser }) => {
@@ -231,12 +231,12 @@ test.describe('the queue', () => {
     await page.goto(queue);
     await row(page, seed.titles.dismiss).getByRole('button', { name: 'Dismiss' }).click();
     await expect(page).toHaveURL(/\/admin\/reports/);
-    await expect(page.locator('tbody')).not.toContainText(seed.titles.dismiss);
+    await expect(page.locator('.rq-groups')).not.toContainText(seed.titles.dismiss);
     await page.goto(`${queue}?tab=dismissed`);
     await expect(row(page, seed.titles.dismiss)).toContainText('Dismissed by');
     await page.goto(queue);
     await row(page, seed.titles.escalate).getByRole('button', { name: 'Escalate' }).click();
-    await expect(page.locator('tbody')).not.toContainText(seed.titles.escalate);
+    await expect(page.locator('.rq-groups')).not.toContainText(seed.titles.escalate);
     await page.goto(`${queue}?tab=escalated`);
     await expect(row(page, seed.titles.escalate)).toContainText('Read only');
     await expect(row(page, seed.titles.escalate).getByRole('button')).toHaveCount(0);
@@ -256,11 +256,11 @@ test.describe('the queue', () => {
     await expect(row(page, seed.titles.other)).toBeVisible();
     await gotoHydrated(page, `${queue}?tab=admins&${mine}`);
     // The child-safety group shows no content: its type, a message and Open, never the title.
-    await expect(page.locator('tbody')).not.toContainText(seed.titles.adminOnly);
-    const withheld = page.locator('tbody tr', { hasText: 'Admins only. Open it to review.' });
+    await expect(page.locator('.rq-groups')).not.toContainText(seed.titles.adminOnly);
+    const withheld = page.locator('.rq-list > li', { hasText: 'Admins only. Open it to review.' });
     await expect(withheld).toHaveCount(1);
     await expect(withheld.getByRole('link', { name: 'Open' })).toBeVisible();
-    await expect(page.locator('tbody tr', { hasText: 'Person' })).toHaveCount(0);
+    await expect(page.locator('.rq-list > li', { hasText: 'Person' })).toHaveCount(0);
     await expectAccessible(page);
   });
 
@@ -288,7 +288,7 @@ test.describe('the queue', () => {
     await expect(row(page, seed.titles.remove)).toHaveCount(0, { timeout: 15_000 });
     await page.goto(`${queue}?tab=resolved`);
     // Removed content shows no quote, so the row is found by who removed it.
-    await expect(page.locator('tbody tr', { hasText: `Removed by @${seed.moderator.name}` })).toBeVisible();
+    await expect(page.locator('.rq-list > li', { hasText: `Removed by @${seed.moderator.name}` })).toBeVisible();
     const left = JSON.parse(
       execFileSync('node', ['packages/core/src/testing/seed-rep.ts', 'after', seed.posts.remove], { cwd: root, encoding: 'utf8' }),
     ) as { modlog: { action: string; reason: string; public: boolean }[]; resolved: number };

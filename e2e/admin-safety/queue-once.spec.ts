@@ -30,7 +30,7 @@ test('a report row posts one action until the answer is in, and a refused row ca
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ error: 'generic' }) });
   });
 
-  const row = page.locator('tbody tr', { hasText: seed.titles.dismiss });
+  const row = page.locator('.rq-list > li', { hasText: seed.titles.dismiss });
   await row.getByRole('button', { name: 'Resolve' }).click();
   await row.getByRole('button', { name: 'Dismiss' }).click({ force: true });
   await row.getByRole('button', { name: 'Escalate' }).click({ force: true });

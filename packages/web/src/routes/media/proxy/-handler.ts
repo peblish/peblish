@@ -22,12 +22,12 @@ export const PROXY_MAX_AGE_SECONDS = 600;
 /** What a busy proxy tells the browser: the same image is worth asking for again in a moment. */
 export const PROXY_RETRY_AFTER_SECONDS = 2;
 
-const plain = (status: number, text: string) =>
+const plain = (status: number, text: string, cacheControl = 'no-store') =>
   new Response(`${text}\n`, {
     status,
     headers: {
       'content-type': 'text/plain; charset=utf-8',
-      'cache-control': 'no-store',
+      'cache-control': cacheControl,
       'x-content-type-options': 'nosniff',
       ...(status === 503 && { 'retry-after': String(PROXY_RETRY_AFTER_SECONDS) }),
     },
@@ -70,10 +70,13 @@ export type ProxyDeps = {
    * (core media/reference.ts contentShown, with the viewer's session and NSFW choice).
    */
   contentShown: (content: MediaContent) => Promise<boolean>;
-  /** The viewer's request signal: a request that gives up while queued for a turn is dropped. */
+  /** The viewer's request signal: a request that gives up while it waits is dropped, and its fetch, once started, is stopped. */
   signal?: AbortSignal;
-  fetchImage?: (url: string, signal?: AbortSignal) => Promise<ProxyResult>;
-  /** Whether the image's host, and each host it redirects to, may be proxied (peers/gate.ts: a peer's media waits for an admin's approval). */
+  /** The viewer's address as a key (core identity/throttle.ts addressKey), so one viewer waits behind its own requests (core media/proxy.ts); null when unknown. */
+  client?: string | null;
+  /** `avatar` is passed, as true, only for a URL signed with the avatar mark. */
+  fetchImage?: (url: string, signal?: AbortSignal, avatar?: true) => Promise<ProxyResult>;
+  /** Whether the image's host, and each host it redirects to, may be proxied (peers/gate.ts: shown until an admin quarantines or purges a peer's media). */
   mediaAllowed?: (host: string) => Promise<boolean>;
   /** Whether images of content the peer at this host supplied may be proxied, wherever they are hosted (peers/gate.ts). */
   supplierAllowed?: (host: string) => Promise<boolean>;
@@ -117,7 +120,7 @@ export async function proxyResponse(signature: string, target: string, deps: Pro
   const { content } = verified;
   if (content?.supplier && !(await (deps.supplierAllowed ?? supplierMediaAllowed)(content.supplier))) return plain(404, 'not found');
   if (content && !(await deps.contentShown(content))) return plain(404, 'not found');
-  const { url } = verified;
+  const { url, avatar } = verified;
   // A quarantined, purged or blocked peer's media looks like any other missing image, here or after a redirect.
   const allowed = deps.mediaAllowed ?? mediaAllowed;
   const hosts = [new URL(url).host];
@@ -128,10 +131,23 @@ export async function proxyResponse(signature: string, target: string, deps: Pro
     return allowed(host);
   };
   const fetch = gatedFetch(deps.fetch ?? safeFetch, visit, () => (denied = true));
-  const fetchImage = deps.fetchImage ?? ((target: string, signal?: AbortSignal) => fetchProxiedImage(target, { signal, fetch }));
-  const result = await fetchImage(url, deps.signal);
+  const fetchImage =
+    deps.fetchImage ??
+    ((target: string, signal?: AbortSignal, avatar?: true) =>
+      fetchProxiedImage(target, { signal, fetch, avatar, client: deps.client ?? null }));
+  const result = await (avatar ? fetchImage(url, deps.signal, avatar) : fetchImage(url, deps.signal));
   if (denied) return plain(404, 'not found');
-  if (!result.ok) return plain(result.status, `the image could not be proxied (${result.why})`);
+  if (!result.ok) {
+    // An avatar too large or not a picture stays so for a while, so the browser may keep that refusal
+    // as long as it keeps an image and show the initial without asking again. Other failures may
+    // pass on the next try and stay no-store.
+    const kept = avatar && (result.status === 413 || result.status === 415);
+    return plain(
+      result.status,
+      `the image could not be proxied (${result.why})`,
+      kept ? `private, max-age=${PROXY_MAX_AGE_SECONDS}` : undefined,
+    );
+  }
   // A copy: the fetched buffer's type is wider than a Response body accepts.
   const body = new Uint8Array(result.body);
   // An image whose exact bytes are on the blocked-image list is refused like any missing image.

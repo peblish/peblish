@@ -10,6 +10,13 @@ import { normalizeTitle, PostEdit } from './input.ts';
 const keep = <T>(value: T | undefined, current: T): T => (value === undefined ? current : value);
 
 /**
+ * An edit keeps the post's kind: a text post (no link) takes no link, and a link post keeps its
+ * link and takes no body, as the composer offers them. Clearing a body to empty is no body.
+ */
+const keepsKind = (url: string | null, input: PostEdit): boolean =>
+  url === null ? input.url === undefined || input.url === null : input.url !== null && !input.bodyMd;
+
+/**
  * The author's edit of their own post (local or, through updateRemotePost, remote). Only the
  * fields present change; a post still in a sensitive community stays sensitive. An edit that
  * changes nothing writes nothing and emits nothing, so "edited" only ever means an edit. The
@@ -24,6 +31,7 @@ export const updatePost = defineMutation({
     const { postId } = grant.subject;
     const [post] = await t.db.select().from(posts).where(eq(posts.id, postId));
     if (!post) throw new Refused('post.update', 'target.not_found');
+    if (!keepsKind(post.url, input)) throw new Refused('post.update', 'post.kind_fixed');
     const [community] = await t.db
       .select({ sensitive: actors.sensitive, nsfl: actors.nsfl })
       .from(actors)

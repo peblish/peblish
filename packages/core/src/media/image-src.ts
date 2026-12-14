@@ -1,5 +1,5 @@
 import { hostUnder } from '../peers/domains.ts';
-import { isProxyPath, type MediaContent } from './proxy-url.ts';
+import { isProxyPath, type MediaContent, type ProxyOptions } from './proxy-url.ts';
 
 /** The settings an image source depends on; web's SiteMarkdown has exactly these. */
 export type ImagePolicy = {
@@ -8,7 +8,7 @@ export type ImagePolicy = {
   /** The remote_media.enabled kill switch. */
   remoteMedia: boolean;
   /** The proxy URL builder (proxy-url.ts); without it remote images are never loaded. */
-  proxy?: (url: string, content?: MediaContent | null) => string;
+  proxy?: (url: string, content?: MediaContent | null, options?: ProxyOptions) => string;
   /**
    * The remote URL inside a proxy path this instance signed, on any host (proxy-url.ts
    * unwrapProxyUrl with the proxy's key), or null. Without it every proxy path under this
@@ -53,8 +53,15 @@ const ROOT_RELATIVE = /^\/(?![/\\])/;
  * included. A proxy path this instance signed, copied into a body as an image (CN1 of review 2),
  * is unwrapped to the URL it carries and signed again for this content, so it never keeps the
  * content and supplier it was signed for; any other proxy path under this origin is dropped.
+ * `options.avatar` signs the avatar mark into a remote actor picture's proxy URL (proxy-url.ts):
+ * only a feed row's avatar passes it.
  */
-export function imageSource(url: string | null | undefined, policy: ImagePolicy, content: ImageContent | null = null): string | null {
+export function imageSource(
+  url: string | null | undefined,
+  policy: ImagePolicy,
+  content: ImageContent | null = null,
+  options: ProxyOptions = {},
+): string | null {
   if (!url) return null;
   let parsed: URL;
   try {
@@ -71,14 +78,14 @@ export function imageSource(url: string | null | undefined, policy: ImagePolicy,
   if (isProxyPath(parsed)) {
     const inner = policy.unwrap?.(parsed) ?? null;
     // Each unwrap peels one signed layer off a strictly shorter URL, so this ends.
-    if (inner !== null) return imageSource(inner, policy, content);
+    if (inner !== null) return imageSource(inner, policy, content, options);
     if (own) return null;
   }
   const path = `${parsed.pathname}${parsed.search}`;
   if (own && ROOT_RELATIVE.test(path)) return path;
   if (!policy.remoteMedia || !policy.proxy || denied(parsed.host)) return null;
   try {
-    return policy.proxy(url, signed);
+    return policy.proxy(url, signed, options);
   } catch {
     return null;
   }

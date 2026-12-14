@@ -157,3 +157,55 @@ test('a site-banned person may delete their own account, and only their own (B07
   const [gone] = await db().select({ deletedAt: actors.deletedAt }).from(actors).where(eq(actors.id, mira.actorId));
   expect(gone?.deletedAt).toBeInstanceOf(Date);
 });
+
+test('the last usable admin cannot delete their account; with another usable admin they can', async () => {
+  const andrew = await seedAccount('andrew', { role: 'admin' });
+  await seedTwoFactor(andrew.userId);
+  // An admin with two-factor off does not count.
+  await seedAccount('ruth', { role: 'admin' });
+  const asAndrew = { kind: 'local', actorId: andrew.actorId, siteRole: 'admin' } as const;
+  expect(await deleteAccountAs(asAndrew, andrew.actorId, 'owner request')).toEqual({ ok: false, reason: 'admin.last' });
+  const [kept] = await db().select({ deletedAt: actors.deletedAt }).from(actors).where(eq(actors.id, andrew.actorId));
+  expect(kept?.deletedAt).toBeNull();
+
+  const lena = await seedAccount('lena', { role: 'admin' });
+  await seedTwoFactor(lena.userId);
+  expect(await deleteAccountAs(asAndrew, andrew.actorId, 'owner request')).toEqual({ ok: true });
+  // Lena is now the last: she stays.
+  const asLena = { kind: 'local', actorId: lena.actorId, siteRole: 'admin' } as const;
+  expect(await deleteAccountAs(asLena, lena.actorId, 'owner request')).toEqual({ ok: false, reason: 'admin.last' });
+});
+
+test('a member made an admin while deleting their account is refused as busy, so no step-down can slip past', async () => {
+  const rosa = await seedAccount('rosa', { role: 'admin' });
+  await seedTwoFactor(rosa.userId);
+  const mira = await seedAccount('mira');
+  await seedTwoFactor(mira.userId);
+  // Another transaction holds Mira's actor row, as a grant's policy does, then makes her an admin.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let taken = () => {};
+  const locked = new Promise<void>((resolve) => (taken = resolve));
+  const grant = writer().transaction(async (t) => {
+    await t.select({ id: actors.id }).from(actors).where(eq(actors.id, mira.actorId)).for('share');
+    taken();
+    await held;
+    await t.update(authUser).set({ role: 'admin' }).where(eq(authUser.id, mira.userId));
+  });
+  await locked;
+  const asMira = { kind: 'local', actorId: mira.actorId, siteRole: 'user' } as const;
+  const deleting = deleteAccountAs(asMira, mira.actorId, 'owner request');
+  for (let i = 0; i < 200; i++) {
+    const [row] = await db().execute<{ n: number }>(
+      sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+    );
+    if ((row?.n ?? 0) > 0) break;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  release();
+  await grant;
+  expect(await deleting).toEqual({ ok: false, reason: 'admin.busy' });
+  const [kept] = await db().select({ deletedAt: actors.deletedAt }).from(actors).where(eq(actors.id, mira.actorId));
+  expect(kept?.deletedAt).toBeNull();
+  void rosa;
+});

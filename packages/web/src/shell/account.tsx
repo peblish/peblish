@@ -2,16 +2,14 @@ import type { SessionView } from '@peblish/schema/session';
 import { Avatar } from '@peblish/ui/components/avatar';
 import { Button } from '@peblish/ui/components/button';
 import { ButtonLink } from '@peblish/ui/components/button-link';
-import { CheckIcon, LogInIcon, UserPlusIcon } from '@peblish/ui/components/icons';
+import { LogInIcon, UserPlusIcon } from '@peblish/ui/components/icons';
 import { Link } from '@peblish/ui/components/link';
 import { Menu } from '@peblish/ui/components/menu';
 import { Text } from '@peblish/ui/components/text';
-import { schemes, toScheme } from '@peblish/ui/theme/root';
 import { useRouter } from '@tanstack/react-router';
 import { useTranslate } from '../i18n/use-translate.ts';
 import { openInRouter } from './client-links.ts';
 import { adminPaths, userPath } from './paths.ts';
-import { usePrefs } from './prefs.tsx';
 
 const signOutAction = '/auth/sign-out';
 /** The account list at the foot of every page (AccountLinks), which the no-script Account link points at. */
@@ -53,16 +51,16 @@ function AccountName({ name, initial, label }: { name: string; initial: string; 
   );
 }
 
-/** Sign in and Sign up, for a visitor: in the desktop header. */
+/** Sign in and Sign up, for a visitor: in the desktop header, two Mux buttons of one size, Sign up the primary. */
 export function SignedOutActions() {
   const { t } = useTranslate();
   return (
     <nav className="pb-account" aria-label={t('shell', 'account.menu')}>
-      <Link className="pb-sign-in pb-link-quiet" href="/auth/sign-in">
+      <ButtonLink className="pb-sign-in" href="/auth/sign-in" variant="neutral">
         <LogInIcon />
         <Text className="pb-action__label">{t('shell', 'account.signIn')}</Text>
-      </Link>
-      <ButtonLink className="pb-cta" href="/auth/sign-up" size="sm">
+      </ButtonLink>
+      <ButtonLink className="pb-cta" href="/auth/sign-up">
         <UserPlusIcon />
         <Text className="pb-action__label">{t('shell', 'account.signUp')}</Text>
       </ButtonLink>
@@ -72,8 +70,7 @@ export function SignedOutActions() {
 
 /**
  * The account menu of the desktop header (Commons): the viewer's avatar opens a Mux menu with their
- * pages, Appearance (System, Light, Dark; the current one ticked and called so, as Mux's Menu has no
- * checked items yet) and Sign out. Menu items are not links in Mux UI, so each page opens through the
+ * pages and Sign out (Appearance is on the Account settings tab). Menu items are not links in Mux UI, so each page opens through the
  * router, and Sign out submits the real form in AccountLinks (posting to /auth/sign-out, which answers
  * with a redirect). The menu needs scripts: with none (`scripting: none`, shell.css) its button gives
  * way to a plain link, with the same look and name, to the account list at the foot of the page.
@@ -81,8 +78,6 @@ export function SignedOutActions() {
 export function Account({ session, initial }: { session: SessionView; initial: string }) {
   const { t } = useTranslate();
   const router = useRouter();
-  const { prefs, setPrefs } = usePrefs();
-  const scheme = toScheme(prefs.scheme);
   const name = session.displayName ?? session.name;
   const label = t('shell', 'account.menu');
   const signOut = () => document.querySelector<HTMLFormElement>(`#${signOutFormId}`)?.requestSubmit();
@@ -99,27 +94,6 @@ export function Account({ session, initial }: { session: SessionView; initial: s
                 {label}
               </Menu.Item>
             ))}
-            <Menu.Separator />
-            <Menu.Section title={t('shell', 'theme.menu')}>
-              {schemes.map((choice) => (
-                <Menu.Item
-                  key={choice}
-                  id={`scheme-${choice}`}
-                  textValue={t('shell', `theme.${choice}`)}
-                  onAction={() => setPrefs({ scheme: choice })}
-                >
-                  <span className="pb-account__choice">
-                    <Text className="pb-account__choice-label">{t('shell', `theme.${choice}`)}</Text>
-                    {/* Mux's Menu has no checked items yet: the tick, and "current" as the item's description, whose
-                        element is always there, as React Aria looks for it only when the item mounts. */}
-                    <Text slot="description" className="pb-sr">
-                      {choice === scheme ? t('shell', 'theme.current') : ''}
-                    </Text>
-                    {choice === scheme && <CheckIcon className="pb-account__check" />}
-                  </span>
-                </Menu.Item>
-              ))}
-            </Menu.Section>
             <Menu.Separator />
             <Menu.Item id="sign-out" onAction={signOut}>
               {t('shell', 'account.signOut')}

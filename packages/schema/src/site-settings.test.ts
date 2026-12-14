@@ -7,12 +7,10 @@ test("every key's default passes its own schema", () => {
   }
 });
 
-test('the brand is a checked-in pack or none, and the width one of three presets', () => {
+test('the brand is a checked-in pack or none', () => {
   const brand = siteSettings['site.brand'].schema;
   expect(['', 'feddit'].map((value) => brand.allows(value))).toEqual([true, true]);
   expect(brand.allows('other')).toBe(false);
-  const width = siteSettings['site.width'].schema;
-  expect(['narrow', 'default', 'wide', 'full'].map((value) => width.allows(value))).toEqual([true, true, true, false]);
 });
 
 test('every kill switch is a boolean that defaults to a value its schema accepts', () => {

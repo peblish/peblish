@@ -10,6 +10,7 @@ import {
   storedActor,
   storedContent,
 } from '../authorize.ts';
+import { jsonWithoutNul } from '../../mapping/json.ts';
 import { prepared, type InboundHandler } from '../handler.ts';
 import { skip } from '../reasons.ts';
 
@@ -31,6 +32,8 @@ export const handler: InboundHandler = {
     checkAuthorIsPerson(ctx);
     const { targetApId, reason } = activity.report;
     const details = (reason?.trim() || noReason).slice(0, detailsLimit);
+    // The Flag is kept as JSON, which holds no NUL; the mapping left it out of the reason already.
+    const raw = jsonWithoutNul(ctx.raw);
     const stored = await storedContent(db(), targetApId);
     if (stored) {
       // Reports count only about content in a community hosted here (the spike's N8).
@@ -43,7 +46,7 @@ export const handler: InboundHandler = {
           category: 'other',
           forward: false,
         });
-        await createReport.within(t, grant, { details, apId: activity.id, raw: ctx.raw });
+        await createReport.within(t, grant, { details, apId: activity.id, raw });
         return { communityId: community.id };
       });
     }
@@ -55,7 +58,7 @@ export const handler: InboundHandler = {
         category: 'other',
         forward: false,
       });
-      await createReport.within(t, grant, { details, apId: activity.id, raw: ctx.raw });
+      await createReport.within(t, grant, { details, apId: activity.id, raw });
       return {};
     });
   },

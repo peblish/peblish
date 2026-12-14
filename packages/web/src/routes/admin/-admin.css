@@ -15,7 +15,16 @@
     padding-block-start: var(--muxui-semantic-layout-inset-large);
   }
 
-  /* An admin page: its notices, then sections separated by Mux's section gap. */
+  /* An admin page: its notices, then sections separated by Mux's section gap. Its grids (page, section, form)
+     each take one column the width of the column it sits in: an auto column would grow to fit its widest item's
+     intrinsic width (a pair's, below, counts each of its fr tracks at its widest field's one-line width) and push
+     every field past the page's edge. */
+  .adm-page,
+  .adm-section,
+  .adm-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .adm-page {
     display: grid;
     gap: var(--muxui-semantic-layout-section-gap);
@@ -104,8 +113,8 @@
     gap: var(--muxui-semantic-layout-tight-gap);
   }
 
-  /* A staff table's card (TableCard, -table-card.tsx): where the page is narrower than the table (a phone, or
-     beside the open sidebar at 1100px) the table scrolls sideways inside it instead of squeezing its columns,
+  /* The site pages table's card (TableCard, -table-card.tsx): where the centre column is narrower than the table
+     the table scrolls sideways inside it instead of squeezing its columns,
      and while it does the card is a keyboard stop with a focus ring. */
   .adm-scroller {
     overflow-x: auto;
@@ -116,7 +125,97 @@
     outline-offset: 2px;
   }
 
-  /* Pages and Registration: at least this wide, scrolling inside the card where the page is narrower. */
+  /* The staff lists as two-line rows (-rows.tsx): the item and its details, its action at the end; hairlines
+     between items. The page is the query box, so a narrow column (a phone) moves the status under the name. */
+  .adm-rows {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-block-start: 1px solid var(--muxui-semantic-border-faint);
+  }
+
+  .adm-rows .muxui-text {
+    margin: 0;
+  }
+
+  .adm-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--muxui-semantic-layout-description-gap) var(--muxui-semantic-layout-group-gap);
+    align-items: start;
+    padding-block: var(--muxui-semantic-layout-inset-small);
+    border-block-end: 1px solid var(--muxui-semantic-border-faint);
+  }
+
+  .adm-row[data-stacked] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .adm-row__main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--muxui-semantic-layout-description-gap);
+    min-inline-size: 0;
+  }
+
+  /* The statuses wrap under the name before the name is squeezed. */
+  .adm-row__first {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--muxui-semantic-layout-description-gap) var(--muxui-semantic-layout-tight-gap);
+    min-inline-size: 0;
+  }
+
+  .adm-row__title {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .adm-row__status {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    gap: var(--muxui-semantic-layout-tight-gap);
+    margin-inline-start: auto;
+  }
+
+  /* Each detail keeps to its line; one too long for the row is cut short on its own. */
+  .adm-row__part {
+    display: inline-block;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+  }
+
+  .adm-row__end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--muxui-semantic-layout-control-gap);
+  }
+
+  .adm-row[data-stacked] .adm-row__end {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+
+  @container page (width < 34rem) {
+    .adm-row__status {
+      margin-inline-start: 0;
+    }
+  }
+
+  /* The site pages table: at least this wide, scrolling inside its card where the column is narrower. */
   .adm-table > * {
     min-width: 760px;
   }
@@ -189,17 +288,17 @@
     display: none;
   }
 
-  /* Settings: the site banner and the layout width (-banner-width.tsx). The banner's section follows the
+  /* Settings: the site banner (-banner.tsx). The banner's section follows the
      main form, so it takes the rule between sections itself. */
   .adm-form + .adm-banner {
     padding-block-start: var(--muxui-semantic-layout-section-gap);
     border-block-start: 1px solid var(--muxui-semantic-border-subtle);
   }
 
-  /* Two short fields side by side where there is room. */
+  /* Two short fields side by side where there is room, stacked where there is not; never wider than the form. */
   .adm-pair {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
     gap: var(--muxui-semantic-layout-section-gap) var(--muxui-semantic-layout-group-gap);
     align-items: start;
   }
@@ -211,5 +310,42 @@
 
   .adm-banner:has(input[name='banner.tone'][value='custom']:checked) .adm-banner__colour {
     display: block;
+  }
+
+  /* Sign-in, Google: the redirect URI (its label, the address with Copy, which wraps under it on a phone, then the way
+     to Google), the saved secret (its label, then Saved, the line and Replace), and a badge beside its line. */
+  .adm-uri,
+  .adm-secret {
+    display: grid;
+    gap: var(--muxui-semantic-layout-description-gap);
+  }
+
+  .adm-uri__row,
+  .adm-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--muxui-semantic-layout-tight-gap) var(--muxui-semantic-layout-group-gap);
+  }
+
+  .adm-uri__value {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  /* Custom code (custom-code/index.tsx): the three fields stacked across the column, each monospace, not wrapping,
+     scrolling both ways. */
+  .adm-code {
+    align-content: start;
+    gap: var(--muxui-semantic-layout-group-gap);
+  }
+
+  .adm-code__area {
+    font-family: var(--muxui-semantic-typography-mono-font-family);
+    font-size: var(--muxui-semantic-typography-mono-s-font-size);
+    white-space: pre;
+    overflow-wrap: normal;
+    overflow: auto;
+    resize: vertical;
+    tab-size: 2;
   }
 }

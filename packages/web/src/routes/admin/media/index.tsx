@@ -2,6 +2,7 @@ import { putFlash, takeFlash } from '@peblish/core/identity/flash';
 import { mediaOverview, type MediaOverview } from '@peblish/core/mediascan/overview';
 import { addToBlocklist, blockCategories, removeFromBlocklist } from '@peblish/core/mediascan/list';
 import { confirmQuarantined, holdQuarantined, releaseQuarantined } from '@peblish/core/mediascan/review';
+import { storable } from '@peblish/core/storable';
 import { Notice as NoticeBox } from '@peblish/ui/components/notice';
 import { createFileRoute, redirect } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
@@ -18,7 +19,9 @@ import { accessOf } from '../settings/-access.ts';
 import { Evidence, Failed, Hashes, Review, sections, Status, StatusStrip, SubNav, Warning, type Section } from './-ui/sections.tsx';
 import mediaCss from './-ui/media.css?url';
 import { headTitle } from '../../../shell/title.ts';
-import { AdminPage, ownHeaderWide } from '../-page.tsx';
+import { AdminPage, ownHeader } from '../-page.tsx';
+import { adminPending } from '../-pending.tsx';
+import { takesOnce } from '../../../shell/kept-pages.ts';
 
 // The admin Media tab (R2b pick media-split): scanner status, the quarantine review with one
 // shared decision control, the blocked-image list, failed scans, evidence manifests. Admins only
@@ -68,24 +71,31 @@ const loadMedia = createServerFn({ method: 'GET' }).handler(async () => {
     setResponseStatus(403);
     return { access } as const;
   }
-  const [overview, flash] = await Promise.all([mediaOverview(), takeFlash(session.sessionId, NOTICE)]);
+  const overview = await mediaOverview(principalOf(session.view));
+  // Core checks admin standing again; a refusal here (two-factor turned off since) is the same denial.
+  if (!overview.ok) {
+    setResponseStatus(403);
+    return { access: 'not-admin' } as const;
+  }
+  const flash = await takeFlash(session.sessionId, NOTICE);
   const parsed = flash ? Notice(JSON.parse(flash)) : null;
   const notice = parsed instanceof type.errors ? null : parsed;
   return { access, overview, notice } as const;
 });
 
+// The notes, the reference and the reason are free text: none may hold a NUL, which the database cannot store (core's storable).
 const Body = type({
   intent: "'confirm' | 'hold' | 'release' | 'add-hash' | 'remove-hash'",
   'item?': 'string.uuid',
   'entry?': 'string.uuid',
-  'note?': 'string <= 500',
+  'note?': storable.and('string <= 500'),
   'removePosts?': 'string',
   'authority?': "'afp' | 'ncmec' | 'nca'",
-  'reference?': 'string <= 200',
+  'reference?': storable.and('string <= 200'),
   'until?': 'string',
   'value?': 'string <= 200',
   'category?': 'string',
-  'reason?': 'string <= 500',
+  'reason?': storable.and('string <= 500'),
 });
 
 const page = (section: Section, extra: Record<string, string | undefined> = {}) => {
@@ -96,9 +106,12 @@ const page = (section: Section, extra: Record<string, string | undefined> = {}) 
 
 export const Route = createFileRoute('/admin/media/')({
   validateSearch: Search,
-  loader: () => loadMedia(),
+  // Never fetched ahead or kept: its loader takes the one-time notice an action left (shell/kept-pages.ts).
+  ...takesOnce,
+  loader: { handler: () => loadMedia(), staleReloadMode: 'blocking' },
   head: (context) => ({ meta: headTitle(context, 'mediascan', 'media.title'), links: [{ rel: 'stylesheet', href: mediaCss }] }),
-  staticData: ownHeaderWide,
+  staticData: ownHeader,
+  pendingComponent: adminPending((t) => t('mediascan', 'media.title'), 'list'),
   component: MediaTab,
   server: {
     handlers: {

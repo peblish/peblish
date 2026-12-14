@@ -7,7 +7,7 @@ import { newActivityId, sendActivity } from '../delivery/send.ts';
 import { enqueueDeliveries } from '../delivery/queue.ts';
 import { actorRefs } from '../delivery/records.ts';
 import { withdrawBoosts } from '../delivery/withdraw.ts';
-import type { JsonObject } from '../mapping/json.ts';
+import { jsonWithoutNul, type JsonObject } from '../mapping/json.ts';
 import type { PostRecord } from '../mapping/records.ts';
 import { followersOf, LEMMY_CONTEXT, PUBLIC } from '../mapping/vocabulary.ts';
 
@@ -73,9 +73,17 @@ export async function relayToFollowers(t: OpenTx, relayed: Relayed): Promise<voi
   if (threadiverse.length > 0) {
     const id = newActivityId(origin);
     const text = announceText(id, community.apId, exactText(relayed.body, relayed.json));
+    // Followers get the text as is; the copy served at the Announce's id is JSON, which holds no NUL.
     await t.db
       .insert(activities)
-      .values({ apId: id, type: 'Announce', actorApId: community.apId, objectApId: innerId, local: true, raw: JSON.parse(text) })
+      .values({
+        apId: id,
+        type: 'Announce',
+        actorApId: community.apId,
+        objectApId: innerId,
+        local: true,
+        raw: jsonWithoutNul(JSON.parse(text)),
+      })
       .onConflictDoNothing();
     await enqueueDeliveries(t, { activityApId: id, senderId: community.id, body: text, inboxes: threadiverse });
   }

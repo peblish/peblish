@@ -1,10 +1,20 @@
 import type { ActingPrincipal } from '@peblish/schema/authz';
+import type { Uuid } from '@peblish/schema/ids';
 import type { RefusalReason } from '@peblish/schema/refusal';
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { siteBans } from '../bans/tables.ts';
 import type { Queryable } from '../db/read.ts';
 import { actors } from '../db/tables/actors.ts';
 import { authUser } from '../db/tables/auth.ts';
+
+/** Whether the actor has a site ban in force: one without an expiry, or whose expiry is still ahead. Read plain. */
+export async function siteBanned(q: Queryable, actorId: Uuid): Promise<boolean> {
+  const [ban] = await q
+    .select({ actorId: siteBans.actorId })
+    .from(siteBans)
+    .where(and(eq(siteBans.actorId, actorId), or(isNull(siteBans.expiresAt), gt(siteBans.expiresAt, sql`now()`))));
+  return ban !== undefined;
+}
 
 /**
  * Re-reads the principal inside the writing transaction (authorize() with lock), so a
@@ -47,11 +57,7 @@ export async function currentPrincipal(
   if (!actor) return { ok: false, reason: 'auth.required' };
   if (actor.deletedAt) return { ok: false, reason: 'auth.actor_deleted' };
   if (principal.kind !== 'system' && !options.siteBanExempt) {
-    const [ban] = await q
-      .select({ actorId: siteBans.actorId })
-      .from(siteBans)
-      .where(and(eq(siteBans.actorId, principal.actorId), or(isNull(siteBans.expiresAt), gt(siteBans.expiresAt, sql`now()`))));
-    if (ban) return { ok: false, reason: 'auth.site_banned' };
+    if (await siteBanned(q, principal.actorId)) return { ok: false, reason: 'auth.site_banned' };
   }
   switch (principal.kind) {
     case 'remote':

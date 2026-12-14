@@ -33,6 +33,13 @@
     }
   }
 
+  /* The same below WIDE_AT (side-state.ts, 1289px), where shell.css drops the rail too. */
+  @media (width < 1289px) {
+    .cmp-page__rules {
+      display: block;
+    }
+  }
+
   /* A community name or a rule title has no spaces to break at: it wraps anywhere in the rail too. */
   .cmp__panel {
     min-inline-size: 0;

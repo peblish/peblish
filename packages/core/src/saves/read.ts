@@ -34,6 +34,9 @@ function decodeCursor(text: string | undefined): typeof Cursor.infer | null {
   }
 }
 
+/** Whether `text` is a cursor a page of readSaved handed out (the API refuses any other, where the page starts over). */
+export const isSavedCursor = (text: string): boolean => decodeCursor(text) !== null;
+
 const savedMicros = sql<number>`(extract(epoch from ${savedPosts.savedAt}) * 1000000)::float8`.mapWith(Number);
 const microsToInstant = (micros: number) => sql`('epoch'::timestamptz + ${micros}::bigint * interval '1 microsecond')`;
 

@@ -11,6 +11,9 @@ import { serveNodeInfo } from './nodeinfo/serve.ts';
 import { serveWebFinger } from './webfinger/serve.ts';
 import { errorLine } from '@peblish/core/error-line';
 
+/** The software name and version NodeInfo reports, for web's API (its site summary and OpenAPI document). */
+export { software } from './federation.ts';
+
 /** PieFed's instance actor inbox; an inbox only where the stored instance actor's inbox is this URL (instanceInboxHere). */
 const instanceActorInbox = /^\/actor\/inbox$/;
 

@@ -7,12 +7,16 @@ import type { Activity } from '../mapping/records.ts';
 type Base = { id: string; actorApId: string; communityApId: string | null };
 const envelope = ({ id, actorApId, communityApId }: Base) => ({ id, actorApId, communityApId, raw: null });
 
-/** A moderator's removal: Delete, with the reason as its summary. */
+/**
+ * A moderator's removal: Delete, with the reason as its summary, and an empty summary when no
+ * reason goes out. Lemmy reads a Delete without one as the author's own (`delivery/activities.ts`
+ * builds that one), and sends an empty summary itself for a removal without a reason.
+ */
 export const removal = (base: Base, objectApId: string, reason: string | null): Activity => ({
   ...envelope(base),
   type: 'Delete',
   objectApId,
-  reason,
+  reason: reason ?? '',
 });
 
 /** The Undo of a removal, embedding the Delete it takes back. */

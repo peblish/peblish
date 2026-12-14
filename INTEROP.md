@@ -152,9 +152,9 @@ and Mbin 1.11.0, from `make reset`:
 - M1/in on Mbin: its trash applies here as a removal, but its restore sends nothing.
 - S1/in on PieFed: it sends a site ban only to piefed, pylova, lemmy and mbin instances.
 
-`n/a` on Mbin: its API users are bots (Service actors), which cannot vote down, be made a peblish
-moderator or be site-banned here, and its lab clients have no admin scope for a site ban; PieFed and
-Mbin delete accounts outside their API (S2/in).
+`n/a` on Mbin: its API users are bots (Service actors), which cannot vote down or be made a peblish
+moderator, and its lab clients have no admin scope for a site ban (S1/in); PieFed and Mbin delete
+accounts outside their API (S2/in). A peblish site ban of Mbin's bot user works (S1/out passes).
 
 S1/out on Lemmy passes with Lemmy's `400 Site bans from remote instance can't affect user's home
 instance` for the Block and its Undo: Lemmy refuses a remote ban of its own user by design.

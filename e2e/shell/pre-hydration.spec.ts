@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { gotoHydrated } from '../support/route-marker.ts';
 
 // The shell before its scripts run. Andrew's rule: readable without JavaScript, interactive with
-// it. The Mux UI menus, the Appearance popover and the phone drawer need scripts; the page, the
+// it. The Mux UI menus, the dark mode switch and the phone drawer need scripts; the page, the
 // sidebar column and its links do not.
 
 /** Holds every script request until the returned function is called, so the page stays server-rendered. */
@@ -25,14 +25,15 @@ test('the bar and its controls are in the server HTML, and work once the page hy
   const release = await holdScripts(page);
   try {
     await page.goto('/', { waitUntil: 'commit' });
-    const appearance = page.getByRole('banner').getByRole('button', { name: 'Appearance' });
-    await expect(appearance).toBeVisible();
+    const side = page.getByRole('complementary', { name: 'Sidebar' });
+    const toggle = side.getByRole('button', { name: 'Dark mode' });
+    await expect(toggle).toBeVisible();
     expect(await page.locator('html').getAttribute('data-shell-hydrated')).toBeNull();
 
     release();
     await page.locator('html[data-hydrated="1"]').waitFor({ state: 'attached' });
-    await appearance.click();
-    await expect(page.getByRole('radiogroup', { name: 'Appearance' })).toBeVisible();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   } finally {
     release();
   }
@@ -45,9 +46,11 @@ test('with scripts off, the page reads and the sidebar links are plain links', a
     await page.goto('/');
     const side = page.getByRole('complementary', { name: 'Sidebar' });
     const feeds = side.getByRole('navigation', { name: 'Feeds and communities' });
-    for (const name of ['Local', 'All', 'Popular', 'Privacy']) await expect(feeds.getByRole('link', { name, exact: true })).toBeVisible();
+    for (const name of ['Home', 'Local', 'Privacy']) await expect(feeds.getByRole('link', { name, exact: true })).toBeVisible();
     await expect(page.getByRole('banner').getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth/sign-in');
     await expect(page.getByRole('banner').getByRole('link', { name: 'Find a community' })).toHaveAttribute('href', '/communities');
+    // The dark mode switch needs scripts: its foot is not drawn, so it leaves no gap.
+    await expect(side.locator('.pb-side__theme')).toBeHidden();
     // The fold needs scripts: its button is not drawn, and the sidebar stays open.
     await expect(page.getByRole('button', { name: 'Sidebar', exact: true })).toBeHidden();
     await feeds.getByRole('link', { name: 'Local', exact: true }).click();

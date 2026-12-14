@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, test, type Browser, type Page, type Request } from '@playwright/test';
 import { landed, signIn } from '../auth/support.ts';
+import { cookieHeader } from '../support/cookies.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
 
 // "New since your last visit" on the lane database: a later visit marks the comments that arrived since (not the
@@ -109,12 +110,16 @@ test('a HEAD, a plain GET, a cross-site post and a page without scripts record n
 }) => {
   const { context, page } = await signedInWithoutScripts(browser, baseURL!);
   const thread = `/post/${seed.posts.untouched}`;
-  // The session's cookie goes with each: what a link preview, a crawler or a prefetch would send.
-  expect((await page.request.head(thread)).ok()).toBe(true);
-  expect((await page.request.get(thread)).ok()).toBe(true);
+  // The session's cookie goes with each (cookieHeader, as it is Secure): what a link preview, a crawler or a
+  // prefetch of a signed-in browser would send. The account page answers it, so the session is really sent.
+  const cookie = await cookieHeader(context);
+  expect((await page.request.get('/settings/account', { headers: { cookie }, maxRedirects: 0 })).status()).toBe(200);
+  expect((await page.request.head(thread, { headers: { cookie } })).ok()).toBe(true);
+  expect((await page.request.get(thread, { headers: { cookie } })).ok()).toBe(true);
   // The endpoint itself records only a same-site POST.
-  expect((await page.request.get(`${thread}/visit`, { maxRedirects: 0 })).status()).toBe(307);
-  expect((await page.request.post(`${thread}/visit`, { headers: { origin: 'https://elsewhere.example' } })).status()).toBe(403);
+  expect((await page.request.get(`${thread}/visit`, { headers: { cookie }, maxRedirects: 0 })).status()).toBe(307);
+  const crossSite = { cookie, origin: 'https://elsewhere.example' };
+  expect((await page.request.post(`${thread}/visit`, { headers: crossSite })).status()).toBe(403);
   await page.goto(thread);
   await expect(page.locator('#comments')).toBeVisible();
   expect(marker(seed.posts.untouched)).toBeNull();
@@ -481,7 +486,7 @@ test.describe('signed out', () => {
       if (change === 'removed') removePost(seed.posts.seen);
       else makeSensitive(seed.posts.seen);
       await show(tab);
-      if (change === 'removed') await expect(tab.getByRole('heading', { level: 1, name: 'Removed by a moderator' })).toBeVisible();
+      if (change === 'removed') await expect(tab.getByRole('heading', { level: 1, name: 'Removed by moderators' })).toBeVisible();
       else await expect(tab.getByText('This post is NSFW')).toBeVisible();
       await expect(tab.locator('#comments .pb-comment')).toHaveCount(0);
       await settled(tab);

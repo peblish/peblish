@@ -56,7 +56,7 @@
     inline-size: calc(var(--muxui-semantic-control-size-sm) / 2);
     block-size: calc(var(--muxui-semantic-control-size-sm) / 2);
     border-radius: var(--muxui-semantic-shape-pill-radius);
-    background: var(--muxui-semantic-surface-raised);
+    background: var(--muxui-semantic-surface-raised-opaque);
     color: var(--muxui-semantic-content-strong);
     box-sizing: content-box;
     border: 2px solid var(--muxui-semantic-surface-background);
@@ -96,7 +96,7 @@
     min-block-size: 24px;
   }
 
-  /* A long remote handle or title breaks anywhere rather than run past the row; Handle keeps itself on one line elsewhere. */
+  /* A long remote handle or title breaks rather than run past the row: a handle at its @ first (post-row.css), then anywhere. */
   .pb-notice__title,
   .pb-notice__context {
     overflow-wrap: anywhere;

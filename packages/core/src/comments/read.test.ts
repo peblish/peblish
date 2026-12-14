@@ -119,16 +119,24 @@ describe('readThread', () => {
       expect(JSON.stringify(thread)).not.toContain('Removed words');
     });
 
-    test("a moderator, the community's owner and a site admin also get the modlog reason; nobody else does", async () => {
+    test("a moderator, the community's owner, a site admin and the comment's author also get the modlog reason; nobody else does", async () => {
       const { w, post, viewer, removed } = await states();
       const reason = (who: Parameters<typeof readThread>[1]) =>
         readThread(post.id, who).then((thread) => entry(thread, removed.id)?.removal);
       expect(await reason(viewer(w.people.moderator))).toEqual({ reason: 'Rule 3: no ads' });
       expect(await reason(viewer(w.people.owner))).toEqual({ reason: 'Rule 3: no ads' });
       expect(await reason(viewer(w.people.admin, 'admin'))).toEqual({ reason: 'Rule 3: no ads' });
-      for (const who of [null, viewer(w.people.reader), viewer(w.people.author)]) expect(await reason(who)).toBeNull();
+      // The removed comment is the reader's, whom the removal's notice tells why.
+      expect(await reason(viewer(w.people.reader))).toEqual({ reason: 'Rule 3: no ads' });
+      for (const who of [null, viewer(w.people.author)]) expect(await reason(who)).toBeNull();
       expect((await readThread(post.id, viewer(w.people.moderator)))?.moderator).toBe(true);
       expect((await readThread(post.id, viewer(w.people.reader)))?.moderator).toBe(false);
+      // Read as a member, staff get neither the reason nor the moderator flag.
+      for (const who of [viewer(w.people.moderator), viewer(w.people.admin, 'admin')]) {
+        const thread = await readThread(post.id, { ...who, asMember: true });
+        expect(thread?.moderator).toBe(false);
+        expect(entry(thread, removed.id)?.removal).toBeNull();
+      }
     });
   });
 

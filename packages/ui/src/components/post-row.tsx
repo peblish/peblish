@@ -8,7 +8,9 @@ import { CommentsIcon, ShareIcon } from './icons.tsx';
 import { Image } from './image.tsx';
 import { Link } from './link.tsx';
 import { LinkPreview } from './link-preview.tsx';
+import { NameCard } from './name-card.tsx';
 import { NsfwCover, type NsfwCoverLabels } from './nsfw-cover.tsx';
+import { RowAvatar } from './row-avatar.tsx';
 import { Text } from './text.tsx';
 import { Time } from './time.tsx';
 import { VoteControl, type Vote, type VoteControlLabels } from './vote-control.tsx';
@@ -70,6 +72,18 @@ export interface PostRowProps {
    * a raw remote URL would hand the viewer's address to that host.
    */
   thumbnailSrc: string | null;
+  /**
+   * Where the author's avatar loads from, resolved by the page as `thumbnailSrc` is, with `image()`
+   * for the author as content (`{ kind: 'actor', id, apId }`); null shows the initial. The row never
+   * reads `post.authorIconUrl`.
+   */
+  authorAvatarSrc: string | null;
+  /** What the avatar shows without a picture: `avatarInitial()` of the author's name, worked out on the server. */
+  authorInitial: string;
+  /** The community's icon, resolved as `authorAvatarSrc` is (the community as content); null shows the initial. Unused with `hideCommunity`. */
+  communityAvatarSrc: string | null;
+  /** What the community's avatar shows without a picture, worked out on the server as `authorInitial` is. */
+  communityInitial: string;
   /** Called with the viewer's new vote; see VoteControl. Without it the arrows still respond but save nothing. */
   onVote?: (value: Vote) => void | Promise<void>;
   /** The viewer cannot vote on this post. */
@@ -85,6 +99,80 @@ export interface PostRowProps {
   headingLevel?: 2 | 3 | 4;
   /** The clock for ages, so a test or a story can fix it. */
   now?: Date;
+}
+
+export interface PostMetaProps {
+  post: Pick<PostView, 'id' | 'community' | 'author' | 'authorBadge' | 'publishedAt'>;
+  hrefs: Pick<PostRowHrefs, 'community' | 'author'>;
+  badges: BadgeLabels;
+  locale: string;
+  /** The community's icon and the initial it shows without one, as PostRow's. */
+  communityAvatarSrc: string | null;
+  communityInitial: string;
+  /** The author's avatar, as PostRow's; null leaves the author out (one withheld from this reader). */
+  author: { src: string | null; initial: string } | null;
+  hideCommunity?: boolean | undefined;
+  now?: Date | undefined;
+  /** After the age: a row's flags. */
+  children?: ReactNode;
+}
+
+/**
+ * A post's meta line, the same in a feed row and on the post's own page: the community's avatar and handle,
+ * the author's with their badge, and the post's age (its exact date in the title and read after it), each
+ * name opening its hover card.
+ */
+export function PostMeta({
+  post,
+  hrefs,
+  badges,
+  locale,
+  communityAvatarSrc,
+  communityInitial,
+  author,
+  hideCommunity,
+  now,
+  children,
+}: PostMetaProps) {
+  return (
+    <Text as="div" size="sm" color="muted" className="pb-post__meta">
+      {!hideCommunity && (
+        <>
+          <NameCard target={{ kind: 'community', handle: post.community.handle }}>
+            <Link className="pb-post__community pb-link-quiet" href={hrefs.community}>
+              <RowAvatar src={communityAvatarSrc} initial={communityInitial} />
+              <Handle prefix="!" handle={post.community.handle} />
+            </Link>
+          </NameCard>
+          <Text aria-hidden="true">·</Text>
+        </>
+      )}
+      {author && (
+        <>
+          <span className="pb-post__by">
+            <NameCard
+              target={{
+                kind: 'person',
+                handle: post.author.handle,
+                post: post.id,
+                community: post.community.handle,
+                moderator: post.authorBadge === 'moderator',
+              }}
+            >
+              <Link className="pb-post__author pb-link-muted" href={hrefs.author}>
+                <RowAvatar src={author.src} initial={author.initial} />
+                <Handle prefix="@" handle={post.author.handle} />
+              </Link>
+            </NameCard>
+            {post.authorBadge && <Badge kind={post.authorBadge} labels={badges} />}
+          </span>
+          <Text aria-hidden="true">·</Text>
+        </>
+      )}
+      <Time iso={post.publishedAt} locale={locale} now={now} />
+      {children}
+    </Text>
+  );
 }
 
 type Kind = 'text' | 'link' | 'image';
@@ -108,7 +196,7 @@ const rowPress = (event: MouseEvent<HTMLElement>) =>
 
 /**
  * One post in a feed, in one of three densities with the same parts in the same order: the meta
- * line (community, author, age, flags), the title, the media and the action row (vote, comments,
+ * line (PostMeta, with the flags after the age), the title, the media and the action row (vote, comments,
  * share outside Compact, `actions`). Card adds the picture or link line and a text post's excerpt; Classic a
  * thumbnail beside the title; Compact is the meta, the title and a plain action row. The vote
  * keeps its place in the tree in every density, so switching never remounts it (an optimistic
@@ -124,6 +212,10 @@ export function PostRow({
   labels,
   locale,
   thumbnailSrc,
+  authorAvatarSrc,
+  authorInitial,
+  communityAvatarSrc,
+  communityInitial,
   onVote,
   voteDisabled,
   onShare,
@@ -218,25 +310,19 @@ export function PostRow({
       data-hidden={hidden || undefined}
       onClick={open}
     >
-      <Text as="div" size="sm" color="muted" className="pb-post__meta">
-        {!hideCommunity && (
-          <>
-            <Link className="pb-post__community pb-link-quiet" href={hrefs.community}>
-              <Handle prefix="!" handle={post.community.handle} />
-            </Link>
-            <Text aria-hidden="true">·</Text>
-          </>
-        )}
-        <span className="pb-post__by">
-          <Link className="pb-link-muted" href={hrefs.author}>
-            <Handle prefix="@" handle={post.author.handle} />
-          </Link>
-          {post.authorBadge && <Badge kind={post.authorBadge} labels={labels.badges} />}
-        </span>
-        <Text aria-hidden="true">·</Text>
-        <Time iso={post.publishedAt} locale={locale} now={now} />
+      <PostMeta
+        post={post}
+        hrefs={hrefs}
+        badges={labels.badges}
+        locale={locale}
+        now={now}
+        communityAvatarSrc={communityAvatarSrc}
+        communityInitial={communityInitial}
+        author={{ src: authorAvatarSrc, initial: authorInitial }}
+        hideCommunity={hideCommunity}
+      >
         {flags}
-      </Text>
+      </PostMeta>
 
       <div className="pb-post__body">
         <Text as={`h${headingLevel}`} id={titleId} variant="label" size={compact ? 'sm' : 'md'} className="pb-post__title">

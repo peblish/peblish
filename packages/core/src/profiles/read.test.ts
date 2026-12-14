@@ -5,12 +5,12 @@ import { actors } from '../db/tables/actors.ts';
 import { writer } from '../db/write.ts';
 import { seedBlock } from '../testing/seed-e1.ts';
 import { truncateAll } from '../testing/db.ts';
-import { seedComment, seedCommunityRemoval, seedModerator, seedPost } from '../testing/seed-az.ts';
+import { seedBan, seedComment, seedCommunityRemoval, seedModerator, seedPost } from '../testing/seed-az.ts';
 import { declareAge } from '../testing/seed-b1.ts';
 import { seedFeedPost } from '../testing/seed-c1.ts';
 import { seedPerson } from '../testing/seed-f.ts';
 import { seedActor, seedInstance } from '../testing/seed.ts';
-import { readActivity, readProfile, type ProfileItem } from './read.ts';
+import { liftableBans, readActivity, readProfile, type ProfileItem } from './read.ts';
 
 beforeEach(truncateAll);
 
@@ -222,6 +222,39 @@ describe('readProfile', () => {
   });
 });
 
+describe('liftableBans', () => {
+  test('where the person is banned now and the viewer may lift it, as mod.unban decides', async () => {
+    const w = await world();
+    const names = async (viewer: { id: string }, siteRole: 'user' | 'admin' = 'user') =>
+      (await liftableBans({ actorId: viewer.id, siteRole }, w.alice.id)).map((c) => c.name);
+    const group = (name: string) => seedActor(w.local, 'Group', name);
+    const [old, closed, gone, theirs, own] = [
+      await group('old'),
+      await group('closed'),
+      await group('gone'),
+      await group('theirs'),
+      await group('own'),
+    ];
+    for (const community of [w.news, old, closed, gone, own]) await seedModerator(community, w.mod);
+    // Banned with no content left anywhere still counts: unlike moderatedCommunities, no live content is needed.
+    await seedBan(w.news, w.alice);
+    await seedBan(old, w.alice, { expiresAt: new Date(Date.now() - 60_000) });
+    await seedBan(closed, w.alice);
+    await seedCommunityRemoval(closed);
+    await seedBan(gone, w.alice);
+    await writer().update(actors).set({ deletedAt: new Date() }).where(eq(actors.id, gone.id));
+    await seedBan(theirs, w.alice);
+    // A moderator banned from their own community cannot lift there.
+    await seedBan(own, w.alice);
+    await seedBan(own, w.mod);
+
+    expect(await names(w.mod)).toEqual(['news']);
+    expect(await names(w.admin, 'admin')).toEqual(['news', 'own', 'theirs']);
+    expect(await names(w.viewer)).toEqual([]);
+    expect(await names(w.alice)).toEqual([]);
+  });
+});
+
 describe('readActivity', () => {
   test('tabs: posts, comments, and both merged newest first', async () => {
     const w = await world();
@@ -303,6 +336,22 @@ describe('readActivity', () => {
     expect(await titles(null)).toBe(1);
     expect(await titles(w.mod)).toBe(1);
     expect(await titles(w.viewer)).toBe(2);
+  });
+
+  test("a choice for the Posts tab (the API's) leaves flagged posts out unless it shows them, and opens nothing undeclared", async () => {
+    const w = await world();
+    await seedFeedPost(w.local, w.adult, w.alice, { title: 'in adult' });
+    await seedFeedPost(w.local, w.news, w.alice, { title: 'flagged', nsfl: true });
+    await seedFeedPost(w.local, w.news, w.alice, { title: 'plain' });
+    const titles = async (viewer: { id: string }, postsNsfw?: NsfwChoice) =>
+      (await readActivity({ personId: w.alice.id, tab: 'posts', sort: 'new', postsNsfw }, w.as(viewer))).items.map((item) =>
+        item.kind === 'post' ? item.post.title : '',
+      );
+    expect(await titles(w.viewer, showNsfw)).toEqual(['plain']);
+    await declareAge(w.viewer);
+    expect(await titles(w.viewer)).toEqual(['plain', 'flagged', 'in adult']);
+    expect(await titles(w.viewer, hideNsfw)).toEqual(['plain']);
+    expect(await titles(w.viewer, showNsfw)).toEqual(['plain', 'flagged', 'in adult']);
   });
 
   test('Hide NSFW keeps a declared viewer from comments under a flagged post or community, unless this browser shows it', async () => {

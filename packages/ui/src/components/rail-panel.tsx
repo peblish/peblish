@@ -13,7 +13,7 @@ export interface RailPanelProps {
 }
 
 /**
- * One block of the right rail: a flat panel (a faint edge on a quiet fill, no shadow) with an
+ * One block of the right rail: a flat panel (a quiet fill, no edge or shadow) with an
  * optional heading and action, its content spaced by Mux's group gap. Not a Mux Card: a rail block
  * is not raised. Titled, it is a `section` named by its heading.
  */

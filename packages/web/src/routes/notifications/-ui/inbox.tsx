@@ -332,9 +332,13 @@ function SignedInbox({ data, search }: { data: Signed; search: InboxSearch }) {
   );
 }
 
-// A community's acceptance of a follow is in the Account filter but is no moderator's word.
-const moderatorKinds: readonly string[] = [...filterKinds.content, ...filterKinds.account].filter((kind) => kind !== 'follow_accept');
+// A community's acceptance of a follow, and another admin giving or taking the admin role, are in the Account filter but are no moderator's word.
+const adminKinds: readonly string[] = ['admin_grant', 'admin_revoke'];
+const moderatorKinds: readonly string[] = [...filterKinds.content, ...filterKinds.account].filter(
+  (kind) => kind !== 'follow_accept' && !adminKinds.includes(kind),
+);
 
+// The admin role's notices take the staff shield, as the moderators' own do: the role is the news, not a ban.
 const markOf = (kind: InboxItem['kind']): InboxMark =>
   kind === 'reply' || kind === 'mention' || kind === 'ban' || kind === 'unban'
     ? kind
@@ -379,7 +383,8 @@ export function NoticeRow({
   const where = item.about ?? 'post';
   const community = item.community ? <Handle prefix="!" handle={item.community.handle} /> : null;
 
-  const account = item.kind === 'ban' || item.kind === 'unban';
+  const adminRole = adminKinds.includes(item.kind);
+  const account = item.kind === 'ban' || item.kind === 'unban' || adminRole;
   // The ban sentences print the community's handle as plain text: drop any directional controls a remote one carries.
   const handle = item.community ? `!${neutraliseBidi(item.community.handle)}` : '';
   // Who, when the notice may say: a reply or mention that withholds its author says "Someone", as does a followed thread's notice
@@ -409,6 +414,10 @@ export function NoticeRow({
         return t('notifications', 'verb.thread_reply');
       case 'follow_accept':
         return t('notifications', 'verb.follow_accept');
+      case 'admin_grant':
+        return t('notifications', 'verb.admin_grant');
+      case 'admin_revoke':
+        return t('notifications', 'verb.admin_revoke');
     }
   })();
 
@@ -628,6 +637,11 @@ export function NoticeRow({
           </Quote>
         )
       )}
+      {(item.kind === 'admin_grant' || item.kind === 'admin_revoke') && (
+        <Text as="p" size="sm" className="pb-notice__note">
+          {t('notifications', `note.${item.kind}`)}
+        </Text>
+      )}
       {item.statement && (item.statement.reasonWithheld || item.statement.reason) && (
         <Quote edge size="sm" className="pb-notice__reason">
           {item.statement.reasonWithheld
@@ -638,7 +652,9 @@ export function NoticeRow({
       {(item.statement || (moderator && item.community)) && (
         <Text as="p" size="sm" className="pb-notice__links">
           {/* The modlog shows the entry to the person it is about, public or not. */}
-          {item.statement && <Link href={modlogEntryPath(item.statement.modlogId)}>{t('notifications', 'statement')}</Link>}
+          {item.statement && (
+            <Link href={modlogEntryPath(item.statement.modlogId)}>{t('notifications', adminRole ? 'modlogEntry' : 'statement')}</Link>
+          )}
           {/* "Message moderators", first scope: the published review address, with the decision named, as the statement of reasons says. */}
           {item.kind === 'mod_remove' && item.statement && contact && (
             <Link href={reviewHref(contact, t('notifications', 'review.subject', { decision: item.statement.modlogId }))}>

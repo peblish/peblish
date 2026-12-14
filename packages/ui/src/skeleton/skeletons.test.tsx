@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
-import { FeedSkeleton, InboxSkeleton, RailSkeleton, ThreadSkeleton } from './skeletons.tsx';
+import { FeedSkeleton, FormSkeleton, InboxSkeleton, ListSkeleton, PageSkeleton, RailSkeleton, ThreadSkeleton } from './skeletons.tsx';
 
 test('the shapes are hidden from assistive technology and the label is the one status', () => {
   for (const host of [
@@ -8,6 +8,9 @@ test('the shapes are hidden from assistive technology and the label is the one s
     <RailSkeleton key="rail" label="Loading posts" />,
     <ThreadSkeleton key="thread" label="Loading posts" />,
     <InboxSkeleton key="inbox" label="Loading posts" />,
+    <PageSkeleton key="page" label="Loading the page" />,
+    <ListSkeleton key="list" label="Loading the page" />,
+    <FormSkeleton key="form" label="Loading the page" />,
   ]) {
     const html = renderToStaticMarkup(host);
     expect(html.match(/role="status"/g)).toHaveLength(1);

@@ -1,6 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router';
-import { translate } from '../../../i18n/translate.ts';
-import { titleContext } from './-head.ts';
+import { userPath } from '../../../shell/paths.ts';
+import { atomLink } from '../../-atom/link.ts';
+import { profileTitle, titleContext } from './-head.ts';
 import { loadProfile } from './-load.ts';
 import { parseProfileSearch, resolveProfileSearch } from './-search.ts';
 import { ProfilePage } from './-ui/profile-page.tsx';
@@ -27,15 +28,14 @@ export const Route = createFileRoute('/u/$handle/')({
     const { locale, site } = titleContext(matches);
     return {
       meta: [
-        ...ownTitle(
-          context,
-          loaderData &&
-            `${translate(locale, 'profiles', 'title', { name: loaderData.person.displayName || loaderData.person.name, handle: `@${loaderData.person.handle}` })} · ${site}`,
-        ),
+        ...ownTitle(context, loaderData && profileTitle(locale, site, loaderData.person)),
         // A person who opted out of search stays out of it.
         ...(loaderData && (!loaderData.indexable || loaderData.state === 'deleted') ? [{ name: 'robots', content: 'noindex' }] : []),
       ],
-      links: [{ rel: 'stylesheet', href: profileCss }],
+      links: [
+        { rel: 'stylesheet', href: profileCss },
+        ...(loaderData?.hasFeed ? [atomLink(profileTitle(locale, site, loaderData.person), userPath(loaderData.person))] : []),
+      ],
     };
   },
   component: Profile,

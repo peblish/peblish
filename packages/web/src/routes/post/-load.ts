@@ -2,6 +2,8 @@ import { parseSort } from '@peblish/core/comments/sort';
 import { threadFacts } from '@peblish/core/posts/facts';
 import { readPost, type Viewer } from '@peblish/core/posts/read';
 import type { PostView } from '@peblish/schema/views';
+import { avatarInitial } from '@peblish/ui/components/avatar-initial.ts';
+import { neutraliseBidi } from '@peblish/ui/components/handle';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
 import { type } from 'arktype';
@@ -12,7 +14,7 @@ import { postPath } from '../../shell/paths.ts';
 import { gateData, requestNsfw } from '../c/-gate.ts';
 import { loadThread } from './$id/comments/-thread.ts';
 import { hasSpoiler, postMedia, postTime, threadVisible } from './-page-data.ts';
-import { postForViewer } from './-withheld.ts';
+import { isWithheld, postForViewer } from './-withheld.ts';
 import { input } from '../../server/input.ts';
 
 /**
@@ -47,9 +49,14 @@ export const loadPost = createServerFn({ method: 'GET' })
     const { view } = page;
     const { thumbnail, image } = postMedia(view, renderer);
     const locale = negotiateLocale(getRequestHeader('accept-language'));
-    // The page draws `thumbnail` (through the proxy rule); the picture's own address stays out of the page data.
-    // A tombstone's author stays out too, but for staff and the author (-withheld.ts: postForViewer).
-    const post: PostView = { ...postForViewer(page, session?.view.actorId ?? null), thumbnailUrl: null, contentHtml };
+    // The page draws `thumbnail` and the byline's avatars (through the proxy rule, the avatars with the avatar mark, as a
+    // feed row's: index/-feed/items.ts); the picture's, the author's avatar's and the community icon's own addresses stay
+    // out of the page data. A tombstone's author stays out too, picture and all, but for staff and the author
+    // (-withheld.ts: postForViewer).
+    const shown = postForViewer(page, session?.view.actorId ?? null);
+    const { author, community } = shown;
+    const post: PostView = { ...shown, thumbnailUrl: null, authorIconUrl: null, communityIconUrl: null, contentHtml };
+    const initialOf = (actor: typeof author) => avatarInitial(neutraliseBidi(actor.displayName || actor.name, ''), '?');
     return {
       kind: 'post' as const,
       post,
@@ -64,6 +71,19 @@ export const loadPost = createServerFn({ method: 'GET' })
       viewerAdmin: session?.view.siteRole === 'admin',
       thumbnail,
       image,
+      /** The byline's avatars: a picture's resolved address or null, and the initial shown without one. None for a withheld author. */
+      avatars: {
+        community: {
+          src: renderer.image(view.communityIconUrl, { kind: 'actor', id: community.id, apId: community.apId }, { avatar: true }),
+          initial: initialOf(community),
+        },
+        author: isWithheld(author)
+          ? null
+          : {
+              src: renderer.image(view.authorIconUrl, { kind: 'actor', id: author.id, apId: author.apId }, { avatar: true }),
+              initial: initialOf(author),
+            },
+      },
       /** The edit time as text in the request's locale, so hydration formats nothing (postTime). */
       edited: view.editedAt && postTime(locale, view.editedAt),
       domain: view.url ? (URL.parse(view.url)?.hostname.replace(/^www\./, '') ?? null) : null,

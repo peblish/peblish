@@ -1,0 +1,178 @@
+/* The hover cards (name-card*.tsx): the layout inside Mux's PreviewTrigger, whose surface, border,
+   radius, shadow, padding and 20rem cap are Mux's. Layout only, with Mux tokens: no colour, surface or
+   state of Mux's is changed here. Nothing moves. */
+@layer app {
+  /* Every card at Mux's cap, so a short one does not shrink to its name. */
+  .pb-name-card {
+    box-sizing: border-box;
+    inline-size: 20rem;
+    max-inline-size: calc(100vw - 24px);
+  }
+
+  .pb-name-card__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--muxui-semantic-layout-group-gap);
+    min-inline-size: 0;
+  }
+
+  /* The picture, and the actions across from it. */
+  .pb-name-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--muxui-semantic-layout-action-gap);
+  }
+
+  .pb-name-card__avatar {
+    flex: none;
+  }
+
+  /* The header: one link (the picture, then the name and handle under it) and the actions across from the
+     picture. The link stays out of the actions' column, so its focus ring never runs under them; a long
+     name or handle wraps there, as it does elsewhere in the card. The link is as wide as what it holds. */
+  .pb-name-card__head {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--muxui-semantic-layout-action-gap);
+  }
+
+  /* A Mux Link, a centred row as it comes: here a block, so the picture stays an inline box the hover
+     underline does not reach. The name sits close under the picture, as on the skeleton
+     (.pb-name-card__top + .pb-name-card__id). */
+  .pb-name-card__self {
+    display: block;
+    flex: 0 1 auto;
+    min-inline-size: 0;
+  }
+
+  .pb-name-card__self > .pb-name-card__avatar {
+    vertical-align: top;
+  }
+
+  .pb-name-card__self > .pb-name-card__id {
+    margin-block-start: calc(var(--muxui-semantic-layout-group-gap) - var(--muxui-semantic-layout-dense-gap));
+  }
+
+  /* At the card's end and as tall as the picture, so the actions centre on it. */
+  .pb-name-card__head > .pb-name-card__actions {
+    margin-inline-start: auto;
+    min-block-size: var(--muxui-semantic-control-size-lg);
+  }
+
+  .pb-name-card__actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--muxui-semantic-layout-tight-gap);
+  }
+
+  /* A community's Join (in its form) or Sign in to join, along the card's foot at its width. Mux's Button
+     has no full-width option and is as wide as its label, so only its width is set here. */
+  .pb-name-card__foot {
+    display: grid;
+  }
+
+  .pb-name-card__foot .muxui-button {
+    inline-size: 100%;
+  }
+
+  /* Under the picture, the name sits close to it. */
+  .pb-name-card__id {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+
+  .pb-name-card__top + .pb-name-card__id {
+    margin-block-start: calc(-1 * var(--muxui-semantic-layout-dense-gap));
+  }
+
+  .pb-name-card__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--muxui-semantic-layout-tight-gap);
+    min-inline-size: 0;
+  }
+
+  .pb-name-card__name,
+  .pb-name-card__handle {
+    overflow-wrap: anywhere;
+  }
+
+  /* The page's whole About; the card shows its first three lines. */
+  .pb-name-card__about {
+    display: -webkit-box;
+    overflow: hidden;
+    margin: 0;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+  }
+
+  .pb-name-card__facts,
+  .pb-name-card__note,
+  .pb-name-card__message-text {
+    margin: 0;
+  }
+
+  .pb-name-card__mods {
+    display: flex;
+    align-items: center;
+    gap: var(--muxui-semantic-layout-action-gap);
+  }
+
+  .pb-name-card__stack {
+    display: flex;
+    gap: var(--muxui-semantic-layout-dense-gap);
+  }
+
+  /* A moderator's picture as a link: round, so Mux's focus ring follows the picture, and no hover underline
+     under the initial (the tooltip shows the handle). */
+  .pb-name-card__mod {
+    border-radius: var(--muxui-semantic-shape-pill-radius);
+  }
+
+  .pb-name-card__mod.pb-link-quiet:is(:hover, [data-muxui-state-hovered]) {
+    text-decoration: none;
+  }
+
+  /* The status takes no room until an action has something to say, and stays in the page so a change is read out. */
+  .pb-name-card__status:empty {
+    position: absolute;
+  }
+
+  .pb-name-card__message {
+    align-items: flex-start;
+  }
+
+  /* Loading: the shapes in the card's places. */
+  .pb-name-card__sk-line {
+    display: block;
+  }
+
+  .pb-name-card__sk-more,
+  .pb-name-card__sk-foot {
+    block-size: var(--muxui-semantic-control-size-sm);
+    border-radius: var(--muxui-semantic-control-radius);
+  }
+
+  .pb-name-card__sk-more {
+    inline-size: var(--muxui-semantic-control-size-sm);
+  }
+
+  .pb-name-card__sk-lines,
+  .pb-name-card__sk-fact {
+    display: grid;
+  }
+
+  .pb-name-card__sk-facts {
+    display: flex;
+    gap: var(--muxui-semantic-layout-content-gap);
+  }
+
+  .pb-name-card__sk-fact {
+    gap: var(--muxui-semantic-layout-dense-gap);
+  }
+}

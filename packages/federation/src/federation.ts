@@ -4,10 +4,10 @@ import { db } from '@peblish/core/db/read';
 // What federation here knows about itself. Fedify's createFederation is not used: its
 // dispatchers serve JSON-LD it compacts (Lemmy's strict parser rejects the result), its router
 // takes one actor path (issue 646), its queue loses a message that crashes mid-delivery, and
-// its second-signature retry masks the real error (spike RESULT.md). What this package takes
-// from Fedify is HTTP signing (signing/sign.ts); everything else is the mapping's documents,
-// our own router (http.ts) and our own queue (delivery/). The memory key-value store the plan
-// kept for Fedify therefore has nothing to hold.
+// its second-signature retry masks the real error (spike RESULT.md). Nothing of Fedify runs in
+// the product: signing is our own too (signing/sign.ts), and Fedify only checks it in the tests.
+// Everything else is the mapping's documents, our own router (http.ts) and our own queue
+// (delivery/). The memory key-value store the plan kept for Fedify therefore has nothing to hold.
 
 /** What NodeInfo and the User-Agent say we are. */
 export const software = {

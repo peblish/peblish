@@ -4,7 +4,8 @@ import type { RefusalReason } from '@peblish/schema/refusal';
 // post answers 303 back to the page (with ?error=<reason> on a refusal); once hydrated the
 // form posts by fetch with Accept: application/json and reads { ok } or { error }.
 
-export type Outcome = { ok: true } | { ok: false; reason: RefusalReason };
+/** Core's refusals, and `form.invalid` for a form whose fields cannot be read. */
+export type Outcome = { ok: true } | { ok: false; reason: RefusalReason | 'form.invalid' };
 
 export function answer(request: Request, cookies: readonly string[], outcome: Outcome, back: string): Response {
   const headers = new Headers();

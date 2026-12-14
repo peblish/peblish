@@ -348,7 +348,10 @@ An inbox POST goes through two steps, so the sender gets its answer fast and not
    (the relay sends the exact bytes, which must be exactly the text that was read), 413 over
    512 KiB (also counted while a chunked body streams in), 429 with `Retry-After` for too many
    key lookups from one address or for one host, or a signer or instance over its limits (below),
-   503 with `Retry-After` while `inbox.enabled` is off or storage fails. Never 410, 418 or another 5xx. Two more 202s store
+   its hourly byte allowance included, 403 when the signer's instance is blocked here (nothing is
+   stored), 503 with `Retry-After` while `inbox.enabled` is off, while the signer's instance has
+   its inbox paused here, while a key must be fetched with `delivery.enabled` off, or when storage
+   fails. Never 410, 418 or another 5xx. Two more 202s store
    nothing: a repeat (the same body from the same signer, or an activity id already received from
    it, within an hour) and an account's own Delete when we hold no live copy of the account and
    its key cannot be fetched (Mastodon sends it after the account is gone; a held live actor
@@ -373,8 +376,8 @@ core's `RefusalReason`s.
 
 ### What the inbox costs us
 
-`inbound/throttle.ts` keeps four budgets in one-minute windows in memory, per process, none
-shared, so one kind of traffic cannot spend another's:
+`inbound/throttle.ts` keeps five budgets in memory, per process, none shared, so one kind of
+traffic cannot spend another's: four in one-minute windows and one by the hour.
 
 - **Discovery**: finding the key of a signer we do not hold. Anyone can sign with a key id of
   their choosing, so a request from a stranger is an invitation to make us fetch. Finding a key
@@ -393,6 +396,8 @@ shared, so one kind of traffic cannot spend another's:
   verified and never refunded, plus an allowance of 60 for one claim of a delivery.
 - **Intake**: 300 requests a minute per signer and 1,200 per instance, counted after the
   signature verifies, so only a peer's own key spends its allowance.
+- **Intake bytes**, by the hour, not the minute: 128 MiB of stored bodies an hour per instance
+  and 512 MiB in all (`takeIntakeBytes`), the sustained limit behind the pending bytes below.
 
 The address is the client's, not the proxy's: web's bridge resolves it (`clientIp`, which reads
 a header only when `PEBLISH_TRUSTED_PROXY` names the proxy that sets it) and passes it as
@@ -456,8 +461,9 @@ N15) and asserts the exact reason and that state is unchanged.
 One file per ActivityStreams type in `inbound/handlers/` exports `handler` (`prepare`, and `undo`
 where the type can be undone); files starting with `_` are shared helpers and not registered.
 `Create`, `Update`, `Delete`, `Undo`, `Like`, `Dislike`, `Announce`, `Lock`, `Add`, `Remove`,
-`Block`, `Follow`, `Accept`, `Reject`, `Flag`. `Flag` authorizes the report and records it as
-skipped `flag.not_handled`; the reports lane replaces its last line. Comments go through
+`Block`, `Follow`, `Accept`, `Reject`, `Flag`. `Flag` files a report (category `other`, the
+peer's reason as its details) for the community's moderators and the admins, or for the admins
+alone when it names a person here; nothing is relayed. Comments go through
 lane D's remote comment mutations (`storeRemoteComment`, `updateRemoteComment`, `deleteComment`,
 `restoreComment`). An Update is checked against the stored post or comment before anything else:
 a community (Page) or parent (Note) that differs from the stored row is skipped

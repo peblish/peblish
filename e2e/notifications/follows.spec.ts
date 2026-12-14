@@ -5,7 +5,7 @@ import { expectAccessible, landed, signIn, signOut } from '../auth/support.ts';
 import { gotoHydrated, recordConsole } from '../support/route-marker.ts';
 
 // Branch 5's notices and the thread follows end to end (lane f-notify), on the lane database: Follow
-// thread from the post's bell and rail switch, with scripts and without; a followed thread's new
+// thread from the post's bell, with scripts and without; a followed thread's new
 // comment in the inbox; a remote community's acceptance of a follow; the date groups; and Mark all read with its exact Undo, with a notice arriving in between. The cast is
 // packages/core/src/testing/seed-notify.ts, written by the real actions and the real consumer. The
 // steps share it and change it, so they run in order.
@@ -51,23 +51,18 @@ async function plainPage(browser: Browser, name: string) {
 const rows = (page: Page) => page.getByRole('list', { name: 'Notices' }).getByRole('listitem');
 const inboxLink = (page: Page) => page.getByRole('banner').getByRole('link', { name: /^Inbox/ });
 const bell = (page: Page) => page.getByRole('button', { name: 'Follow thread', exact: true });
-const railSwitch = (page: Page) => page.getByRole('switch', { name: 'Follow thread' });
 const unreadText = (page: Page, count: number) => page.getByRole('main').getByText(`${count} unread`, { exact: true });
 
-test('the bell and the rail switch follow as one, and a new comment then lands once in Replies', async ({ page }) => {
+test('the bell follows, and a new comment then lands once in Replies', async ({ page }) => {
   test.setTimeout(120_000);
-  // Wide enough for the rail (and its switch) beside the centre column and the open sidebar.
-  await page.setViewportSize({ width: 1440, height: 900 });
   await signedIn(page, cast.reader.name);
   const log = recordConsole(page);
   await gotoHydrated(page, `/post/${cast.post.id}`);
   await expect(bell(page)).toHaveAttribute('aria-pressed', 'false');
-  await expect(railSwitch(page)).not.toBeChecked();
   await expectAccessible(page);
 
   await bell(page).click();
   await expect(bell(page)).toHaveAttribute('aria-pressed', 'true');
-  await expect(railSwitch(page)).toBeChecked();
   await expect(page.getByRole('status').filter({ hasText: 'Following this thread.' })).toHaveCount(1);
   await gotoHydrated(page, `/post/${cast.post.id}`);
   await expect(bell(page)).toHaveAttribute('aria-pressed', 'true');
@@ -88,14 +83,12 @@ test('the bell and the rail switch follow as one, and a new comment then lands o
   await page.reload();
   await expect(rows(page)).toHaveCount(1);
 
-  // The switch unfollows; the bell follows suit, and a later comment tells nobody.
+  // The bell unfollows, from the keyboard, and a later comment tells nobody.
   await gotoHydrated(page, `/post/${cast.post.id}`);
-  // From the keyboard (Mux draws the switch over its native input).
-  await railSwitch(page).focus();
+  await bell(page).focus();
   await page.keyboard.press('Space');
-  await expect(railSwitch(page)).not.toBeChecked();
   await expect(bell(page)).toHaveAttribute('aria-pressed', 'false');
-  // Both show the change at once; the server has it once it is said.
+  // It shows the change at once; the server has it once it is said.
   await expect(page.getByRole('status').filter({ hasText: 'No longer following this thread.' })).toHaveCount(1);
   seed('comment', cast.post.id, cast.other.name);
   await gotoHydrated(page, '/notifications?filter=replies');

@@ -3,17 +3,16 @@ import { closePools } from '../../packages/core/src/db/pools.ts';
 import { readSetting } from '../../packages/core/src/settings/read.ts';
 import { seedSetting } from '../../packages/core/src/testing/seed-a.ts';
 import { defaultBanner, type SiteBanner } from '../../packages/schema/src/banner.ts';
-import type { SiteWidth } from '../../packages/schema/src/site-settings.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
 
-// The site banner's slot and the width preset in the frame (shell.tsx, banner.tsx, shell.css), set straight in the
+// The site banner's slot and the frame's widths (shell.tsx, banner.tsx, shell.css), the banner set straight in the
 // lane database: the banner in the same place with scripts off and on, so hydration moves nothing; on a phone at
-// the top of the page with 44px controls; and the three widths at 1440, 1100 and 390. It saves settings every page
-// reads, so it is a serial spec, and it puts them back after.
-test.skip(Boolean(process.env.BASE_URL), 'needs the lane database to set site.banner and site.width (DATABASE_URL)');
+// the top of the page with 44px controls; and the centre and the rail from a wide window down to a phone's. It saves
+// a setting every page reads, so it is a serial spec, and it puts it back after.
+test.skip(Boolean(process.env.BASE_URL), 'needs the lane database to set site.banner (DATABASE_URL)');
 test.describe.configure({ mode: 'serial' });
 
-let saved: { banner: SiteBanner; width: SiteWidth } | undefined;
+let saved: { banner: SiteBanner } | undefined;
 const banner: SiteBanner = {
   ...defaultBanner,
   enabled: true,
@@ -26,15 +25,11 @@ const banner: SiteBanner = {
   link: { label: 'Rules', href: '/rules' },
 };
 test.beforeAll(async () => {
-  saved = { banner: await readSetting('site.banner'), width: await readSetting('site.width') };
+  saved = { banner: await readSetting('site.banner') };
   await seedSetting('site.banner', banner);
-  await seedSetting('site.width', 'default');
 });
 test.afterAll(async () => {
-  if (saved) {
-    await seedSetting('site.banner', saved.banner);
-    await seedSetting('site.width', saved.width);
-  }
+  if (saved) await seedSetting('site.banner', saved.banner);
   await closePools();
 });
 
@@ -100,35 +95,28 @@ test('a banner that is off sends nothing of itself to any page, signed out inclu
   expect(await (await request.get('/')).text()).toContain('Posting pauses for an hour on Sunday');
 });
 
-test('a tab that comes back after five minutes takes a new banner and width; one that comes back sooner keeps its own', async ({
-  page,
-}) => {
+test('a tab that comes back after five minutes takes a new banner; one that comes back sooner keeps its own', async ({ page }) => {
   await seedSetting('site.banner', banner);
-  await seedSetting('site.width', 'default');
   await page.clock.install();
   await gotoHydrated(page, '/');
   const region = page.getByRole('region', { name: 'Site notice' });
   await expect(region).toContainText('Posting pauses for an hour');
   await seedSetting('site.banner', { ...banner, revision: 8, message: 'Posting is back.' });
-  await seedSetting('site.width', 'wide');
   const back = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
   // Sooner: nothing is asked.
   await page.clock.fastForward('02:00');
   await back();
   await page.waitForTimeout(500);
   await expect(region).toContainText('Posting pauses for an hour');
-  await expect(page.locator('.pb-app')).toHaveAttribute('data-width', 'default');
   await page.clock.fastForward('04:00');
   await back();
   await expect(region).toContainText('Posting is back.');
-  await expect(page.locator('.pb-app')).toHaveAttribute('data-width', 'wide');
   // Turned off meanwhile: it goes.
   await seedSetting('site.banner', { ...banner, enabled: false, revision: 9 });
   await page.clock.fastForward('06:00');
   await back();
   await expect(page.locator('.pb-app__banner')).toHaveCount(0);
   await seedSetting('site.banner', banner);
-  await seedSetting('site.width', 'default');
 });
 
 test('on a phone the banner sits under the top bar, after it in focus order, on a feed and on a page with its own bar; each control 44px', async ({
@@ -184,32 +172,27 @@ test('on a phone the banner sits under the top bar, after it in focus order, on 
   await context.close();
 });
 
-/** The frame's width, the rail's and a post's text at a window width (the sidebar folded to its rail). */
-async function frame(browser: Browser, baseURL: string, path: string, width: number) {
+/** The frame's width, the centre column's, the rail's and a post's text at a window width, the sidebar folded to its rail or open. */
+async function frame(browser: Browser, baseURL: string, path: string, width: number, side: 'rail' | 'open' = 'rail') {
   const context = await browser.newContext({ baseURL, viewport: { width, height: 900 } });
-  await context.addCookies([{ name: 'peblish_side', value: 'rail', url: baseURL }]);
+  await context.addCookies([{ name: 'peblish_side', value: side, url: baseURL }]);
   const view = await context.newPage();
   await gotoHydrated(view, path);
   const measured = await view.evaluate(() => {
     const width = (selector: string) => Math.round(document.querySelector(selector)?.getBoundingClientRect().width ?? 0);
-    return {
-      frame: width('#pb-main'),
-      rail: width('.pb-rail'),
-      prose: width('.pb-prose'),
-      preset: document.querySelector('.pb-app')!.getAttribute('data-width'),
-    };
+    return { frame: width('#pb-main'), centre: width('#pb-main > :not(.pb-rail)'), rail: width('.pb-rail'), prose: width('.pb-prose') };
   });
   await context.close();
   return measured;
 }
 
-test('the three widths at 1440, 1100 and 390: the frame and the rail, and text kept at its measure', async ({
+test('the centre and the rail together are at most 1280px; narrower, the centre gives way first, then the rail; text fills the column', async ({
   browser,
   baseURL,
   request,
 }) => {
   // A post on the lane database whose page has body text.
-  const html = await (await request.get('/all')).text();
+  const html = await (await request.get('/')).text();
   let withProse = '';
   for (const [, path] of html.matchAll(/href="(\/post\/[^"/]+)"/g))
     if ((await (await request.get(path!)).text()).includes('pb-prose')) {
@@ -217,23 +200,21 @@ test('the three widths at 1440, 1100 and 390: the frame and the rail, and text k
       break;
     }
   expect(withProse).not.toBe('');
-  // Frame widths include the frame's own hairline; the rail keeps its 312px and gives way on a phone. With the
-  // sidebar folded to Mux's 60px rail (on its 4px grid since token contract 10), 1100 leaves Wide less than its 1112.
-  const expected: Record<SiteWidth, number[]> = { narrow: [873, 873, 390], default: [953, 953, 390], wide: [1113, 999, 390] };
-  for (const width of ['narrow', 'default', 'wide'] as const) {
-    await seedSetting('site.width', width);
-    const sizes = [];
-    for (const window of [1440, 1100, 390]) sizes.push(await frame(browser, baseURL!, '/', window));
-    expect(sizes.map(({ preset }) => preset)).toEqual([width, width, width]);
-    expect(
-      sizes.map(({ frame }) => frame),
-      width,
-    ).toEqual(expected[width]);
-    expect(
-      sizes.map(({ rail }) => rail),
-      width,
-    ).toEqual([312, 312, 0]);
-    // A post's text keeps Default's 600px measure at Wide; Narrow's column is narrower than that.
-    expect((await frame(browser, baseURL!, withProse, 1440)).prose, width).toBe(width === 'narrow' ? 520 : 600);
-  }
+  // Frame widths are the column's and the rail's (the column draws no side rules). Folded, the sidebar leaves the
+  // page room for the full 968px centre and 312px rail at 1440. The rail gives way below the open sidebar's width
+  // (1289px, side-state.ts WIDE_AT) even with the sidebar folded, so at 1100 the frame is the centre alone.
+  const folded = [];
+  for (const window of [1440, 1100, 390]) folded.push(await frame(browser, baseURL!, '/', window));
+  expect(folded.map(({ frame }) => frame)).toEqual([1280, 968, 390]);
+  expect(folded.map(({ rail }) => rail)).toEqual([312, 0, 0]);
+  // Beside the open sidebar the centre gives way and the rail keeps its width: the page is 1440 - 257 - 2 x 19.8 wide
+  // at 1440, and 992px (62rem) at 1289, the narrowest that keeps the rail.
+  const open = [];
+  for (const window of [1440, 1289]) open.push(await frame(browser, baseURL!, '/', window, 'open'));
+  expect(open.map(({ centre, rail }) => [centre, rail])).toEqual([
+    [831, 312],
+    [680, 312],
+  ]);
+  // A post's text fills the column, its gutters aside.
+  expect((await frame(browser, baseURL!, withProse, 1440)).prose).toBe(928);
 });

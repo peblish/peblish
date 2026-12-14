@@ -56,24 +56,25 @@
   }
 
   .feed-no-script,
-  .feed-menus__narrow {
+  .feed-menus__narrow,
+  .feed-menus__glyph {
     display: none;
   }
 
-  /* A phone's bar that shows the site's name rather than a mark: one menu, Sort with the views, so the
-     site's name and the feed's keep their room. */
+  /* A narrow phone's bar has room for one menu, Sort with the views, so the feed's name keeps its room beside
+     the site's name or mark and the info button (shell/rail-info.tsx; shell.css says where that gives way). */
   @media (max-width: 419.98px) {
-    .feed .pb-vh:has(.pb-bar-brand > .muxui-text) .feed-menus__wide {
+    .feed .feed-menus__wide {
       display: none;
     }
 
-    .feed .pb-vh:has(.pb-bar-brand > .muxui-text) .feed-menus__narrow {
+    .feed .feed-menus__narrow {
       display: block;
     }
 
-    /* There the feed's name, the page's only heading, stays whole, and the site's name gives way to it: the
-       bar's start keeps the brand's and the finder's 44px targets at the least and takes what the heading
-       and the menu leave, so a long site name ends in an ellipsis first (the brand's rule, shell.css). The
+    /* Where the bar shows the site's name, the feed's name, the page's only heading, stays whole, and the
+       site's name gives way to it: the bar's start keeps the brand's and the finder's 44px targets at the
+       least and takes what the heading and the menu leave, so a long site name ends in an ellipsis first (the brand's rule, shell.css). The
        heading is held to 5.75rem, which every feed's name fits in either language and which is what is left
        beside those targets at 320px, so nothing is covered and the page never scrolls sideways. */
     .feed .pb-vh:has(.pb-bar-brand > .muxui-text):has(> .pb-vh__title:not([data-quiet])) {
@@ -89,10 +90,18 @@
     }
   }
 
-  /* The phone's bar is narrow: the feed's glyph gives way to its name. */
+  /* The phone's bar is narrow: the feed's glyph gives way to its name, and the sort's name to its glyph. */
   @media (max-width: 859.98px) {
-    .feed-name__icon {
+    .feed-name__icon,
+    .feed .feed-menus__named {
       display: none;
+    }
+  }
+
+  /* Wider than a narrow phone (where Sort holds the views, above), the glyph-alone sort stands beside View. */
+  @media (min-width: 420px) and (max-width: 859.98px) {
+    .feed .feed-menus__glyph {
+      display: block;
     }
   }
 

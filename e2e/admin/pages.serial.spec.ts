@@ -283,7 +283,7 @@ test('with no About page, /about shows the name and description from Settings, i
 test('a member without the admin role is turned away from the list and the editor, and an unknown page is a 404', async ({ browser }) => {
   const context = await browser.newContext();
   const member = await context.newPage();
-  await member.goto('/auth/sign-in');
+  await member.goto('/auth/password');
   await member.getByLabel('Email or handle').fill(`@${account.name}`);
   await member.getByLabel('Password', { exact: true }).fill(account.password);
   await member.getByRole('button', { name: 'Sign in' }).click();

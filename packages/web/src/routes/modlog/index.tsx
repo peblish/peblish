@@ -1,4 +1,5 @@
 import { isActionGroup, type ActionGroup } from '@peblish/core/modlog/groups';
+import { Disclosure } from '@peblish/ui/components/disclosure';
 import { EmptyState } from '@peblish/ui/components/empty-state';
 import { BidiText, Handle } from '@peblish/ui/components/handle';
 import { Link } from '@peblish/ui/components/link';
@@ -7,14 +8,16 @@ import { RailLinks } from '@peblish/ui/components/rail-links';
 import { RailPanel } from '@peblish/ui/components/rail-panel';
 import { Text } from '@peblish/ui/components/text';
 import { Time } from '@peblish/ui/components/time';
+import { ListSkeleton, RailSkeleton } from '@peblish/ui/skeleton/skeletons';
 import { createFileRoute, notFound } from '@tanstack/react-router';
+import { Fragment } from 'react';
 import { useTranslate } from '../../i18n/use-translate.ts';
 import { useRouteHydrated } from '../../shell/hydration.ts';
 import { Rail } from '../../shell/rail.tsx';
-import { commentPath, communityPath, postPath, userPath } from '../../shell/paths.ts';
+import { commentPath, communityPath, modlogEntryPath, postPath, userPath } from '../../shell/paths.ts';
 import { headTitle } from '../../shell/title.ts';
 import { ownHeader, PageHeader } from '../admin/-page.tsx';
-import { loadModlog, modlogEntryValid, type LineView, type ModlogData, type ModlogSearch } from './-load.ts';
+import { loadModlog, modlogEntryValid, type CustomCodeChange, type LineView, type ModlogData, type ModlogSearch } from './-load.ts';
 import { actionKey, banLength } from './-ui/labels.ts';
 import modlogCss from './-ui/modlog.css?url';
 import { placeholders, withNames } from './-ui/rich.tsx';
@@ -67,8 +70,28 @@ export const Route = createFileRoute('/modlog/')({
   },
   head: (context) => ({ meta: headTitle(context, 'modlog', 'title'), links: [{ rel: 'stylesheet', href: modlogCss }] }),
   staticData: ownHeader,
+  pendingComponent: ModlogPending,
   component: ModlogPage,
 });
+
+/** The modlog's loading host: its header, rows for its lines, and the rail's blocks. */
+function ModlogPending() {
+  const { t } = useTranslate();
+  const label = t('shell', 'loading.page');
+  return (
+    <>
+      <main className="modlog-main" aria-busy="true">
+        <PageHeader title={t('modlog', 'title')} />
+        <div className="pb-page modlog">
+          <ListSkeleton label={label} />
+        </div>
+      </main>
+      <Rail label={label}>
+        <RailSkeleton />
+      </Rail>
+    </>
+  );
+}
 
 const groupOrder: ActionGroup[] = ['removals', 'bans', 'locks', 'community', 'site'];
 
@@ -226,12 +249,37 @@ function Facets({
   );
 }
 
+/**
+ * The admin role's rows name their person inside the words ("Made @maple an admin"); a step-down,
+ * the actor removing themselves, names nobody else. Null for any other action.
+ */
+function adminRoleLabel(t: ReturnType<typeof useTranslate>['t'], line: LineView): React.ReactNode {
+  const { entry, target } = line;
+  if (entry.action !== 'admin.grant' && entry.action !== 'admin.revoke') return null;
+  const person = target?.kind === 'person' ? target.person : null;
+  if (entry.action === 'admin.revoke' && person?.id && line.moderator?.id === person.id) return t('modlog', 'action.admin.step_down');
+  const handle = person ? (
+    person.id ? (
+      <Link href={userPath(person)}>
+        <Handle prefix="@" handle={person.handle} />
+      </Link>
+    ) : (
+      <Handle prefix="@" handle={person.handle} />
+    )
+  ) : (
+    t('modlog', 'target.gone')
+  );
+  const message = t('modlog', entry.action === 'admin.grant' ? 'action.admin.grant' : 'action.admin.revoke', { handle: '{handle}' });
+  return message.split(/(\{handle\})/).map((piece, index) => (piece === '{handle}' ? <Fragment key={index}>{handle}</Fragment> : piece));
+}
+
 function Entry({ line }: { line: LineView }) {
   const { t, locale } = useTranslate();
   const { entry } = line;
   const length = banLength(line);
   const moderator = line.moderator;
   const host = new URL(entry.actorApId).host;
+  const adminRole = adminRoleLabel(t, line);
   return (
     <article className="modlog-entry" data-testid="modlog-entry" data-action={entry.action}>
       <div className="modlog-l1">
@@ -240,7 +288,9 @@ function Entry({ line }: { line: LineView }) {
         </Text>
         <Text variant="label">
           {!entry.public && <Marker>{t('modlog', 'marker.private')} </Marker>}
-          {t('modlog', actionKey(entry.action, line.target))}
+          {line.customCode
+            ? t('modlog', `action.settings.custom.${line.customCode.field}`)
+            : (adminRole ?? t('modlog', actionKey(entry.action, line.target, entry.details)))}
           {length && (
             <>
               ,{' '}
@@ -258,7 +308,7 @@ function Entry({ line }: { line: LineView }) {
             </>
           )}
         </Text>
-        <Target line={line} />
+        {!adminRole && <Target line={line} />}
       </div>
       <div className="modlog-l2">
         {moderator && (!line.relayed || line.staff) ? (
@@ -292,7 +342,42 @@ function Entry({ line }: { line: LineView }) {
           )}
         </Text>
       </div>
+      {line.customCode?.changes && <CustomCodeChanges id={entry.id} changes={line.customCode.changes} />}
     </article>
+  );
+}
+
+/**
+ * A custom code change's text before and after, for admins (modlog/-load.ts customCodeChange): in full on the
+ * entry's own view, and a link to that view in a list.
+ */
+function CustomCodeChanges({ id, changes }: { id: string; changes: NonNullable<CustomCodeChange['changes']> }) {
+  const { t } = useTranslate();
+  if (changes === 'entry')
+    return (
+      <div className="modlog-l2">
+        <Link href={modlogEntryPath(id)}>{t('modlog', 'changes.toggle')}</Link>
+      </div>
+    );
+  const side = (label: string, text: string) => (
+    <div className="modlog-change">
+      <Note>{label}</Note>
+      {text ? (
+        <Text as="div" variant="mono" size="sm" className="modlog-code">
+          {text}
+        </Text>
+      ) : (
+        <Note>{t('modlog', 'changes.empty')}</Note>
+      )}
+    </div>
+  );
+  return (
+    <Disclosure className="modlog-l2 modlog-changes" title={t('modlog', 'changes.toggle')} defaultExpanded>
+      <div className="modlog-diff">
+        {side(t('modlog', 'changes.before'), changes.before)}
+        {side(t('modlog', 'changes.after'), changes.after)}
+      </div>
+    </Disclosure>
   );
 }
 

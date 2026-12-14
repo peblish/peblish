@@ -7,8 +7,9 @@ describe('report categories', () => {
     expect(reportCategories).toHaveLength(11);
     const adminKeys = reportCategories.filter(adminOnly);
     expect(adminKeys).toEqual(['child_safety', 'terror_violence', 'intimate_image', 'copyright', 'under_16']);
-    for (const kind of ['post', 'comment', 'actor'] as const) {
-      for (const category of categoriesFor(kind)) {
+    for (const subject of ['post', 'comment', 'person', 'community'] as const) {
+      const kind = subject === 'post' || subject === 'comment' ? subject : 'actor';
+      for (const category of categoriesFor(subject)) {
         if (adminOnly(category)) {
           expect(audienceOf(category, kind)).toBe('admins');
           expect(mayFederate(category, kind)).toBe(false);
@@ -17,11 +18,13 @@ describe('report categories', () => {
     }
   });
 
-  it('filter by target kind and send every person or community report to the admins', () => {
+  it('filter by what is reported and send every person or community report to the admins', () => {
     expect(categoriesFor('post')).not.toContain('under_16');
-    expect(categoriesFor('actor')).toContain('under_16');
-    expect(categoriesFor('actor')).not.toContain('sexual_content');
-    expect(categoriesFor('actor')).not.toContain('copyright');
+    expect(categoriesFor('person')).toContain('under_16');
+    expect(categoriesFor('person')).not.toContain('sexual_content');
+    expect(categoriesFor('person')).not.toContain('copyright');
+    // A community is a person's list without Under 16.
+    expect(categoriesFor('community')).toEqual(categoriesFor('person').filter((category) => category !== 'under_16'));
     expect(audienceOf('spam', 'actor')).toBe('admins');
     expect(audienceOf('spam', 'post')).toBe('moderators');
     expect(mayFederate('spam', 'actor')).toBe(false);
@@ -53,5 +56,6 @@ describe('removalStatement', () => {
     expect(removalStatement({ ...base, explanation: '   ' })).toEqual({ ok: false, reason: 'report.reason_required' });
     expect(removalStatement({ ...base, rule: 8 })).toEqual({ ok: false, reason: 'report.reason_required' });
     expect(removalStatement({ ...base, explanation: 'x'.repeat(2001) })).toEqual({ ok: false, reason: 'report.reason_required' });
+    expect(removalStatement({ ...base, explanation: 'Slur\u0000' })).toEqual({ ok: false, reason: 'report.reason_required' });
   });
 });

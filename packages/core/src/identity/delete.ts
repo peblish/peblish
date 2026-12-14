@@ -7,6 +7,7 @@ import { authUser } from '../db/tables/auth.ts';
 import { deletionLedger } from '../db/tables/site.ts';
 import { defineMutation } from '../tx/mutation.ts';
 import { Refused } from '../tx/refused.ts';
+import { isAdminAccount, isLastUsableAdmin, takeAdminsLock } from './last-admin.ts';
 import { deletePersonalData } from './personal.ts';
 import { refusedAsResult, type Result } from './result.ts';
 
@@ -62,14 +63,27 @@ const deleteAccountRow = defineMutation({
  * wait for the other before updating it (40P01). So the owner's row is locked FOR NO KEY
  * UPDATE first, before the recheck: a second request waits here, then its recheck finds the
  * actor deleted and refuses with auth.actor_deleted. An admin deleting someone else locks the
- * target in the policy, after its own row, as the lock order says.
+ * target in the policy, after its own row, as the lock order says. The last usable admin is
+ * refused (admin.last), decided under the admins lock (last-admin.ts), which comes first.
  */
 export const deleteAccount = defineMutation({
   action: 'account.delete',
   emits: ['actor.deleted'],
   async run(t, grant, input: { reason: string }) {
-    if (grant.subject.actorId === grant.actorId)
+    if (grant.subject.actorId === grant.actorId) {
+      // The last usable admin may not go (last-admin.ts): an admin's deletion is decided under the admins lock, taken first.
+      const [own] = await t.db.select({ userId: actors.userId }).from(actors).where(eq(actors.id, grant.actorId));
+      const admin = own?.userId ? await isAdminAccount(t.db, own.userId) : false;
+      if (own?.userId && admin) {
+        if (!(await takeAdminsLock(t.db))) throw new Refused('account.delete', 'admin.busy');
+        if (await isLastUsableAdmin(t.db, own.userId)) throw new Refused('account.delete', 'admin.last');
+      }
       await t.db.select({ id: actors.id }).from(actors).where(eq(actors.id, grant.actorId)).for('no key update');
+      // A member took no lock: read the role again now the actor row is held (a grant reads that row, so one
+      // that committed since is seen here and a later one waits). Become an admin meanwhile, they are refused
+      // as busy rather than take the lock out of order; trying again takes the locked path.
+      if (own?.userId && !admin && (await isAdminAccount(t.db, own.userId))) throw new Refused('account.delete', 'admin.busy');
+    }
     return deleteAccountRow.within(t, grant, input);
   },
 });

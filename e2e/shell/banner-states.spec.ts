@@ -45,7 +45,7 @@ for (const [composition, states] of Object.entries(pages)) {
  * phone's width, where each option is a 44px target; then the first option, hovered, pressed and focused from the
  * keyboard, with its ring at 3:1 against the page.
  */
-const choices = ['banner-form-shown', 'banner-form-tone', 'width-presets'];
+const choices = ['banner-form-shown', 'banner-form-tone'];
 
 for (const composition of choices) {
   test(`/kit/${composition}: every sample, scheme and condition, and the first option driven`, async ({ browser, baseURL }) => {
@@ -140,11 +140,11 @@ test('a custom colour Mux cannot keep readable is drawn in black or white text, 
   await page.context().close();
 });
 
-test('the pictures: the banner with no control, the previews and the width preview pass axe in light, dark and forced colours', async ({
+test('the pictures: the banner with no control and the previews pass axe in light, dark and forced colours', async ({
   browser,
   baseURL,
 }) => {
-  for (const path of ['/kit/site-banner-plain', '/kit/site-banner-previews', '/kit/width-preview'])
+  for (const path of ['/kit/site-banner-plain', '/kit/site-banner-previews'])
     for (const scheme of ['light', 'dark'] as const)
       for (const forcedColors of ['none', 'active'] as const) {
         const page = await open(browser, baseURL!, path, scheme, { forcedColors });

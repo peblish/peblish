@@ -5,7 +5,8 @@ import { DEFAULT_LOCALE } from '../../../i18n/negotiate.ts';
 import { useTranslate } from '../../../i18n/use-translate.ts';
 import { useRouteHydrated } from '../../../shell/hydration.ts';
 import { headTitle, ownTitle, rootTitleData } from '../../../shell/title.ts';
-import { directoryPaths } from '../../../shell/paths.ts';
+import { communityPath, directoryPaths } from '../../../shell/paths.ts';
+import { atomLink } from '../../-atom/link.ts';
 import { parseFeedSearch, resolveFeedSearch } from '../../index/-feed/search.ts';
 import feedCss from '../../index/-feed/feed.css?url';
 import { loadCommunityPage } from '../-load.ts';
@@ -21,13 +22,11 @@ import gateCss from '../-ui/gate.css?url';
 // the tools depend on who looks), so the loader's server function sets cache-control: no-store.
 // POST takes the form intents of c/-intents.ts (join, leave, declare, show and hide NSFW).
 
-// ?tools=1 renders Mod tools open, for a browser without script (community-page.tsx). The router
-// reads the 1 as a number. ?tab=about shows the charter in place of the posts where the page is too
-// narrow for the rail; it reads nothing more, so it is not a loader dependency.
-const Search = (raw: Parameters<typeof parseFeedSearch>[0] & { error?: unknown; tools?: unknown; tab?: unknown }) => ({
+// ?tab=about shows the charter in place of the posts where the page is too narrow for the rail; it
+// reads nothing more, so it is not a loader dependency.
+const Search = (raw: Parameters<typeof parseFeedSearch>[0] & { error?: unknown; tab?: unknown }) => ({
   ...parseFeedSearch(raw),
   error: typeof raw.error === 'string' ? raw.error : undefined,
-  tools: raw.tools === 1 || raw.tools === '1' ? (1 as const) : undefined,
   tab: raw.tab === 'about' ? ('about' as const) : undefined,
 });
 
@@ -56,12 +55,16 @@ export const Route = createFileRoute('/c/$handle/')({
         : shown?.kind === 'gate'
           ? headTitle(context, 'communities', gateTitle(shown))
           : headTitle(context, 'communities', 'page.notFound.title', { on: 'notFound' });
+    // The Atom feed is what a signed-out visitor sees, so a community behind the NSFW gate has none.
+    const atom =
+      shown?.kind === 'page' && !shown.nsfw && !shown.nsfl ? [atomLink(`${shown.title} · ${site}`, communityPath(shown.actor))] : [];
     return {
       meta: [...title, ...robots],
       links: [
         { rel: 'stylesheet', href: feedCss },
         { rel: 'stylesheet', href: communityCss },
         { rel: 'stylesheet', href: gateCss },
+        ...atom,
       ],
     };
   },
@@ -73,9 +76,9 @@ export const Route = createFileRoute('/c/$handle/')({
 
 function CommunityRoute() {
   const data = Route.useLoaderData();
-  const { error, tools, tab, ...feed } = Route.useSearch();
+  const { error, tab, ...feed } = Route.useSearch();
   if (data.kind === 'gate') return <GateNotice data={data} error={error} />;
-  return <CommunityPage data={data} search={feed} tab={tab ?? 'posts'} error={error} tools={tools === 1} />;
+  return <CommunityPage data={data} search={feed} tab={tab ?? 'posts'} error={error} />;
 }
 
 /** Unknown, deleted or removed. An unknown remote handle may just not be held here yet: /resolve can fetch it. */

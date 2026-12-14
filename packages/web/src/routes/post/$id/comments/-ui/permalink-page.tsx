@@ -1,58 +1,78 @@
 import { Breadcrumbs } from '@peblish/ui/components/breadcrumbs';
-import { Button } from '@peblish/ui/components/button';
-import { DangerTextButton } from '@peblish/ui/components/danger-text-button';
-import { Group } from '@peblish/ui/components/group';
 import { neutraliseBidi } from '@peblish/ui/components/handle';
 import { Link } from '@peblish/ui/components/link';
-import { LinkedDisclosure } from '@peblish/ui/components/linked-disclosure';
 import { Text } from '@peblish/ui/components/text';
-import { TextAreaField } from '@peblish/ui/components/text-area';
 import { GateNotice } from '../../../../c/-ui/gate.tsx';
 import { useTranslate } from '../../../../../i18n/use-translate.ts';
 import { useRouteHydrated } from '../../../../../shell/hydration.ts';
 import { commentPath, communityPath, postPath } from '../../../../../shell/paths.ts';
 import type { loadPermalinkFn } from '../-thread-fn.ts';
+import { NameCardsProvider } from '../../../../-cards/name-cards.tsx';
+import type { ContentActionProps } from '../../../../-actions/props.ts';
+import { contentModForms, ModDialogs, ModMenu, ModRailPanel, useModDialog } from '../../../../modlog/-ui/mod-tools.tsx';
+import { RailInfo } from '../../../../../shell/rail-info.tsx';
+import { useRecordRecent } from '../../../../../shell/recent-posts.ts';
 import { PostHeader } from '../../../-ui/post-header.tsx';
+import { GateRail, PostRail, ThreadFactsPanel } from '../../../-ui/post-rail.tsx';
 import { ThreadSection } from './thread-section.tsx';
 
 // /post/<id>/comments/<commentId>: "Continue this thread". One comment and what is under it,
-// with the way back to the post and to the comment above, and, for the comment's author, the
-// edit and delete forms (plain posts to /post/<id>/comments, as the reply bar's: the comment
-// and the page go in the form's address, the intent on its submit button). The edit form is a
-// LinkedDisclosure: without JavaScript its "Edit" is a link to this page with ?edit=1, which the
-// server renders open. Like the post page it has its own view header, "Post in !community", in every
-// state (the route says `viewHeader: 'own'`).
+// with the way back to the post and to the comment above. The comment it starts from has its
+// author's Edit and Delete in its row, as in the thread (own.tsx). Like the post page it has its own view header, "Post in !community", in every
+// state (the route says `viewHeader: 'own'`), and the post's rail (post-rail.tsx) with, for a moderator, the
+// comment's tools first; where the rail gives way they are the comment's Mod tools, and the header's info
+// button has the thread's facts, as on the post page.
 
 export type PermalinkData = NonNullable<Awaited<ReturnType<typeof loadPermalinkFn>>>;
 
-export function PermalinkPage({
-  data,
-  postId,
-  commentId,
-  editing = false,
-  error,
-}: {
-  data: PermalinkData;
-  postId: string;
-  commentId: string;
-  /** ?edit= is in the address: the edit form renders open. */
-  editing?: boolean;
-  error?: string | undefined;
-}) {
-  const { t } = useTranslate();
+export function PermalinkPage({ data, postId, error }: { data: PermalinkData; postId: string; error?: string | undefined }) {
   useRouteHydrated();
   if (data.kind === 'gate')
     return (
       <>
         <PostHeader handle={data.handle} />
         <GateNotice data={data} error={error} />
+        <GateRail handle={data.handle} />
       </>
     );
-  const { thread } = data;
-  const formAction = (id: string) => `/post/${postId}/comments?${new URLSearchParams({ comment: id, focus: id })}`;
+  return <PermalinkThread data={data} postId={postId} />;
+}
+
+function PermalinkThread({ data, postId }: { data: Extract<PermalinkData, { kind: 'thread' }>; postId: string }) {
+  const { t } = useTranslate();
+  const { thread, rail } = data;
+  useRecordRecent(data.recent);
+  const focus = thread.comments.find((comment) => comment.id === thread.focus?.id);
+  const { actions } = thread;
+  // The comment's slot props, as its row in the thread has them (thread-section.tsx): a tombstone's only for its moderators.
+  const slot: ContentActionProps | null =
+    actions && focus && (!(focus.removed || focus.deleted) || actions.viewer.moderator || actions.viewer.admin)
+      ? {
+          target: { kind: 'comment', id: focus.id },
+          author: focus.author,
+          community: actions.community,
+          removed: focus.removed,
+          deleted: focus.deleted,
+          viewer: actions.viewer,
+          back: `${commentPath(postId, focus.id)}#comment-${focus.id}`,
+        }
+      : null;
+  // The comment's tools, in the aside and (where it gives way) its action row, opening dialogs (modlog/-ui/mod-tools.tsx).
+  const modForms = slot ? contentModForms(t, 'comment', slot) : [];
+  const modDialog = useModDialog(modForms);
   return (
     <>
-      <PostHeader handle={data.communityHandle} />
+      <PostHeader
+        handle={data.communityHandle}
+        trailing={
+          !rail.withheld &&
+          rail.facts && (
+            <RailInfo label={t('posts', 'rail.label')}>
+              <ThreadFactsPanel post={rail.post} facts={rail.facts} />
+            </RailInfo>
+          )
+        }
+      />
       <main className="pb-page post-page th-permalink">
         <Breadcrumbs
           aria-label={t('comments', 'permalink.trail')}
@@ -75,30 +95,18 @@ export function PermalinkPage({
             </>
           )}
         </Text>
-        {thread.own && (
-          <Group className="th-own" aria-label={t('comments', 'own.group')}>
-            <LinkedDisclosure
-              className="th-own__edit"
-              title={t('comments', 'own.edit')}
-              openHref={`${commentPath(postId, commentId)}?edit=1`}
-              defaultExpanded={editing}
-            >
-              <form method="post" action={formAction(thread.own.id)}>
-                <TextAreaField label={t('comments', 'own.editLabel')} name="body" rows={4} defaultValue={thread.own.bodyMd} required />
-                <Button type="submit" name="intent" value="edit" className="th-own__save">
-                  {t('comments', 'own.save')}
-                </Button>
-              </form>
-            </LinkedDisclosure>
-            <form method="post" action={formAction(thread.own.id)}>
-              <DangerTextButton type="submit" name="intent" value="delete">
-                {t('comments', 'own.delete')}
-              </DangerTextButton>
-            </form>
-          </Group>
-        )}
-        <ThreadSection data={thread} />
+        {/* The thread's authors open hover cards, kept per person and the post's community. */}
+        <NameCardsProvider community={data.communityHandle}>
+          <ThreadSection data={thread} focusActions={<ModMenu items={modForms} onOpen={modDialog.open} />} />
+        </NameCardsProvider>
       </main>
+      <PostRail
+        post={rail.post}
+        withheld={rail.withheld}
+        facts={rail.facts}
+        moderation={<ModRailPanel items={modForms} onOpen={modDialog.open} />}
+      />
+      <ModDialogs forms={modForms} shown={modDialog.shown} onClose={modDialog.close} />
     </>
   );
 }

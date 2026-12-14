@@ -1,5 +1,6 @@
 import { Button } from '@peblish/ui/components/button';
 import { Checkbox } from '@peblish/ui/components/checkbox';
+import { Dialog } from '@peblish/ui/components/dialog';
 import { useFieldProblem } from '@peblish/ui/components/field-problem';
 import { Input } from '@peblish/ui/components/input';
 import { LinkedDisclosure } from '@peblish/ui/components/linked-disclosure';
@@ -8,7 +9,7 @@ import { Select } from '@peblish/ui/components/select';
 import { TextAreaField } from '@peblish/ui/components/text-area';
 import { useRouter, useRouterState } from '@tanstack/react-router';
 import { type } from 'arktype';
-import { createContext, use, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, use, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslate } from '../../../i18n/use-translate.ts';
 import type { MessageKey } from '../../../i18n/translate.ts';
 import { loadBanCounts } from '../-counts.ts';
@@ -42,6 +43,11 @@ const errors = new Set<string>([
   'target.not_banned',
   'target.site_banned',
   'target.not_site_banned',
+  'target.pinned',
+  'target.not_pinned',
+  'target.locked',
+  'target.not_locked',
+  'community.not_local',
   'ban.origin_mismatch',
   'ban.not_remote',
   'form.invalid',
@@ -92,6 +98,99 @@ const PanelError = createContext<{ error: string | undefined; settle: (code: str
   settle: () => undefined,
 });
 
+export type Intent =
+  'remove' | 'restore' | 'ban' | 'unban' | 'site_ban' | 'site_unban' | 'pin' | 'unpin' | 'site_pin' | 'site_unpin' | 'lock' | 'unlock';
+
+/** What a panel posts and how it is named, the same in a disclosure and in a dialog. */
+type PanelForm = {
+  /** Identifies the panel in the address: `content:<id>` for remove and restore, `pin:<id>` and `site_pin:<id>` for a pin and its removal, `lock:<id>` for a lock and its removal, `<intent>:<person id>` otherwise. */
+  panel: string;
+  intent: Intent;
+  /** The target, as hidden fields. */
+  fields: Record<string, string>;
+  back: string;
+  submit: string;
+  children: ReactNode;
+};
+
+const submitVariant = (intent: Intent) => (/(^|_)un/.test(intent) || intent === 'restore' ? 'neutral' : 'primary');
+
+/** How long a submit button shows it is pending at least, from the press: a quicker answer would only flicker it. */
+const MIN_PENDING_MS = 1000;
+
+/** /modlog/act's answer to a fetch: done, or the refusal's code. */
+async function postAct(body: URLSearchParams): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const response = await fetch('/modlog/act', { method: 'POST', body, headers: { accept: 'application/json' } });
+    const answer = Answer(await response.json());
+    if (answer instanceof type.errors) return { ok: false, error: 'generic' };
+    return answer.ok ? { ok: true } : { ok: false, error: answer.error ?? 'generic' };
+  } catch {
+    return { ok: false, error: 'network' };
+  }
+}
+
+/**
+ * A panel form's state: the refusal it shows (at first the address's, when it names the panel) and whether a
+ * post is out (`busy`, for MIN_PENDING_MS at least). `onSubmit` posts by fetch; on success it clears the refusal,
+ * calls `onDone` and reloads the page's data.
+ */
+function usePanelSubmit(panel: string, onDone: () => void) {
+  const router = useRouter();
+  const url = useUrlPanel(panel);
+  const [error, setError] = useState<string | undefined>(url.error);
+  const [busy, setBusy] = useState(false);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const body = new URLSearchParams();
+    for (const [name, value] of new FormData(event.currentTarget)) if (typeof value === 'string') body.append(name, value);
+    setBusy(true);
+    const started = Date.now();
+    const answer = await postAct(body);
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, MIN_PENDING_MS - (Date.now() - started))));
+    try {
+      if (answer.ok) {
+        setError(undefined);
+        onDone();
+        await router.invalidate();
+      } else setError(answer.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return { url, error, setError, busy, onSubmit };
+}
+
+/** Inside a panel's form: the hidden fields, the caller's fields (which read the refusal) and a refusal no field shows. */
+function PanelFields({
+  intent,
+  back,
+  fields,
+  error,
+  setError,
+  children,
+}: Pick<PanelForm, 'intent' | 'back' | 'fields' | 'children'> & {
+  error: string | undefined;
+  setError: (update: (current: string | undefined) => string | undefined) => void;
+}) {
+  const { t } = useTranslate();
+  return (
+    <>
+      <HiddenFields fields={{ intent, back, ...fields }} />
+      <PanelError value={{ error, settle: (code) => setError((current) => (current === code ? undefined : current)) }}>
+        {children}
+      </PanelError>
+      {error && error !== 'reason.required' && (
+        <Notice tone="danger" role="alert">
+          {t('modlog', errorKey(error))}
+        </Notice>
+      )}
+    </>
+  );
+}
+
 export function Panel({
   panel,
   id = `mod-${panel.replace(':', '-')}`,
@@ -102,49 +201,16 @@ export function Panel({
   submit,
   defaultOpen = false,
   children,
-}: {
-  /** Identifies the panel in the address: `content:<id>` for remove and restore, `<intent>:<person id>` otherwise. */
-  panel: string;
+}: PanelForm & {
   /** The panel's element id, the fragment of its address; give one when a page shows two panels of the same key. */
   id?: string;
   summary: ReactNode;
-  intent: 'remove' | 'restore' | 'ban' | 'unban' | 'site_ban' | 'site_unban';
-  /** The target, as hidden fields. */
-  fields: Record<string, string>;
-  back: string;
-  submit: string;
   /** Open from the start, for a page that is the confirmation (the Bans tab). */
   defaultOpen?: boolean;
-  children: ReactNode;
 }) {
-  const { t } = useTranslate();
-  const router = useRouter();
-  const url = useUrlPanel(panel);
-  const [error, setError] = useState<string | undefined>(url.error);
-  const [busy, setBusy] = useState(false);
   // Each success closes the panel by mounting a fresh one (the disclosure keeps its own state).
   const [done, setDone] = useState(0);
-
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const body = new URLSearchParams();
-    for (const [name, value] of new FormData(event.currentTarget)) if (typeof value === 'string') body.append(name, value);
-    setBusy(true);
-    try {
-      const response = await fetch('/modlog/act', { method: 'POST', body, headers: { accept: 'application/json' } });
-      const answer = Answer(await response.json());
-      if (answer instanceof type.errors) return setError('generic');
-      if (answer.ok) {
-        setError(undefined);
-        setDone((count) => count + 1);
-        await router.invalidate();
-      } else setError(answer.error ?? 'generic');
-    } catch {
-      setError('network');
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { url, error, setError, busy, onSubmit } = usePanelSubmit(panel, () => setDone((count) => count + 1));
 
   return (
     <LinkedDisclosure
@@ -158,27 +224,67 @@ export function Panel({
     >
       <ModStyles />
       <form method="post" action="/modlog/act" className="mod-form" aria-busy={busy} onSubmit={onSubmit}>
-        <HiddenFields fields={{ intent, back, ...fields }} />
-        <PanelError value={{ error, settle: (code) => setError((current) => (current === code ? undefined : current)) }}>
+        <PanelFields intent={intent} back={back} fields={fields} error={error} setError={setError}>
           {children}
-        </PanelError>
-        {error && error !== 'reason.required' && (
-          <Notice tone="danger" role="alert">
-            {t('modlog', errorKey(error))}
-          </Notice>
-        )}
+        </PanelFields>
         <div className="mod-actions">
-          <Button
-            type="submit"
-            variant={intent.endsWith('unban') || intent === 'restore' ? 'neutral' : 'primary'}
-            size="sm"
-            disabled={busy}
-          >
+          <Button type="submit" variant={submitVariant(intent)} size="sm" pending={busy}>
             {submit}
           </Button>
         </div>
       </form>
     </LinkedDisclosure>
+  );
+}
+
+/**
+ * A panel's form in a centred Mux Dialog, for a page whose moderator tools are buttons (the post page's
+ * aside): the caller opens it, Cancel or a success closes it. It needs scripts, so a page that uses it keeps
+ * a Panel for a browser without them. A refusal from the address shows while that address names the panel.
+ */
+export function PanelDialog({
+  title,
+  open,
+  onOpenChange,
+  panel,
+  intent,
+  fields,
+  back,
+  submit,
+  children,
+}: PanelForm & { title: Exclude<ReactNode, null | undefined | boolean>; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { t } = useTranslate();
+  const formId = useId();
+  const { error, setError, busy, onSubmit } = usePanelSubmit(panel, () => onOpenChange(false));
+  // Opened again, the form starts clean.
+  const change = (next: boolean) => {
+    if (!next) setError(undefined);
+    onOpenChange(next);
+  };
+  return (
+    <Dialog
+      title={title}
+      open={open}
+      onOpenChange={change}
+      panelClassName="mod-dialog"
+      actions={
+        <>
+          <Button variant="neutral" disabled={busy} onActivate={() => change(false)}>
+            {t('modlog', 'panel.cancel')}
+          </Button>
+          <Button type="submit" form={formId} variant={submitVariant(intent)} pending={busy}>
+            {submit}
+          </Button>
+        </>
+      }
+    >
+      <ModStyles />
+      <form id={formId} method="post" action="/modlog/act" className="mod-form" aria-busy={busy} onSubmit={onSubmit}>
+        <PanelFields intent={intent} back={back} fields={fields} error={error} setError={setError}>
+          {children}
+        </PanelFields>
+      </form>
+    </Dialog>
   );
 }
 

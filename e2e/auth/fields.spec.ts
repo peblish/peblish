@@ -1,10 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 import { gotoHydrated, recordConsole } from '../support/route-marker.ts';
+import { toFinish } from './sign-up-support.ts';
+import { unique } from './support.ts';
 
 // The auth fields (auth/-ui/form.tsx Field): what the browser checks before a post, how a field
 // explains itself once React Aria has taken over the browser's own bubble, and the native
-// attributes password managers and phones read. Sign-up opens without an invite code: every page
-// view that looks one up counts against the address's budget for unknown codes.
+// attributes password managers and phones read. Finish your account needs a proven address, so
+// its tests sign up by an emailed code first (sign-up-support.ts), from a client address of this
+// spec's own (the web server trusts X-Forwarded-For in e2e), and open it without an invite code:
+// every page view that looks one up counts against the address's budget for unknown codes.
+
+const client = { 'x-forwarded-for': '198.51.100.30' };
+test.use({ extraHTTPHeaders: client });
+const newAddress = () => `${unique('fields')}@example.test`;
 
 const messages = {
   'en-US': {
@@ -44,12 +52,10 @@ async function expectExplained(page: Page, name: string, message: string): Promi
   await expect(input).toHaveAccessibleDescription(new RegExp(message.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 }
 
-/** Everything on sign-up filled and valid, so the one field a test breaks is the only invalid one. */
-async function fillSignUp(page: Page): Promise<void> {
+/** Everything on Finish your account filled and valid, so the one field a test breaks is the only invalid one. */
+async function fillFinish(page: Page): Promise<void> {
   await field(page, 'invite').fill('PB-2222-2222');
   await field(page, 'username').fill('someone');
-  await field(page, 'email').fill('someone@example.test');
-  await field(page, 'password').fill('a long enough passphrase');
   await field(page, 'day').fill('14');
   await page.locator('form select[name="month"]').selectOption('3');
   await field(page, 'year').fill('1994');
@@ -61,13 +67,13 @@ async function fillSignUp(page: Page): Promise<void> {
 
 for (const locale of ['en-US', 'de-DE'] as const) {
   test.describe(locale, () => {
-    test.use({ locale, extraHTTPHeaders: { 'Accept-Language': locale } });
+    test.use({ locale, extraHTTPHeaders: { ...client, 'Accept-Language': locale } });
     const text = messages[locale];
 
     test('sign-in explains an empty field in the page language, then clears it', async ({ page }) => {
       const log = recordConsole(page);
       const sent = posts(page);
-      await gotoHydrated(page, '/auth/sign-in');
+      await gotoHydrated(page, '/auth/password');
       await page.locator('form button[type="submit"]').click();
       await expectExplained(page, 'identifier', text.required);
       await expect(page.getByRole('alert')).toHaveCount(2);
@@ -81,22 +87,31 @@ for (const locale of ['en-US', 'de-DE'] as const) {
       expect(log.problems()).toEqual([]);
     });
 
-    test('sign-up explains an empty required field and a malformed email', async ({ page }) => {
+    test('sign-up explains an empty and a malformed email; Finish your account an empty username', async ({ page }) => {
       const sent = posts(page);
       await gotoHydrated(page, '/auth/sign-up');
-      await fillSignUp(page);
-      await field(page, 'username').fill('');
       await page.locator('form button[type="submit"]').click();
-      await expectExplained(page, 'username', text.required);
-
-      await field(page, 'username').fill('someone');
+      await expectExplained(page, 'email', text.required);
       await field(page, 'email').fill('not-an-email');
       await page.locator('form button[type="submit"]').click();
       await expectExplained(page, 'email', text.email);
-      // The username was fixed, so its message went with the blur.
-      await expect(page.getByRole('alert')).toHaveCount(1);
+      expect(sent()).toBe(0);
 
-      await field(page, 'email').fill('someone@example.test');
+      await toFinish(page, newAddress());
+      const finished = posts(page);
+      await fillFinish(page);
+      await field(page, 'username').fill('');
+      await page.locator('form button[type="submit"]').click();
+      await expectExplained(page, 'username', text.required);
+      await field(page, 'username').fill('someone');
+      await field(page, 'username').blur();
+      await expect(page.getByRole('alert')).toHaveCount(0);
+      expect(finished()).toBe(0);
+    });
+
+    test('a new password explains one that is too short', async ({ page }) => {
+      const sent = posts(page);
+      await gotoHydrated(page, '/auth/reset?token=x');
       await field(page, 'password').fill('too short');
       await page.locator('form button[type="submit"]').click();
       await expectExplained(page, 'password', text.short);
@@ -111,9 +126,10 @@ for (const locale of ['en-US', 'de-DE'] as const) {
     });
 
     test('the date of birth shows the whole month name on a 320px phone, with no sideways scroll', async ({ page }) => {
+      await toFinish(page, newAddress());
       for (const width of [320, 375, 1280]) {
         await page.setViewportSize({ width, height: 800 });
-        await gotoHydrated(page, '/auth/sign-up');
+        await gotoHydrated(page, '/auth/finish');
         const month = page.locator('form select[name="month"]');
         await month.selectOption('9');
         // A select never scrolls, so its scroll width says nothing: measure the chosen name against its text box.
@@ -136,20 +152,20 @@ for (const locale of ['en-US', 'de-DE'] as const) {
 test('the submitted inputs keep their native attributes', async ({ page }) => {
   type Expected = { name: string; type: string; autocomplete: string; inputmode?: string; maxlength?: string; minlength?: string };
   const pages: [string, Expected[]][] = [
+    ['/auth/sign-in', [{ name: 'identifier', type: 'text', autocomplete: 'username' }]],
     [
-      '/auth/sign-in',
+      '/auth/password',
       [
         { name: 'identifier', type: 'text', autocomplete: 'username' },
         { name: 'password', type: 'password', autocomplete: 'current-password' },
       ],
     ],
+    ['/auth/sign-up', [{ name: 'email', type: 'email', autocomplete: 'email' }]],
     [
-      '/auth/sign-up',
+      '/auth/finish',
       [
         { name: 'invite', type: 'text', autocomplete: 'off' },
         { name: 'username', type: 'text', autocomplete: 'username' },
-        { name: 'email', type: 'email', autocomplete: 'email' },
-        { name: 'password', type: 'password', autocomplete: 'new-password', minlength: '12' },
         { name: 'day', type: 'text', autocomplete: '', inputmode: 'numeric', maxlength: '2' },
         { name: 'year', type: 'text', autocomplete: '', inputmode: 'numeric', maxlength: '4' },
       ],
@@ -159,6 +175,7 @@ test('the submitted inputs keep their native attributes', async ({ page }) => {
     ['/auth/reset', [{ name: 'email', type: 'email', autocomplete: 'email' }]],
     ['/auth/reset?token=x', [{ name: 'password', type: 'password', autocomplete: 'new-password', minlength: '12' }]],
   ];
+  await toFinish(page, newAddress());
   for (const [path, expected] of pages) {
     await gotoHydrated(page, path);
     const inputs = await page.locator('form input:not([type="hidden"], [type="checkbox"])').evaluateAll((elements: HTMLInputElement[]) =>
@@ -179,16 +196,15 @@ test('the submitted inputs keep their native attributes', async ({ page }) => {
 });
 
 test('a link in the terms label navigates without ticking the box', async ({ page }) => {
-  await gotoHydrated(page, '/auth/sign-up');
+  await toFinish(page, newAddress());
   const terms = page.getByRole('checkbox', { name: /^I agree to the Terms/ });
   await expect(terms).not.toBeChecked();
-  // The client-side navigation keeps the document, so the box's state right after the click is kept on window.
+  // The client-side navigation keeps the document, so the box's state right after the click is kept on window. The box
+  // is taken at the click, as the navigation may have replaced the form by the time the label would have ticked it.
   await page.evaluate(() => {
     document.addEventListener('click', () => {
-      setTimeout(() => {
-        const box = document.querySelector<HTMLInputElement>('form input[name="terms"]');
-        Object.assign(window, { termsAfterClick: box?.checked });
-      });
+      const box = document.querySelector<HTMLInputElement>('form input[name="terms"]');
+      setTimeout(() => Object.assign(window, { termsAfterClick: box?.checked }));
     });
   });
   await page.locator('form').getByRole('link', { name: 'Terms', exact: true }).click();
@@ -212,7 +228,7 @@ async function expectCorrected(control: ReturnType<typeof field>, message: strin
 
 test('sign-in: a corrected field stops being invalid while it still has focus', async ({ page }) => {
   const { required } = messages['en-US'];
-  await gotoHydrated(page, '/auth/sign-in');
+  await gotoHydrated(page, '/auth/password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('alert').filter({ hasText: required })).toHaveCount(2);
   const identifier = field(page, 'identifier');
@@ -228,11 +244,11 @@ test('sign-in: a corrected field stops being invalid while it still has focus', 
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('sign-up: the year, the month and the terms box each stop being invalid when corrected, with focus still on them', async ({
+test('Finish your account: the year, the month and the terms box each stop being invalid when corrected, with focus still on them', async ({
   page,
 }) => {
   const { required } = messages['en-US'];
-  await gotoHydrated(page, '/auth/sign-up');
+  await toFinish(page, newAddress());
   await page.locator('form button[type="submit"]').click();
   const year = field(page, 'year');
   await year.focus();

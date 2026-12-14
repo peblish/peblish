@@ -100,7 +100,7 @@ test('Enter takes the first community shown, Escape keeps it, Tab chooses nothin
   await page.keyboard.press('Escape');
   await expect(rules(page)).toContainText('Choose a community');
   // The arrows run from one group into the next, past the rows that cannot be chosen.
-  await page.keyboard.type(world.communities.open.handle.replace(/^open_/, ''));
+  await page.keyboard.type(world.communities.open.handle.replace(/^.*open_/, ''));
   const groupOf = () =>
     field.evaluate((input) => {
       const row = document.getElementById(input.getAttribute('aria-activedescendant') ?? '');
@@ -479,7 +479,7 @@ test('the open list reads at 4.5:1 or more in light and dark, at rest and highli
     await gotoHydrated(page, '/submit');
     const field = communityField(page);
     await field.click();
-    await page.keyboard.type(world.communities.open.handle.replace(/^open_/, ''));
+    await page.keyboard.type(world.communities.open.handle.replace(/^.*open_/, ''));
     await listSettled(page);
     const list = page.getByRole('listbox');
     const texts = list.locator('.pb-cfield__title, .pb-cfield__meta');

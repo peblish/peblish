@@ -139,6 +139,91 @@ describe('dedupe, apply and enqueue are one transaction', () => {
   });
 });
 
+describe('one member of a batched Announce', () => {
+  test('that fails does not hold back the others, and the row is tried again for it', async () => {
+    const batch = { ...announceBy(lab, createPage('m1', lab)), object: ['m1', 'm2', 'm3'].map((id) => createPage(id, lab)) };
+    const row = await seedInboxRow(JSON.stringify(batch), { activityId: batch.id, activityType: 'Announce', actorApId: lab });
+    let applies = 0;
+    const failSecond = async () => {
+      if (++applies === 2) throw new Error('the database refused the write');
+    };
+    await expect(processRow(row, { afterApply: failSecond })).rejects.toThrow('the database refused the write');
+    const stored = async () =>
+      (await db().select({ apId: posts.apId }).from(posts))
+        .map((post) => post.apId)
+        .filter((apId) => apId.includes('/post/m'))
+        .sort();
+    // The third member applied after the second failed; the row is not settled, so the job retries it.
+    expect(await stored()).toEqual([`${lemmy}/post/m1`, `${lemmy}/post/m3`]);
+    expect((await inboxState(row.id))?.state).toBe('pending');
+    // The retry applies the one that failed; the others are duplicates.
+    expect(await processRow(row)).toEqual({ state: 'applied', error: null });
+    expect(await stored()).toEqual([`${lemmy}/post/m1`, `${lemmy}/post/m2`, `${lemmy}/post/m3`]);
+  });
+
+  test('that cannot be read fails alone, and the others are applied', async () => {
+    const unreadable = {
+      id: activityId(lemmy, 'create'),
+      type: 'Create',
+      actor: lemmyuser,
+      object: { type: 'Page', id: `${lemmy}/post/x` },
+    };
+    const batch = { ...announceBy(lab, createPage('r1', lab)), object: [unreadable, createPage('r1', lab)] };
+    const delivered = await deliver(batch);
+    expect(delivered.stored).toEqual({ state: 'applied', error: null });
+    expect((await db().select().from(posts)).filter((post) => post.apId === `${lemmy}/post/r1`)).toHaveLength(1);
+  });
+
+  test('with text the database cannot store is stored without it, with the others', async () => {
+    const nul = createPage('n1', lab, {
+      name: 'A\u0000title',
+      content: '<p>a\u0000b</p>',
+      source: { content: 'a\u0000b', mediaType: 'text/markdown' },
+    });
+    const untitled = createPage('n3', lab, { name: '\u0000\u0000' });
+    const badId = { ...createPage('n4', lab), id: `${lemmy}/activities/create/n\u00004` };
+    // Looked up before it is mapped: an Update of an object we might hold, and a microblog post to an address.
+    const update = { ...createPage('n5', lab), type: 'Update', object: page('n\u00005', { audience: lab, to: [lab, PUBLIC] }) };
+    const note = {
+      ...createPage('n6', lab),
+      object: { type: 'Note', id: `${lemmy}/note/n6`, attributedTo: lemmyuser, content: 'hi', to: [PUBLIC, `${spike}\u0000`] },
+    };
+    const batch = { ...announceBy(lab, nul), object: [nul, createPage('n2', lab), untitled, badId, update, note] };
+    // Every member ends one way or another without a database error; the one with an unusable id fails alone.
+    expect((await deliver(batch)).stored).toEqual({ state: 'applied', error: null });
+    expect(
+      await db()
+        .select()
+        .from(posts)
+        .where(eq(posts.apId, `${lemmy}/post/n4`)),
+    ).toHaveLength(0);
+    const [post] = await db()
+      .select()
+      .from(posts)
+      .where(eq(posts.apId, `${lemmy}/post/n1`));
+    // The stored HTML is rendered from the Markdown body here.
+    expect(post).toMatchObject({ title: 'Atitle', bodyMd: 'ab' });
+    expect(JSON.stringify(post)).not.toContain('\\u0000');
+    expect(
+      await db()
+        .select()
+        .from(posts)
+        .where(eq(posts.apId, `${lemmy}/post/n2`)),
+    ).toHaveLength(1);
+  });
+});
+
+describe('a row whose outcome names text from another server', () => {
+  test('is recorded without its NUL characters, and a member that waits keeps waiting', async () => {
+    const like = { id: activityId(lemmy, 'like'), type: 'Like', actor: lemmyuser, object: `${lemmy}/post/none`, audience: lab };
+    const reject = { id: activityId(lemmy, 'reject'), type: 'Reject', actor: lab, object: `${lemmy}/follow/\u0000x` };
+    const { stored } = await deliver({ ...announceBy(lab, like), object: [like, reject] });
+    expect(stored?.state).toBe('skipped');
+    expect(stored?.error).toMatch(new RegExp(`^target\\.missing ${lemmy}/post/none`));
+    expect(stored?.error).not.toContain('\u0000');
+  });
+});
+
 describe('a batch that waits for several objects', () => {
   test('goes back in line when any of them arrives, whichever comes first', async () => {
     const vote = (n: number, actor: string, object: string) => ({

@@ -75,6 +75,28 @@ export async function mailedLink(to: string, baseURL: string, after = 0): Promis
   return new URL(link.pathname + link.search, baseURL).href;
 }
 
+/**
+ * The 6-digit code in the newest mail to `to` (a sign-in or action code), once it has had more
+ * than `after` mails. The code stands on a line of its own, so a link's token never matches.
+ */
+export async function mailedCode(to: string, after = 0): Promise<string> {
+  let code: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const search = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
+        const { messages } = (await search.json()) as { messages: { ID: string }[] };
+        if (messages.length <= after) return false;
+        const message = await fetch(`${mailpit}/api/v1/message/${messages[0]?.ID}`);
+        code = /^(\d{6})\r?$/m.exec(((await message.json()) as { Text: string }).Text)?.[1];
+        return code !== undefined;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true);
+  return code ?? '';
+}
+
 /** How many mails `to` has had. */
 export async function mailCount(to: string): Promise<number> {
   const search = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
@@ -87,10 +109,39 @@ export async function landed(page: Page, path: string | RegExp): Promise<void> {
   await page.locator('html[data-hydrated="1"]').waitFor({ state: 'attached' });
 }
 
+/**
+ * Signs in with a password, on the password page (/auth/password). Callers open the sign-in page first, as they
+ * did when the password was on it: this goes on to the password page with that page's ?redirect=, hydrated when
+ * the sign-in page was (so a script-free context never waits for it). On the password page already (after a
+ * refusal) it signs in again there.
+ */
 export async function signIn(page: Page, identifier: string, password: string): Promise<void> {
+  const here = new URL(page.url());
+  if (here.pathname !== '/auth/password') {
+    const hydrated = (await page.locator('html[data-hydrated="1"]').count()) > 0;
+    const redirect = here.pathname === '/auth/sign-in' ? here.searchParams.get('redirect') : null;
+    await page.goto(redirect ? `/auth/password?${new URLSearchParams({ redirect })}` : '/auth/password');
+    if (hydrated) await page.locator('html[data-hydrated="1"]').waitFor({ state: 'attached' });
+  }
   await page.getByLabel('Email or handle').fill(identifier);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+/**
+ * Signs in with an emailed code: the sign-in page, the address, Continue, then the code from the mail on Check
+ * your email. Mailpit is shared, so `email` is one only this run uses. Ends signed in (or at the two-factor step).
+ */
+export async function signInByCode(page: Page, email: string): Promise<void> {
+  const mails = await mailCount(email);
+  await page.goto('/auth/sign-in');
+  await page.locator('html[data-hydrated="1"]').waitFor({ state: 'attached' });
+  await page.getByLabel('Email or handle').fill(email);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await landed(page, /\/auth\/check/);
+  await page.getByRole('textbox', { name: 'Code', exact: true }).fill(await mailedCode(email, mails));
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.waitForURL((url) => url.pathname !== '/auth/check');
 }
 
 export async function signOut(page: Page): Promise<void> {

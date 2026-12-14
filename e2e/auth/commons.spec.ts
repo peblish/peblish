@@ -1,11 +1,11 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { colours } from '../support/contrast.ts';
+import { colours, ratio, type Rgb } from '../support/contrast.ts';
 import { prefsCookie, skipWithoutKit } from '../support/kit.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
 import { galleryStates, stateProblems } from '../support/states.ts';
 import { seed, signIn, unique } from './support.ts';
 
-// The account pages in the Commons frame (auth, invite, settings, blocks, Create post's layout): their
+// The account pages in the Commons frame (auth, invite, settings and its Appearance, blocks, Create post's layout): their
 // compositions through the shared state helper, the phone's 44px targets on the pages themselves, a
 // server refusal tied to its field as well as summarised, and Create post's rules in the rail or under
 // the picker. Works with whatever brand pack site.brand names.
@@ -16,6 +16,7 @@ const compositions: Record<string, string[]> = {
   'auth-field': ['rest', 'disabled', 'invalid', 'hover', 'focus', 'pressed'],
   'form-actions': ['rest', 'disabled', 'pending', 'hover', 'focus', 'pressed'],
   'settings-tabs': ['rest', 'selected', 'hover', 'focus', 'pressed'],
+  'settings-appearance': ['rest', 'selected', 'disabled', 'hover', 'focus', 'pressed'],
   'community-rules': ['rest', 'pending', 'hover', 'focus', 'pressed'],
 };
 
@@ -32,6 +33,29 @@ test.describe('gallery', () => {
       // Mux's text field shows keyboard focus as its edge's colour, which the helper measures for a field.
       expect(stateProblems(checks, { target: 24 })).toEqual([]);
     });
+  }
+});
+
+test("Appearance's selected choice reads at 4.5:1 on its indicator, in light and dark", async ({ page, baseURL, request }) => {
+  await skipWithoutKit(request);
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.context().addCookies([{ ...prefsCookie('card', scheme), url: baseURL! }]);
+    await gotoHydrated(page, '/kit/settings-appearance');
+    for (const state of ['rest', 'selected']) {
+      const group = page.locator(`[data-kit-state="${state}"] .muxui-toggle-button-group`);
+      const [fore, back] = await group.evaluate((element) => {
+        const rgb = (colour: string) => {
+          const context = document.createElement('canvas').getContext('2d')!;
+          context.fillStyle = colour;
+          context.fillRect(0, 0, 1, 1);
+          return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+        };
+        const label = element.querySelector('.muxui-toggle-button-group__motion-foreground button')!;
+        const indicator = element.querySelector('.muxui-toggle-button-group__motion-indicator')!;
+        return [rgb(getComputedStyle(label).color), rgb(getComputedStyle(indicator).backgroundColor)];
+      });
+      expect(ratio(fore as Rgb, back as Rgb), `${scheme} ${state}`).toBeGreaterThanOrEqual(4.5);
+    }
   }
 });
 
@@ -64,7 +88,7 @@ async function signedIn(browser: Browser, baseURL: string, who?: Person): Promis
 
 test('on a phone the sign-in, sign-up and reset forms have 44px fields and buttons', async ({ page, baseURL }) => {
   await phone(page, baseURL!);
-  for (const path of ['/auth/sign-in', '/auth/sign-up', '/auth/reset', '/auth/two-factor']) {
+  for (const path of ['/auth/sign-in', '/auth/password', '/auth/sign-up', '/auth/reset', '/auth/two-factor']) {
     await gotoHydrated(page, path);
     const form = 'main form';
     expect(await under44(page, `${form} button, ${form} input:not([type="hidden"]):not([type="checkbox"]), ${form} select`), path).toEqual(
@@ -84,7 +108,7 @@ test('on a phone the settings tabs, the forms, their rows and Create post have 4
   await page.getByRole('button', { name: 'Block', exact: true }).click();
   await expect(page).toHaveURL(/just=/);
   await expect(page.getByRole('status')).toBeVisible();
-  const rows = 'main nav a, main form button, main form input:not([type="hidden"])';
+  const rows = 'main nav a, main form button, main form input:not([type="hidden"]), main .muxui-toggle-button-group button';
   expect(await under44(page, rows), '/settings/blocks').toEqual([]);
   expect(await page.locator('main form button').count()).toBeGreaterThanOrEqual(3);
   const { page: elsewhere } = await signedIn(browser, baseURL!, person);
@@ -147,7 +171,7 @@ for (const javaScriptEnabled of [true, false]) {
 }
 
 test('a refusal that names no field stays the form’s alone', async ({ page }) => {
-  await gotoHydrated(page, '/auth/sign-in?error=credentials.invalid');
+  await gotoHydrated(page, '/auth/password?error=credentials.invalid');
   const form = page.getByRole('form', { name: 'Sign in' });
   await expect(form.getByRole('alert')).toHaveText('Email or password is wrong.');
   await expect(form.getByRole('alert').getByRole('link')).toHaveCount(0);

@@ -1,0 +1,2 @@
+CREATE INDEX "posts_featured_local" ON "posts" USING btree ("published_at" DESC NULLS LAST) WHERE "posts"."featured_local";--> statement-breakpoint
+CREATE INDEX "posts_featured_community" ON "posts" USING btree ("community_id","published_at" DESC NULLS LAST) WHERE "posts"."featured_community";

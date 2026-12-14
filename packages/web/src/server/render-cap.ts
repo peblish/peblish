@@ -50,20 +50,36 @@ export function hasSessionCookie(header: string | null): boolean {
 
 /**
  * Paths that never render a page: server functions (TanStack Start's /_serverFn/<id>, whose
- * callers already hold a page), the liveness and readiness probes, and the two media routes
- * (routes/media/$id.ts and the image proxy, which has its own bound in core/media/proxy.ts),
- * exactly: any other path below /media renders the not-found page. Built and public files never
- * get here: Nitro's static handler answers them before the server entry, and a missing one is
- * the not-found page, so it is counted.
+ * callers already hold a page), the JSON API (routes/api/$.ts), the liveness and readiness probes,
+ * and the two media routes (routes/media/$id.ts and the image proxy, which has its own bound in
+ * core/media/proxy.ts), exactly: any other path below /media renders the not-found page. Built and
+ * public files never get here: Nitro's static handler answers them before the server entry, and a
+ * missing one is the not-found page, so it is counted.
  */
-const ungatedPaths = [/^\/_serverFn\//, /^\/(healthz|readyz)$/, /^\/media\/[^/]+$/, /^\/media\/proxy\/[^/]+\/[^/]+$/];
+const ungatedPaths = [/^\/_serverFn\//, /^\/api\//, /^\/(healthz|readyz)$/, /^\/media\/[^/]+$/, /^\/media\/proxy\/[^/]+\/[^/]+$/];
 
-/** Whether a request reaching the UI is a signed-out page render, the kind the cap counts. */
+/**
+ * The Atom feeds (routes/-atom; shell/paths.ts atomPath): the site's, the local one, a community's and a person's.
+ * They answer the same to everyone and read no session, so a session cookie does not let one past the cap. The router
+ * also serves them in any case, percent-encoded and with a trailing slash, so any path ending so is taken as a feed:
+ * one that is not only counts a signed-in reader's not-found page.
+ */
+const feedPath = /\/feed\.atom\/?$/i;
+
+function isFeed(pathname: string): boolean {
+  try {
+    return feedPath.test(decodeURIComponent(pathname));
+  } catch {
+    return feedPath.test(pathname);
+  }
+}
+
+/** Whether a request reaching the UI is a signed-out page render, the kind the cap counts; a feed always is. */
 export function isSignedOutPageRender(request: Request): boolean {
   if (request.method !== 'GET' && request.method !== 'HEAD') return false;
-  if (hasSessionCookie(request.headers.get('cookie'))) return false;
   const { pathname } = new URL(request.url);
-  return !ungatedPaths.some((path) => path.test(pathname));
+  if (ungatedPaths.some((path) => path.test(pathname))) return false;
+  return isFeed(pathname) || !hasSessionCookie(request.headers.get('cookie'));
 }
 
 const busy: Record<SupportedLocale, { title: string; text: string }> = {
@@ -198,7 +214,8 @@ const settingCap = renderCapSetting(process.env.PEBLISH_RENDER_CAP);
  * that leaves does not cut it short: the render gets a request whose signal never fires), then
  * until the streamed body has ended or been cancelled. A reader who finds the queue full, or
  * waits past `waitMs`, gets a 503 with Retry-After; one who leaves while waiting gives the place
- * up. Signed-in readers, server functions, the probes and media are never counted.
+ * up. Signed-in page readers, server functions, the API, the probes and media are never counted;
+ * the Atom feeds always are, whatever cookie they carry.
  */
 export function withRenderCap<O>(next: Fetch<O>, cap: RenderCap | null = settingCap, refused = refusalLog()) {
   if (!cap) return next;

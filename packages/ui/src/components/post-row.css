@@ -45,6 +45,36 @@
     min-inline-size: 0;
   }
 
+  /* The community's and the author's avatars lead their handles inside one link each, so a wrapping meta line keeps them together. */
+  .pb-post__community,
+  .pb-post__author {
+    gap: var(--muxui-semantic-layout-dense-gap);
+  }
+
+  .pb-post__community .pb-handle,
+  .pb-post__author .pb-handle {
+    min-inline-size: 0;
+  }
+
+  /* On hover only the handle is underlined, never the avatar's initial, as a name card's and a community page's
+     moderator links do. */
+  .pb-post__community.pb-link-quiet:is(:hover, [data-muxui-state-hovered]),
+  .pb-post__author:is(:hover, [data-muxui-state-hovered]) {
+    text-decoration: none;
+  }
+
+  .pb-post__community:is(:hover, [data-muxui-state-hovered]) .pb-handle,
+  .pb-post__author:is(:hover, [data-muxui-state-hovered]) .pb-handle {
+    text-decoration: underline;
+  }
+
+  /* Sized to the meta line, under its 24px link targets, so no row grows (as the sidebar's .pb-nav__avatar). */
+  .pb-post__avatar.muxui-avatar {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    font-size: var(--muxui-semantic-typography-badge-size);
+  }
+
   .pb-post__flags {
     display: inline-flex;
     flex-wrap: wrap;
@@ -55,6 +85,16 @@
      than overflowing a narrow column; the host stays visible. */
   .pb-handle {
     overflow-wrap: anywhere;
+  }
+
+  /* A break opportunity before the @, so a handle too long for its line breaks there first and the host starts the
+     next line; only a part longer than a whole line still breaks inside itself. A zero-width space drawn by CSS:
+     the text, what a copy gives and what assistive technology reads (the empty alternative) stay the handle. A hyphen
+     in a host stays a break of its own, taken when the name and the start of the host fit: accepted, as an inline-block
+     host (the only way round it) would lose the underline a link draws under the handle. */
+  .pb-handle__host::before {
+    content: '\200B';
+    content: '\200B' / '';
   }
 
   .pb-handle__host {

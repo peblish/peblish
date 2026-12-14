@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { expectAccessibleOnPhone, landed, signIn } from '../auth/support.ts';
+import { headedPage } from '../support/headed-page.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
 
 // The phone (below 860 px): the top bar (the frame's view header: the mark, the finder and Mux UI's
@@ -30,6 +31,20 @@ test('tapping the brand on the home page does not open the drawer', async ({ pag
   await settle(page);
   await expect(drawer(page)).toHaveCount(0);
   await expect(opener(page)).toHaveAttribute('aria-expanded', 'false');
+});
+
+test("the drawer's close row starts with the brand, a link home beside the close button, no taller than the button", async ({ page }) => {
+  await gotoHydrated(page, '/local');
+  await opener(page).tap();
+  const brand = drawer(page).locator('.pb-drawer-brand');
+  await expect(brand).toHaveAttribute('href', '/');
+  const [mark, close] = [
+    (await brand.boundingBox())!,
+    (await drawer(page).getByRole('button', { name: 'Close navigation' }).boundingBox())!,
+  ];
+  expect(Math.abs(mark.y + mark.height / 2 - (close.y + close.height / 2))).toBeLessThan(1);
+  expect(mark.x + mark.width).toBeLessThanOrEqual(close.x);
+  expect(Math.round(mark.height)).toBeLessThanOrEqual(Math.round(close.height));
 });
 
 test('the top bar and the bottom bar are named navigations of 44px targets, the header is gone, and axe passes', async ({ page }) => {
@@ -142,7 +157,8 @@ test("signed in, the bottom bar's fifth is You, the inbox tab says how many are 
   await expect(account).toBeVisible();
   expect((await size(account)).height).toBeGreaterThanOrEqual(44);
   await expect(drawer(page).getByRole('button', { name: 'Sign out' })).toBeVisible();
-  await expect(drawer(page).getByRole('button', { name: 'Appearance' })).toBeVisible();
+  // A signed-in person's Appearance is on the Account settings tab, which Settings opens: no dark mode switch here.
+  await expect(drawer(page).getByRole('button', { name: 'Dark mode' })).toHaveCount(0);
 });
 
 test('a drawer link moves focus into the new page, Back then shows in the top bar, and Back with the drawer open closes it', async ({
@@ -206,7 +222,8 @@ test('a bar the page docks at the foot of the window sits above the bottom bar',
 });
 
 test('a long page name in the top bar is cut short beside the mark, the finder and the menu, never over them', async ({ page }) => {
-  await gotoHydrated(page, '/about');
+  const path = await headedPage(page.request);
+  await gotoHydrated(page, path);
   await page.locator('#pb-main main').evaluate((main) => {
     const spacer = document.createElement('div');
     spacer.style.blockSize = '3000px';

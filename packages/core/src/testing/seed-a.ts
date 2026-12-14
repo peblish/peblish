@@ -46,6 +46,27 @@ export async function seedAccount(name: string, options: { role?: 'user' | 'admi
   return { ...account, name, email, password: options.password ?? PASSWORD };
 }
 
+/** A member who signed up with an emailed code: no password, address verified. */
+export async function seedPasswordless(name: string) {
+  const { userId, actorId, email } = await seedAccount(name);
+  await writer().delete(authAccount).where(eq(authAccount.userId, userId));
+  return { userId, actorId, name, email };
+}
+
+/** A member who signed up with Google: no password, address verified, Google subject `google-<name>` linked. */
+export async function seedGoogleLinked(name: string) {
+  const account = await seedPasswordless(name);
+  const sub = `google-${name.toLowerCase()}`;
+  // The ID token as stored after a real exchange, unsigned: only its claims are read (google-token.ts).
+  const claims = { sub, email: account.email, email_verified: true, name, iss: 'https://accounts.google.com', aud: 'peblish-seed' };
+  const idToken = ['{"alg":"none"}', JSON.stringify(claims)].map((part) => Buffer.from(part).toString('base64url')).join('.') + '.';
+  await writer().insert(authAccount).values({ userId: account.userId, providerId: 'google', accountId: sub, idToken });
+  return { ...account, googleSub: sub };
+}
+
+/** A member who registered with a password and never verified the address (the pre-claim case). */
+export const seedUnverified = (name: string) => seedAccount(name, { emailVerified: false });
+
 /** RFC 6238 code for a better-auth TOTP secret (its raw string is the HMAC key). */
 export function totpCode(secret: string, at = Date.now()): string {
   const counter = Buffer.alloc(8);
@@ -146,7 +167,13 @@ if (import.meta.main) {
     if (command === 'e2e-admin') console.log(JSON.stringify(await e2eAdmin()));
     else if (command === 'deleted' && name) console.log(JSON.stringify(await deletionRecord(name)));
     else if (command === 'e2e-person' && name) console.log(JSON.stringify(await seedAccount(name)));
-    else throw new Error('usage: node packages/core/src/testing/seed-a.ts e2e-admin | deleted <name> | e2e-person <name>');
+    else if (command === 'e2e-passwordless' && name) console.log(JSON.stringify(await seedPasswordless(name)));
+    else if (command === 'e2e-google' && name) console.log(JSON.stringify(await seedGoogleLinked(name)));
+    else if (command === 'e2e-unverified' && name) console.log(JSON.stringify(await seedUnverified(name)));
+    else
+      throw new Error(
+        'usage: node packages/core/src/testing/seed-a.ts e2e-admin | deleted <name> | e2e-person <name> | e2e-passwordless <name> | e2e-google <name> | e2e-unverified <name>',
+      );
   } finally {
     await closePools();
   }

@@ -11,7 +11,7 @@ import { MAX_OWED } from './timing.ts';
 // Bounds, by construction (each class counts its own rows, so echoes never widen first sends):
 // - unclaimed first sends: at most MAX_OWED once an owing transaction commits (past it they
 //   collapse into one `pbm`), plus one row per transaction owing at the same instant (the
-//   consumer is one at a time; a new peer's ensureInstance and a restore are the others);
+//   consumer is one at a time; a restore is the other);
 // - unclaimed second sends: at most MAX_OWED exactly (written only by a settle, under the status
 //   row's lock, which collapses them in the same transaction);
 // - claimed rows: one batch at a time (the status row's claim; expired claims are given back

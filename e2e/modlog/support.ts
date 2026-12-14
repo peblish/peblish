@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import type { Browser, Page } from '@playwright/test';
+import type { Browser, Locator, Page } from '@playwright/test';
 import { freshTotp, landed, signIn } from '../auth/support.ts';
 import { gotoHydrated } from '../support/route-marker.ts';
 
@@ -49,4 +49,19 @@ export async function signedInAdmin(page: Page, world: World) {
 /** A page in a context of its own (axe needs one; browser.newPage() would share the default). */
 export async function freshPage(browser: Browser): Promise<Page> {
   return (await browser.newContext()).newPage();
+}
+
+/** A comment's row: its own More actions button comes before any of its replies'. */
+export const commentRow = (page: Page, id: string) => page.locator(`#comment-${id}`);
+
+/**
+ * Picks one of a moderator's tools from a comment row's More actions menu, and gives the dialog it opens (named
+ * by `dialog`, the item's own words by default).
+ */
+export async function rowTool(page: Page, id: string, item: string, dialog: string | RegExp = item): Promise<Locator> {
+  await commentRow(page, id).getByRole('button', { name: 'More actions' }).first().click();
+  await page.getByRole('menuitem', { name: item, exact: true }).click();
+  const opened = page.getByRole('dialog', { name: dialog });
+  await opened.waitFor();
+  return opened;
 }

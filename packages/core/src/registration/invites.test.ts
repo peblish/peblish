@@ -11,7 +11,16 @@ import { truncateAll } from '../testing/db.ts';
 import { seedAccount, seedLocalInstance, seedTwoFactor } from '../testing/seed-a.ts';
 import { findLocalPerson, loginEmail } from '../identity/handles.ts';
 import { inviteCodeHash, normalizeInviteCode } from './codes.ts';
-import { createInvite, createInviteAs, listInvites, lookupInvite, revokeInvite } from './invites.ts';
+import {
+  createInvite,
+  createInviteAs,
+  listInvites,
+  lookupInvite,
+  pageInvites,
+  readInvite,
+  revokeInvite,
+  type InvitePosition,
+} from './invites.ts';
 import { register } from './register.ts';
 
 beforeEach(async () => {
@@ -88,7 +97,9 @@ test('a revoked invite stops working, and the table shows who used each invite',
   });
   expect(await authorize('invite.revoke', admin(andrew.actorId), { inviteId: id })).toEqual({ ok: false, reason: 'invite.revoked' });
 
-  const [row] = await listInvites();
+  const listed = await listInvites(admin(andrew.actorId));
+  if (!listed.ok) throw new Error(`refused: ${listed.reason}`);
+  const [row] = listed.invites;
   expect(row).toMatchObject({
     label: 'Founding group',
     referrer: { name: 'andrew', handle: 'andrew@a.peblish.test' },
@@ -144,4 +155,31 @@ test('the code hash ignores case and separators, and depends on the key', () => 
   const [one, two] = [Buffer.alloc(32, 1), Buffer.alloc(32, 2)];
   expect(inviteCodeHash('pb 7k2q xm4d', one)).toBe(inviteCodeHash('PB-7K2Q-XM4D', one));
   expect(inviteCodeHash('PB-7K2Q-XM4D', one)).not.toBe(inviteCodeHash('PB-7K2Q-XM4D', two));
+});
+
+test('the invites page newest first without skipping one that shares its time, and one invite reads by its id', async () => {
+  const andrew = await seedAccount('andrew', { role: 'admin' });
+  await seedTwoFactor(andrew.userId);
+  const ids: string[] = [];
+  for (const label of ['a', 'b', 'c']) {
+    const made = await createInviteAs(admin(andrew.actorId), { referrerId: andrew.actorId, label, maxUses: 1, expiresAt: null });
+    if (!made.ok) throw new Error(made.reason);
+    ids.push(made.id);
+  }
+  await writer().execute(sql`update invites set created_at = '2026-12-01 10:00:00.123456+00' where id in (${ids[0]}, ${ids[1]})`);
+  const labels: (string | null)[] = [];
+  let after: InvitePosition | null = null;
+  do {
+    const page = await pageInvites(admin(andrew.actorId), { after, limit: 1 });
+    if (!page.ok) throw new Error(page.reason);
+    labels.push(...page.invites.slice(0, 1).map((row) => row.label));
+    after = page.invites.length > 1 ? page.invites[0]!.position : null;
+  } while (after);
+  expect(labels[0]).toBe('c');
+  expect(labels.toSorted()).toEqual(['a', 'b', 'c']);
+  expect(await readInvite(admin(andrew.actorId), ids[1]!)).toMatchObject({ ok: true, invite: { id: ids[1], label: 'b', status: 'valid' } });
+  expect(await readInvite({ kind: 'local', actorId: andrew.actorId, siteRole: 'user' }, ids[1]!)).toEqual({
+    ok: false,
+    reason: 'auth.admin_required',
+  });
 });

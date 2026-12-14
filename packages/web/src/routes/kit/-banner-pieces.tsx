@@ -1,11 +1,10 @@
 import { bannerIcons, bannerTones, defaultBanner } from '@peblish/schema/banner';
-import { siteWidths } from '@peblish/schema/site-settings';
 import { Button } from '@peblish/ui/components/button';
 import { ColorField } from '@peblish/ui/components/color-field';
 import { RadioGroup } from '@peblish/ui/components/radio-group';
 import { Select } from '@peblish/ui/components/select';
 import { SiteBanner, type SiteBannerContent } from '@peblish/ui/components/site-banner';
-import { BannerPreviews, WidthPreview } from '@peblish/ui/components/site-settings-previews';
+import { BannerPreviews } from '@peblish/ui/components/site-settings-previews';
 import { Switch } from '@peblish/ui/components/switch';
 import { TextField } from '@peblish/ui/components/text-field';
 import { getRouteApi } from '@tanstack/react-router';
@@ -13,8 +12,7 @@ import { useTranslate } from '../../i18n/use-translate.ts';
 import { AreaField } from '../admin/settings/-ui.tsx';
 import type { Composition } from './-states.tsx';
 
-// The site banner's and the width setting's state pages (/kit/<key>), registered in -states.tsx (banner and
-// width lane). Each banner page puts the control the state helper drives first: the button, else the link,
+// The site banner's state pages (/kit/<key>), registered in -states.tsx (banner and width lane). Each page puts the control the state helper drives first: the button, else the link,
 // else the dismiss button. Sample content is invented.
 
 const full: SiteBannerContent = {
@@ -79,7 +77,7 @@ function Previews() {
   );
 }
 
-// The admin form's controls (routes/admin/settings/-banner-width.tsx), as the form draws them.
+// The admin form's controls (routes/admin/settings/-banner.tsx), as the form draws them.
 
 function Shown({ on }: { on?: boolean }) {
   const { t } = useTranslate();
@@ -170,22 +168,6 @@ function ShowAgain({ disabled }: { disabled?: boolean }) {
   );
 }
 
-function Widths({ width = 'default', pending }: { width?: string; pending?: boolean }) {
-  const { t } = useTranslate();
-  return (
-    <div className="kit-stack">
-      <RadioGroup
-        label={t('admin', 'settings.width')}
-        defaultValue={width}
-        options={siteWidths.map((value) => ({ value, label: t('admin', `settings.width.${value}`) }))}
-      />
-      <Button variant="primary" pending={pending}>
-        {t('admin', 'settings.width.save')}
-      </Button>
-    </div>
-  );
-}
-
 export const bannerPieces: Readonly<Record<string, Composition>> = {
   'site-banner': { name: 'Site banner, subtle', states: { rest: () => <Sample banner={{}} /> } },
   'site-banner-solid': { name: 'Site banner, solid', states: { rest: () => <Sample banner={{ emphasis: 'solid' }} /> } },
@@ -236,21 +218,5 @@ export const bannerPieces: Readonly<Record<string, Composition>> = {
   'banner-form-show-again': {
     name: 'Banner form, show again',
     states: { rest: () => <ShowAgain />, disabled: () => <ShowAgain disabled /> },
-  },
-  'width-presets': {
-    name: 'Width presets',
-    states: { rest: () => <Widths />, selected: () => <Widths width="wide" />, pending: () => <Widths width="wide" pending /> },
-  },
-  'width-preview': {
-    name: 'Width preview',
-    states: {
-      rest: () => (
-        <div className="kit-stack">
-          <WidthPreview width="narrow" />
-          <WidthPreview width="default" />
-          <WidthPreview width="wide" />
-        </div>
-      ),
-    },
   },
 };

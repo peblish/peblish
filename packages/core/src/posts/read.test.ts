@@ -91,6 +91,27 @@ describe('the post view', () => {
     });
   });
 
+  test("carries the author's avatar address, and none once the account is deleted", async () => {
+    const { world, plain } = await setup();
+    const icon = 'https://lemmy.test/pictrs/author.png';
+    await writer().update(actors).set({ iconUrl: icon }).where(eq(actors.id, world.people.author.id));
+    const [view] = await postViews([plain], null);
+    expect(view?.authorIconUrl).toBe(icon);
+    expect(JSON.stringify(view?.author)).not.toContain(icon);
+    await writer().update(actors).set({ deletedAt: new Date() }).where(eq(actors.id, world.people.author.id));
+    expect((await postViews([plain], null))[0]?.authorIconUrl).toBeNull();
+  });
+
+  test("carries the community's icon address beside the community, not inside it", async () => {
+    const { world, plain } = await setup();
+    const icon = 'https://lemmy.test/pictrs/community.png';
+    expect((await postViews([plain], null))[0]?.communityIconUrl).toBeNull();
+    await writer().update(actors).set({ iconUrl: icon }).where(eq(actors.id, world.communities.open.id));
+    const [view] = await postViews([plain], null);
+    expect(view?.communityIconUrl).toBe(icon);
+    expect(JSON.stringify(view?.community)).not.toContain(icon);
+  });
+
   test('the admin badge needs two-factor, like the admin role', async () => {
     const { world } = await setup();
     const post = await seedPost(world.instances.local, world.communities.open, world.people.admin);
@@ -142,6 +163,10 @@ describe('the post view', () => {
         body: { kind: 'markdown', source: `${secret} body` },
         moderator: true,
       });
+      // Read as a member, the same people get what a member who moderates nothing gets.
+      const asMember = await readPost(plain.id, viewer && { ...viewer, asMember: true });
+      expect(asMember).toMatchObject({ view: { removed: true, title: '' }, body: null, moderator: false });
+      expect(JSON.stringify(asMember)).not.toContain(secret);
     }
   });
 

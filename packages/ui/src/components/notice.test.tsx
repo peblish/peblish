@@ -2,50 +2,43 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { Notice } from './notice.tsx';
 
-test('a notice is a filled Mux card with its tone, role, title, body and action', () => {
+test("a notice is Mux's inline Banner with its tone, role, icon, title, body and action", () => {
   const html = renderToStaticMarkup(
     <Notice tone="danger" role="alert" title="Could not save" action={<a href="/retry">Retry</a>}>
       The name is taken.
     </Notice>,
   );
-  expect(html).toMatch(/^<div role="alert" class="muxui-card muxui-card--filled[^"]* pb-alert pb-alert--danger">/);
-  expect(html).toContain('pb-alert__title">Could not save</p>');
-  expect(html).toContain('pb-alert__body">The name is taken.</div>');
-  expect(html).toContain('<a href="/retry">Retry</a>');
+  expect(html).toMatch(/^<div role="alert" class="muxui-banner" data-muxui-placement="inline" data-muxui-tone="danger"/);
+  expect(html).toContain('muxui-banner__icon');
+  expect(html).toContain('lucide-circle-alert');
+  expect(html).toContain('<div class="muxui-banner__title">Could not save</div>');
+  expect(html).toContain('<div class="muxui-banner__message">The name is taken.</div>');
+  expect(html).toContain('<div class="muxui-banner__actions"><a href="/retry">Retry</a></div>');
 });
 
-test('without a role or title it is a plain neutral block', () => {
+test('without a role or title it is a neutral block that is never a region', () => {
   const html = renderToStaticMarkup(<Notice>Saved.</Notice>);
   expect(html).not.toContain('role=');
-  expect(html).toContain('pb-alert--neutral');
-  expect(html).not.toContain('pb-alert__title');
+  expect(html).not.toContain('aria-label');
+  expect(html).toContain('data-muxui-tone="neutral"');
+  expect(html).toContain('lucide-info');
+  expect(html).not.toContain('muxui-banner__title');
+  expect(html).not.toContain('muxui-banner__actions');
   expect(
     renderToStaticMarkup(
       <Notice tone="success" role="status">
         Saved.
       </Notice>,
     ),
-  ).toContain('role="status"');
+  ).toMatch(/role="status".*lucide-circle-check/);
+  expect(renderToStaticMarkup(<Notice tone="warning">Check.</Notice>)).toContain('lucide-triangle-alert');
 });
 
-test('native attributes reach the card', () => {
+test('native attributes and the class name reach the banner', () => {
   const html = renderToStaticMarkup(
-    <Notice id="n" data-testid="notice" aria-describedby="note">
+    <Notice id="n" className="wide" data-testid="notice" aria-describedby="note">
       Saved.
     </Notice>,
   );
-  expect(html).toMatch(/^<div id="n" data-testid="notice" aria-describedby="note" class="muxui-card[^"]* pb-alert pb-alert--neutral">/);
-});
-
-test('a heading level renders the title as that heading, with the same look', () => {
-  const html = renderToStaticMarkup(
-    <Notice tone="warning" title="Check your email" level={2}>
-      We sent a link.
-    </Notice>,
-  );
-  expect(html).toContain('<h2 class="muxui-text muxui-text--label-md pb-alert__title">Check your email</h2>');
-  expect(html).not.toContain('<p');
-  expect(renderToStaticMarkup(<Notice title="Note" level={4} />)).toContain(
-    '<h4 class="muxui-text muxui-text--label-md pb-alert__title">Note</h4>',
-  );
+  expect(html).toMatch(/^<div id="n" data-testid="notice" aria-describedby="note" class="muxui-banner wide"/);
 });

@@ -1,0 +1,48 @@
+/* The Admins tab: the find form, the confirmation and removal cards, the admins as two-line rows (../-rows.tsx). Layout only; the look is Mux UI's. */
+@layer app {
+  .admins-page {
+    max-width: 1180px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--muxui-semantic-layout-content-gap);
+  }
+  .admins-find {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--muxui-semantic-layout-control-gap);
+  }
+  .admins-find > :first-child {
+    inline-size: min(28rem, 100%);
+  }
+  .admins-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--muxui-semantic-layout-group-gap);
+  }
+  /* A notice, a paragraph or the reason box across the card, where the stack keeps buttons and the code field at their own width. */
+  .admins-wide {
+    align-self: stretch;
+    min-inline-size: 0;
+  }
+  .admins-reason {
+    max-inline-size: 36rem;
+  }
+  .admins-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--muxui-semantic-layout-control-gap);
+  }
+  .admins-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--muxui-semantic-layout-tight-gap);
+  }
+  .admins-head .muxui-text {
+    margin: 0;
+  }
+}

@@ -9,6 +9,7 @@ import { s3Store } from '../../packages/core/src/storage/s3.ts';
 import { PASSWORD, seedAccount } from '../../packages/core/src/testing/seed-a.ts';
 import { seedBan, seedCommunityRemoval, seedModerator } from '../../packages/core/src/testing/seed-az.ts';
 import { seedActor, seedInstance } from '../../packages/core/src/testing/seed.ts';
+import { pickerName } from '../support/picker-name.ts';
 
 // What e2e/composer runs against, on the lane database (DATABASE_URL from scripts/lane.sh):
 // `node e2e/composer/seed.ts` prints the cast as JSON. Every run uses fresh names, so the lane
@@ -29,7 +30,7 @@ async function world() {
   ]);
   // Registration records the 16+ declaration; this account has none.
   await writer().execute(`delete from age_declarations where actor_id = '${young.actorId}'`);
-  const open = await seedActor(local, 'Group', `open_${suffix}`, {
+  const open = await seedActor(local, 'Group', pickerName('open', suffix), {
     summaryMd: 'Local news that matters to the fediverse.',
     postingWarning: 'Read the rules before you post.',
   });
@@ -39,19 +40,19 @@ async function world() {
       { communityId: open.id, position: 1, title: 'Be civil', bodyMd: 'No harassment, slurs or *dogpiling*.' },
       { communityId: open.id, position: 2, title: 'Stay on topic', bodyMd: null },
     ]);
-  const staff = await seedActor(local, 'Group', `staff_${suffix}`, { postingRestrictedToMods: true });
+  const staff = await seedActor(local, 'Group', pickerName('staff', suffix), { postingRestrictedToMods: true });
   await seedModerator(staff, { id: moderator.actorId });
-  const closed = await seedActor(local, 'Group', `closed_${suffix}`);
+  const closed = await seedActor(local, 'Group', pickerName('closed', suffix));
   await seedBan(closed, { id: banned.actorId });
   const remote = await seedActor(lemmy, 'Group', `tech_${suffix}`);
   // Age-gated here, and the remote Groups a person can follow without being able to post in them.
-  const adult = await seedActor(local, 'Group', `adult_${suffix}`, { sensitive: true });
+  const adult = await seedActor(local, 'Group', pickerName('adult', suffix), { sensitive: true });
   const gated = await seedActor(lemmy, 'Group', `lewd_${suffix}`, { nsfl: true });
   const gone = await seedActor(lemmy, 'Group', `gone_${suffix}`);
   await seedCommunityRemoval(gone);
   const remoteStaff = await seedActor(lemmy, 'Group', `modsonly_${suffix}`, { postingRestrictedToMods: true });
   // Names with no break in them, for the 320px layout: a local one with a long rule, a remote one on a long host.
-  const long = await seedActor(local, 'Group', `averyveryverylongcommunitynamewithnospaces_${suffix}`);
+  const long = await seedActor(local, 'Group', pickerName('averylongcommunitynamewithnospaces', suffix));
   await writer()
     .insert(communityRules)
     .values([

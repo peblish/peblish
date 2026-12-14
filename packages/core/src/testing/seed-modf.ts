@@ -4,7 +4,7 @@ import { db } from '../db/read.ts';
 import { localInstance } from '../db/local-instance.ts';
 import { actors } from '../db/tables/actors.ts';
 import { writer } from '../db/write.ts';
-import { seedComment, seedModerator, seedPost } from './seed-az.ts';
+import { seedBan, seedComment, seedModerator, seedPost } from './seed-az.ts';
 import { seedActor, seedInstance } from './seed.ts';
 
 // Lane MODF's seeds: what e2e/{modlog,bans,peers} run against. Test code only.
@@ -74,6 +74,37 @@ async function e2e() {
   };
 }
 
+/**
+ * The Moderators page's world (e2e/communities/moderators.spec.ts): a community with its owner and a plain
+ * moderator, a member to appoint, a person banned from it, and a peer's person. Fresh names every run.
+ */
+async function e2eModerators() {
+  const { seedAccount, PASSWORD } = await import('./seed-a.ts');
+  const suffix = Math.random().toString(36).slice(2, 8);
+  const here = await localInstance(db());
+  const local = { ...here, domain: new URL(here.origin).host, local: true };
+  const [owner, moderator, member, banned] = await Promise.all(
+    ['owner', 'mod', 'member', 'banned'].map((role) => seedAccount(`${role}_${suffix}`)),
+  );
+  if (!owner || !moderator || !member || !banned) throw new Error('accounts');
+  const community = await seedActor(local, 'Group', `crew_${suffix}`);
+  await seedModerator(community, { id: owner.actorId }, { role: 'owner' });
+  await seedModerator(community, { id: moderator.actorId });
+  await seedBan(community, { id: banned.actorId });
+  const peerDomain = `lemmy-${suffix}.test`;
+  const remote = await seedActor(await seedInstance(peerDomain, false), 'Person', `rem_${suffix}`);
+  return {
+    password: PASSWORD,
+    suffix,
+    community: { handle: community.name },
+    owner: { name: owner.name },
+    moderator: { name: moderator.name },
+    member: { name: member.name },
+    banned: { name: banned.name },
+    peer: { person: `${remote.name}@${peerDomain}` },
+  };
+}
+
 /** Marks a community deleted, as its removal elsewhere would while a browser has its page open. */
 async function removeCommunity(id: string) {
   await writer().update(actors).set({ deletedAt: new Date() }).where(eq(actors.id, id));
@@ -83,8 +114,9 @@ if (import.meta.main) {
   try {
     const [command, id] = process.argv.slice(2);
     if (command === 'e2e') console.log(JSON.stringify(await e2e()));
+    else if (command === 'e2e-moderators') console.log(JSON.stringify(await e2eModerators()));
     else if (command === 'remove-community' && id) await removeCommunity(id);
-    else throw new Error('usage: node packages/core/src/testing/seed-modf.ts e2e | remove-community <actor id>');
+    else throw new Error('usage: node packages/core/src/testing/seed-modf.ts e2e | e2e-moderators | remove-community <actor id>');
   } finally {
     await closePools();
   }

@@ -3,8 +3,8 @@ import { type } from 'arktype';
 // What a feed request is made of. Pure (ArkType only), so the web app can import the names and
 // the defaults in a route's search validation and in the toolbar.
 
-/** The five feeds: Subscribed (signed in), Local, All, Popular and Moderating (signed in). */
-export const feedNames = ['subscribed', 'local', 'all', 'popular', 'moderating'] as const;
+/** The four feeds: Subscribed (signed in), Local, All (the website's Home) and Moderating (signed in). */
+export const feedNames = ['subscribed', 'local', 'all', 'moderating'] as const;
 export const FeedName = type.enumerated(...feedNames);
 export type FeedName = typeof FeedName.infer;
 

@@ -12,9 +12,12 @@ export const commentErrors = [
   'post.locked',
   'comment.depth_exceeded',
   'comment.author_required',
+  'comment.not_deleted',
   'community.banned',
   'community.removed',
   'community.deleted',
+  // Posting and commenting are paused for the site (posting.enabled off).
+  'site.disabled',
   'invalid',
   'rate.limited',
   'generic',

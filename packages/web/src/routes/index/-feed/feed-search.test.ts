@@ -26,8 +26,8 @@ test('a feed address keeps what is valid, drops the rest, and defaults are appli
 });
 
 test('links leave out the defaults and carry the cursor', () => {
-  expect(feedHref('/all', { sort: 'hot', period: 'day' })).toBe('/all');
-  expect(feedHref('/all', { sort: 'new', period: 'week' })).toBe('/all?sort=new');
+  expect(feedHref('/local', { sort: 'hot', period: 'day' })).toBe('/local');
+  expect(feedHref('/local', { sort: 'new', period: 'week' })).toBe('/local?sort=new');
   expect(feedHref('/', { sort: 'top', period: 'week', cursor: 'c1' })).toBe('/?sort=top&period=week&cursor=c1');
 });
 

@@ -4,7 +4,7 @@ import type { BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { symmetricDecrypt } from 'better-auth/crypto';
 import { eq, lt } from 'drizzle-orm';
-import { db } from '../db/read.ts';
+import { db, type Queryable } from '../db/read.ts';
 import { authTwoFactor } from '../db/tables/auth.ts';
 import { writer } from '../db/write.ts';
 import { totpSteps } from './tables.ts';
@@ -30,9 +30,12 @@ export async function totpStepOf(secret: string, code: string, now = Date.now())
   return null;
 }
 
-/** Records `step` as the user's newest; false when it, or a later one, was already used. */
-export async function claimTotpStep(userId: string, step: number): Promise<boolean> {
-  const claimed = await writer()
+/**
+ * Records `step` as the user's newest; false when it, or a later one, was already used. Through `q` when the
+ * caller holds the user's row locked (api-tokens.ts): the insert's key check on that row would wait for it.
+ */
+export async function claimTotpStep(userId: string, step: number, q: Queryable = writer()): Promise<boolean> {
+  const claimed = await q
     .insert(totpSteps)
     .values({ userId, step })
     .onConflictDoUpdate({ target: totpSteps.userId, set: { step }, setWhere: lt(totpSteps.step, step) })

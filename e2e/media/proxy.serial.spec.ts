@@ -55,6 +55,15 @@ test('a signed URL to a private address is refused by the proxy and never reache
   expect(hits).toEqual([]);
 });
 
+test("a new peer's image passes the peer gate and a quarantined peer's is a 404", async ({ request }) => {
+  // The stub is on loopback, so an image the gate lets through is refused by the fetch instead (403).
+  const shown = seed('peer-image-post', imageUrl, 'new') as { path: string };
+  const quarantined = seed('peer-image-post', imageUrl, 'quarantined') as { path: string };
+  expect((await request.get(shown.path)).status()).toBe(403);
+  expect((await request.get(quarantined.path)).status()).toBe(404);
+  expect(hits).toEqual([]);
+});
+
 test('the kill switch turns the proxy off', async ({ request }) => {
   const path = seed('proxy-path', 'https://img.example/a.png') as string;
   try {

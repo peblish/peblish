@@ -22,6 +22,16 @@
     color: var(--muxui-semantic-action-background);
   }
 
+  /* The mark's shadow file (MarkIcon) is drawn at its dark-scheme strength; on light's deeper blue it is
+     faded (its band's 0.45 becomes 0.25). */
+  .pb-brand-lockup__mark > image {
+    opacity: 0.56;
+  }
+
+  [data-muxui-color-scheme='dark'] .pb-brand-lockup__mark > image {
+    opacity: 1;
+  }
+
   .pb-brand-lockup__wordmark {
     font-family: var(--pb-brand-wordmark-font, var(--muxui-semantic-typography-title-font-family));
     font-size: var(--muxui-semantic-typography-label-l-font-size);

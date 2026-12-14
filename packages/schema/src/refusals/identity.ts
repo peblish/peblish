@@ -17,6 +17,10 @@ export const refusals = {
   'password.too_short': 'A password needs at least PASSWORD_MIN (12) characters.',
   'password.too_long': 'A password may have at most PASSWORD_MAX (128) characters.',
   'admin.two_factor_required': 'Admin actions need two-factor authentication turned on (A03).',
+  /** For a member action that needs two-factor without being an admin one (community.create). */
+  'auth.two_factor_required': 'The action needs two-factor authentication turned on for the acting account.',
+  /** The account has two-factor on, but this session did not pass it (signed in before it was turned on): signing in again fixes it. */
+  'auth.two_factor_sign_in_required': 'The action needs a session that passed two-factor (session_two_factor), as admin authority does.',
   'admin.exists': 'The instance already has a site admin; the bootstrap runs once.',
   /** For the post and comment policies (wave 2): an account cannot post until its email is verified. */
   'auth.email_unverified': 'The acting account has not verified its email address (auth_user.email_verified) yet.',

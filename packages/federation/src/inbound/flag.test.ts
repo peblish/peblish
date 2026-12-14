@@ -65,6 +65,12 @@ describe('a Flag from Lemmy or PieFed about a post here', () => {
     expect(await rows()).toEqual([]);
   });
 
+  test('a reason with a NUL, which the database cannot store, is filed with the NUL left out, the Flag kept without it', async () => {
+    expect(await send({ ...lemmyFlag(), summary: 'sp\u0000am' })).toMatchObject({ state: 'applied', error: null });
+    const [row] = await rows();
+    expect(row).toMatchObject({ reason: 'spam', raw: { type: 'Flag', summary: 'spam' } });
+  });
+
   test('a reporter banned from the community, and a second Flag from the same reporter, are skipped', async () => {
     expect(await send(lemmyFlag())).toMatchObject({ state: 'applied' });
     expect(await send(lemmyFlag())).toMatchObject({ state: 'skipped', error: expect.stringContaining('report.duplicate') });

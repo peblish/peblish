@@ -1,7 +1,8 @@
 import type { Uuid } from '@peblish/schema/ids';
 import type { ActorRef } from '@peblish/schema/views';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { freshModerator } from '../authz/roles.ts';
+import type { NsfwChoice } from '../communities/gate.ts';
 import { communityBlocks, instanceBlocks } from '../blocks/tables.ts';
 import { db, type Queryable } from '../db/read.ts';
 import { actors } from '../db/tables/actors.ts';
@@ -29,8 +30,10 @@ export type Moderates = { communities: ActorRef[]; more: boolean };
  * (discoverable), not on a blocked peer, not blocked by the viewer (itself or its instance), and,
  * when flagged sensitive or NSFL, only when it is local and the viewer declared 16+: the directory
  * never lists a flagged remote one (directory/read.ts, its flagged rule), and the feeds' gate.
+ * `nsfw` narrows it by a Hide NSFW choice (the API's, so each community listed opens with the
+ * same choice); absent (the website), the declaration alone decides.
  */
-export async function readModerates(subjectId: Uuid, viewer: Viewer, q: Queryable = db()): Promise<Moderates> {
+export async function readModerates(subjectId: Uuid, viewer: Viewer, q: Queryable = db(), nsfw?: NsfwChoice): Promise<Moderates> {
   const rows = await q
     .select({
       id: actors.id,
@@ -60,6 +63,9 @@ export async function readModerates(subjectId: Uuid, viewer: Viewer, q: Queryabl
         viewer
           ? sql`(not (${actors.sensitive} or ${actors.nsfl}) or (${actors.local} and exists (select 1 from ${ageDeclarations} where ${ageDeclarations.actorId} = ${viewer.actorId})))`
           : sql`not (${actors.sensitive} or ${actors.nsfl})`,
+        nsfw && !nsfw.always
+          ? or(sql`not (${actors.sensitive} or ${actors.nsfl})`, nsfw.once.length > 0 ? inArray(actors.id, [...nsfw.once]) : undefined)
+          : undefined,
       ),
     )
     .orderBy(sql`lower(${actors.name})`, instances.domain)

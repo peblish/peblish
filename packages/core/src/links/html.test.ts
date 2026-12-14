@@ -33,6 +33,11 @@ test('without Open Graph the <title>, the description and the Twitter image are 
   });
 });
 
+test('a NUL in the title or description is dropped, since the database stores none', () => {
+  const html = page(`<title>Green\u0000tea</title><meta name="description" content="Steep\u0000 it">`);
+  expect(readPageMeta(html, 'https://example.com/')).toMatchObject({ title: 'Greentea', description: 'Steep it' });
+});
+
 test('only the head counts: tags in the body, and after </head>, are the page, not its description', () => {
   const html = `<html><head><title>Real</title></head><meta property="og:title" content="Spoofed"><body><meta property="og:image" content="https://x.example/a.png"><title>Other</title></body></html>`;
   expect(readPageMeta(html, 'https://example.com/')).toEqual({ title: 'Real', description: null, image: null });

@@ -11,8 +11,8 @@ export const refusals = {
   'target.not_removed': 'The object is not removed, so there is nothing to restore.',
   'target.locked': 'The post is already locked.',
   'target.not_locked': 'The post is not locked.',
-  'target.pinned': 'The post is already pinned in its community.',
-  'target.not_pinned': 'The post is not pinned in its community.',
+  'target.pinned': 'The post is already pinned there (in its community, or to Home for a site pin).',
+  'target.not_pinned': 'The post is not pinned there (in its community, or to Home for a site pin).',
   'target.banned': 'The actor is already banned from the community.',
   'target.not_banned': 'The actor is not banned from the community.',
 };

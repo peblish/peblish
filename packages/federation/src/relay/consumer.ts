@@ -44,7 +44,8 @@ async function sentId(t: ConsumerTx, origin: string, type: string, objectApId: s
  * The reason a moderation event may carry onto the wire: its own when the event's modlog row is
  * public, otherwise none. A private row (an admins-only report removal's statement, a private
  * site ban) keeps its reason on this instance; the activity, as delivered and as served at its
- * id, has no summary. No row (never expected) counts as private.
+ * id, carries none of it (a removal's Delete carries an empty summary, moderation.ts). No row
+ * (never expected) counts as private.
  */
 async function wireReason(t: ConsumerTx, event: { modlogId: string; reason: string | null }): Promise<string | null> {
   if (event.reason === null) return null;

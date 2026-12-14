@@ -47,7 +47,9 @@ for (const path of ['/', '/auth/sign-in', '/auth/sign-up', '/no-such-page']) {
     await expect(page.locator('html')).toHaveAttribute('data-shell-hydrated', '1');
     await page.waitForLoadState('networkidle');
     expect(log.hydrationProblems()).toEqual([]);
-    expect(log.problems().filter(({ text }) => !text.includes('404'))).toEqual([]);
+    // Home lists every community's posts, so a seeded remote picture whose made-up host the proxy cannot reach (502) may be
+    // on it; that is the picture's server, not hydration.
+    expect(log.problems().filter(({ text }) => !text.includes('404') && !text.includes('status of 502'))).toEqual([]);
   });
 }
 

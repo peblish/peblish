@@ -5,7 +5,7 @@ import { db } from '../db/read.ts';
 import { posts } from '../db/tables/content.ts';
 import { createPost } from '../posts/create.ts';
 import { truncateAll } from '../testing/db.ts';
-import { grantFor } from '../testing/seed-az.ts';
+import { grantFor, seedModerator } from '../testing/seed-az.ts';
 import { person, seedCommunityWorld } from '../testing/seed-f.ts';
 import { createCommunityAs } from './create.ts';
 import { setModeratorAs } from './moderators.ts';
@@ -21,13 +21,10 @@ async function setup() {
   const admin = person(people.admin.id, 'admin');
   const made = await createCommunityAs(admin, { name: 'notices' });
   if (!made.ok) throw new Error(made.reason);
-  for (const [actorId, role] of [
-    [people.moderator.id, 'moderator'],
-    [people.other.id, 'owner'],
-  ] as const) {
-    const appointed = await setModeratorAs(admin, { communityId: made.id, actorId, role });
-    if (!appointed.ok) throw new Error(appointed.reason);
-  }
+  const appointed = await setModeratorAs(admin, { communityId: made.id, actorId: people.moderator.id, role: 'moderator' });
+  if (!appointed.ok) throw new Error(appointed.reason);
+  // No local caller makes an owner, so the owner row is seeded.
+  await seedModerator({ id: made.id }, people.other, { role: 'owner' });
   const other = await createCommunityAs(admin, { name: 'open_board' });
   if (!other.ok) throw new Error(other.reason);
   return {

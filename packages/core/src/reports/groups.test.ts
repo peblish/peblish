@@ -8,7 +8,7 @@ import { seedBudgetWorld } from '../testing/seed-rep.ts';
 import { localUser, seedActor } from '../testing/seed.ts';
 import { createReportAs, resolveReportsAs, routeReportsAs } from './actions.ts';
 import type { ReportCategory } from './categories.ts';
-import { readQueueByCommunity } from './groups.ts';
+import { readFiledReportGroup, readQueueByCommunity } from './groups.ts';
 import type { QueueTab } from './scope.ts';
 import type { ReportTarget } from './types.ts';
 
@@ -140,6 +140,21 @@ describe('the queue by community', () => {
     const theirs = await payload(w.mod, 'resolved');
     expect(summary(theirs)).toEqual([{ community: 'announcements', openCount: 1, rows: ['admins:post'] }]);
     expect(theirs.groups[0]?.rows[0]?.categories).toEqual(['hate']);
+  });
+});
+
+describe('one group', () => {
+  test("is filed as the queue files it: under its community, or with none for the admins, and not found outside the viewer's queue", async () => {
+    const w = await world();
+    const filed = async (who: ReturnType<typeof viewer>, tab: QueueTab, audience: 'moderators' | 'admins') => {
+      const read = await readFiledReportGroup(who, { tab, group: { target: w.local, audience } });
+      return read.ok ? { community: read.community?.handle ?? null, row: `${read.group.audience}:${read.group.target.kind}` } : read.reason;
+    };
+    expect(await filed(w.boss, 'open', 'moderators')).toEqual({ community: 'announcements', row: 'moderators:post' });
+    expect(await filed(w.boss, 'admins', 'admins')).toEqual({ community: null, row: 'admins:post' });
+    expect(await filed(w.mod, 'open', 'moderators')).toEqual({ community: 'announcements', row: 'moderators:post' });
+    expect(await filed(w.cook, 'open', 'moderators')).toBe('target.not_found');
+    expect(await filed(w.boss, 'resolved', 'moderators')).toBe('target.not_found');
   });
 });
 

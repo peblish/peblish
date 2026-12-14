@@ -220,10 +220,21 @@ describe('community.update', () => {
       rules: [{ title: 'Be civil', body: 'Changed' }, { title: 'Stay on topic' }, { title: 'No spam' }],
     });
     expect(await row(community.id)).toMatchObject({ discoverable: false, indexable: true, postingRestrictedToMods: true });
-    await updateCommunityAs(owner, community.id, { displayName: 'Local news' });
     const entries = await db().select({ details: modlog.details }).from(modlog).orderBy(modlog.createdAt);
-    expect(entries.at(-2)?.details).toEqual({ fields: ['postingRestrictedToMods', 'discoverable', 'description', 'rules'] });
-    expect(entries.at(-1)?.details).toEqual({ fields: [] });
+    expect(entries.at(-1)?.details).toEqual({ fields: ['postingRestrictedToMods', 'discoverable', 'description', 'rules'] });
+  });
+
+  test('an edit that changes no field succeeds and writes nothing: no update, no modlog row, no event', async () => {
+    const { people, community } = await setup();
+    const owner = person(people.member.id);
+    const before = await row(community.id);
+    const logged = await db().select().from(modlog);
+    // The form sends every field as it stands.
+    expect(await updateCommunityAs(owner, community.id, { ...sampleCommunity, discoverable: true, indexable: true })).toEqual({ ok: true });
+    expect(await updateCommunityAs(owner, community.id, { displayName: '  Local news ' })).toEqual({ ok: true });
+    expect((await row(community.id)).updatedAt).toEqual(before.updatedAt);
+    expect(await db().select().from(modlog)).toEqual(logged);
+    expect(await outboxEvents()).toEqual([]);
   });
 
   test('a moderator removed after authorize() is refused by the recheck, with nothing written', async () => {
@@ -244,6 +255,9 @@ describe('community.update', () => {
       ok: false,
       reason: 'community.invalid',
     });
+    // Text the database cannot store (U+0000) is refused here too, before the write.
+    for (const patch of [{ displayName: 'a\u0000b' }, { description: '\u0000' }, { rules: [{ title: 'Rule', body: 'x\u0000' }] }])
+      expect(await updateCommunityAs(person(people.member.id), community.id, patch)).toEqual({ ok: false, reason: 'community.invalid' });
     expect(await readModlog({ communityId: community.id, action: 'community.update' }, { audience: 'staff' })).toEqual([]);
     expect(await outboxEvents()).toEqual([]);
   });

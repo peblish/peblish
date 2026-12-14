@@ -21,15 +21,27 @@ export type Scope =
   | 'link-preview'
   | 'comment'
   | 'resolve'
-  | 'report';
+  | 'report'
+  | 'community-create'
+  | 'api-token'
+  | 'admin-role'
+  | 'proof-request'
+  | 'proof-address'
+  | 'proof-mail'
+  | 'proof-check'
+  | 'proof-wrong'
+  | 'google-start'
+  | 'action-code'
+  | 'action-check';
 
 const minutes = (count: number) => count * 60;
 
 /** The beta's budgets (deploy/README.md lists them). */
 export const budgets: Record<Scope, { ip?: Budget; id?: Budget }> = {
   /*
-   * Signing in with a password (sign-in.ts): the visible budget counts the client address and what was typed from
-   * it; the account's own refuses like a wrong password. Successes are refunded from both.
+   * Signing in with a password (sign-in.ts), like the emailed sign-in below: the visible budget counts what was
+   * typed and the client address, never the account a handle resolves to; the account's own is silent.
+   * Successes are refunded from both.
    */
   /** Visible: per client address, and per what was typed from that client address. */
   'sign-in': { ip: { max: 10, seconds: minutes(15) }, id: { max: 5, seconds: minutes(15) } },
@@ -54,6 +66,44 @@ export const budgets: Record<Scope, { ip?: Budget; id?: Budget }> = {
   resolve: { ip: { max: 20, seconds: minutes(10) }, id: { max: 10, seconds: minutes(10) } },
   /** A report form post (lane REP), per address and per account. */
   report: { ip: { max: 60, seconds: minutes(10) }, id: { max: 30, seconds: minutes(10) } },
+  /**
+   * A community create form post by a local person who is not a site admin, per account, refused
+   * or not, counted before the policy and the signing key (communities/create.ts); never refunded.
+   */
+  'community-create': { id: { max: 10, seconds: minutes(60) } },
+  /** Making an API token, per account, refused or not, counted by the settings form before createToken; never refunded. */
+  'api-token': { id: { max: 10, seconds: minutes(60) } },
+  /** Making or removing an admin, per acting account, refused or not (the Admins tab): bounds tries at its authenticator code. */
+  'admin-role': { id: { max: 10, seconds: minutes(60) } },
+  /*
+   * The emailed sign-in (proof.ts). A visible budget (one that answers rate.limited) is keyed only on what was
+   * typed, the client address and the challenge, never on the account a handle resolves to: otherwise spending a
+   * handle's budget and then guessing addresses would tell which address is that handle's. Budgets per resolved
+   * address are silent: past them the reply is the same, and nothing is mailed or provable.
+   */
+  /** Asking for a code and link, visible: per client address, and per what was typed from that client address. */
+  'proof-request': { ip: { max: 20, seconds: minutes(60) }, id: { max: 5, seconds: minutes(15) } },
+  /**
+   * Asking, silent, per address mailed (or handle typed, when it names no one): past it the challenge is stored
+   * unprovable and no mail goes. Anyone can spend it, and a member without a password then waits out its 15
+   * minutes (or uses Google).
+   */
+  'proof-address': { id: { max: 5, seconds: minutes(15) } },
+  /** Site-wide hourly cap on sign-in mail (one key, 'site'): any visitor can make the instance mail any address. */
+  'proof-mail': { id: { max: 200, seconds: minutes(60) } },
+  /** Typing an emailed sign-in code, visible: per client address and per challenge (5 wrong codes also end a challenge). */
+  'proof-check': { ip: { max: 30, seconds: minutes(15) }, id: { max: 10, seconds: minutes(15) } },
+  /**
+   * Wrong emailed codes, silent, per address over a day (right codes are refunded): past it every code for the
+   * address reads as wrong, the link still works, and new mails carry only the link.
+   */
+  'proof-wrong': { id: { max: 30, seconds: minutes(24 * 60) } },
+  /** Starting Google sign-in or linking, per address, and per account when linking. */
+  'google-start': { ip: { max: 20, seconds: minutes(15) }, id: { max: 10, seconds: minutes(15) } },
+  /** Mailing a member an action code (action-code.ts), per address and per account. */
+  'action-code': { ip: { max: 10, seconds: minutes(60) }, id: { max: 5, seconds: minutes(15) } },
+  /** Typing an action code, per address and per account (5 wrong codes also end the code). */
+  'action-check': { ip: { max: 30, seconds: minutes(15) }, id: { max: 10, seconds: minutes(15) } },
 };
 
 /** An address as its key: IPv4 as is (also when mapped into IPv6), IPv6 by its /64, one subscriber's block. */
@@ -154,4 +204,21 @@ export async function attemptWithin(scope: SetScope, id: string, budget: Budget)
     secondsLeft: row.secondsLeft,
     refund: () => refund([{ scope, key, windowStart: row.windowStart }], true),
   };
+}
+
+/** Whether `id`'s budget in `scope` is used up (the next attempt would be refused), without counting one. */
+export async function spent(scope: Scope, id: string): Promise<boolean> {
+  const budget = budgets[scope].id;
+  if (!budget) return false;
+  const [row] = await writer()
+    .select({ count: throttles.count })
+    .from(throttles)
+    .where(
+      and(
+        eq(throttles.scope, scope),
+        eq(throttles.key, `id:${id.trim().toLowerCase()}`),
+        sql`${throttles.windowStart} > now() - make_interval(secs => ${budget.seconds})`,
+      ),
+    );
+  return row !== undefined && row.count >= budget.max;
 }

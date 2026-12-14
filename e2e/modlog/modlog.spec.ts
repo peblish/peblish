@@ -1,10 +1,11 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { expectAccessible } from '../auth/support.ts';
 import { gotoHydrated, recordConsole } from '../support/route-marker.ts';
-import { freshPage, seedWorld, signedIn, signedInAdmin, type World } from './support.ts';
+import { commentRow, freshPage, rowTool, seedWorld, signedIn, signedInAdmin, type World } from './support.ts';
 
 // Lane MODF end to end, on the built server and the lane database: a moderator removes a
-// comment and bans its author from the panels under the post (with and without JavaScript), and
+// comment and bans its author (from the comment's More actions menu, in dialogs, or without
+// JavaScript from the panels in its row), and
 // the modlog shows each audience what it may see. The steps share the seeded world, so they run
 // in order.
 test.skip(Boolean(process.env.BASE_URL), 'needs the lane database for its seed (DATABASE_URL)');
@@ -23,30 +24,31 @@ async function tick(control: Locator, checked = true) {
 
 const postUrl = () => `/post/${world.posts.author}`;
 
-test('a moderator removes a comment from the panel under it, then restores it', async ({ page }) => {
+test('a moderator removes a comment from its menu, then restores it', async ({ page }) => {
   const console = recordConsole(page);
   await signedIn(page, world, world.moderator.name);
   await gotoHydrated(page, postUrl());
-  const comment = page.locator(`#comment-${world.comments.spam}`);
+  const comment = commentRow(page, world.comments.spam);
   await expect(comment).toContainText(`Buy now ${world.suffix}`);
-  await comment.getByRole('button', { name: 'Remove comment', exact: true }).click();
+  let dialog = await rowTool(page, world.comments.spam, 'Remove comment');
   // A reason is required: nothing is sent without one.
-  await comment.getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(comment.getByRole('textbox', { name: 'Reason' })).toBeFocused();
-  await comment.getByRole('textbox', { name: 'Reason' }).fill('Spam, affiliate links');
-  await comment.getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(comment.getByRole('button', { name: 'Restore comment', exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Reason' })).toBeFocused();
+  await dialog.getByRole('textbox', { name: 'Reason' }).fill('Spam, affiliate links');
+  await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(comment).not.toContainText(`Buy now ${world.suffix}`);
-  await comment.getByRole('button', { name: 'Restore comment', exact: true }).click();
-  await comment.getByRole('textbox', { name: 'Reason' }).fill('Removed by mistake');
-  await comment.getByRole('button', { name: 'Restore', exact: true }).click();
-  await expect(comment.getByRole('button', { name: 'Remove comment', exact: true })).toBeVisible();
+  dialog = await rowTool(page, world.comments.spam, 'Restore comment');
+  await dialog.getByRole('textbox', { name: 'Reason' }).fill('Removed by mistake');
+  await dialog.getByRole('button', { name: 'Restore', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(comment).toContainText(`Buy now ${world.suffix}`);
   // The same removal again, to leave one public entry behind.
-  await comment.getByRole('button', { name: 'Remove comment', exact: true }).click();
-  await comment.getByRole('textbox', { name: 'Reason' }).fill('Spam, affiliate links');
-  await comment.getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(comment.getByRole('button', { name: 'Restore comment', exact: true })).toBeVisible();
+  dialog = await rowTool(page, world.comments.spam, 'Remove comment');
+  await dialog.getByRole('textbox', { name: 'Reason' }).fill('Spam, affiliate links');
+  await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(comment).not.toContainText(`Buy now ${world.suffix}`);
   expect(console.hydrationProblems()).toEqual([]);
 });
 
@@ -55,21 +57,20 @@ test('the moderator bans the author from the community and removes their content
 }) => {
   await signedIn(page, world, world.moderator.name);
   await gotoHydrated(page, postUrl());
-  const comment = page.locator(`#comment-${world.comments.spam}`);
-  const panel = comment.getByTestId('mod-panel-ban');
-  await panel.getByRole('button', { name: /^Ban from !/ }).click();
-  await panel.getByLabel('Length').selectOption('7');
-  await tick(panel.getByRole('checkbox', { name: /^Also remove their content/ }));
-  await tick(panel.getByRole('checkbox', { name: 'Show the reason in the public modlog' }), false);
-  await panel.getByRole('textbox', { name: 'Reason' }).fill('Rule 1: spam in three threads');
-  await panel.getByRole('button', { name: 'Ban', exact: true }).click();
-  await expect(panel.locator('form')).toBeHidden();
+  // The comment is removed: its row's menu still has Ban author.
+  const dialog = await rowTool(page, world.comments.spam, 'Ban author', /^Ban @/);
+  await dialog.getByLabel('Length').selectOption('7');
+  await tick(dialog.getByRole('checkbox', { name: /^Also remove their content/ }));
+  await tick(dialog.getByRole('checkbox', { name: 'Show in the public modlog' }), false);
+  await dialog.getByRole('textbox', { name: 'Reason' }).fill('Rule 1: spam in three threads');
+  await dialog.getByRole('button', { name: 'Ban', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
   // The spammer's post is removed: the moderator still sees it, with the notice, and everyone else gets the notice, not the post.
   await gotoHydrated(page, `/post/${world.posts.spam}`);
   await expect(page.getByText(/Removed\. Only moderators/)).toBeVisible();
   const stranger = await page.context().browser()!.newContext();
   const html = await (await stranger.request.get(`/post/${world.posts.spam}`)).text();
-  expect(html).toContain('Removed by a moderator');
+  expect(html).toContain('Removed by moderators');
   expect(html).not.toContain(`Spam post ${world.suffix}`);
   await stranger.close();
 });
@@ -126,7 +127,7 @@ test('the modlog shows the public log to a visitor and the private rows to the c
 test('with JavaScript off an open panel is a plain form: the post answers 303 and a refusal opens the panel again', async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
-  await page.goto('/auth/sign-in');
+  await page.goto('/auth/password');
   await page.getByLabel('Email or handle').fill(`@${world.moderator.name}`);
   await page.getByLabel('Password', { exact: true }).fill(world.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -147,11 +148,10 @@ test('with JavaScript off an open panel is a plain form: the post answers 303 an
   const second = await freshPage(browser);
   await signedIn(second, world, world.moderator.name);
   await gotoHydrated(second, postUrl());
-  const there = second.locator(`#comment-${world.comments.spam}`);
-  await there.getByRole('button', { name: 'Remove comment', exact: true }).click();
+  const there = await rowTool(second, world.comments.spam, 'Remove comment');
   await there.getByRole('textbox', { name: 'Reason' }).fill('Spam');
   await there.getByRole('button', { name: 'Remove', exact: true }).click();
-  await expect(there.getByRole('button', { name: 'Restore comment', exact: true })).toBeVisible();
+  await expect(there).toHaveCount(0);
   await second.close();
   // The keyboard: focus the submit button and press Enter.
   await comment.getByRole('button', { name: 'Remove', exact: true }).press('Enter');
@@ -163,7 +163,7 @@ test('with JavaScript off an open panel is a plain form: the post answers 303 an
 test('with JavaScript off a moderator opens the Remove panel through its link and removes the post', async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
-  await page.goto('/auth/sign-in');
+  await page.goto('/auth/password');
   await page.getByLabel('Email or handle').fill(`@${world.moderator.name}`);
   await page.getByLabel('Password', { exact: true }).fill(world.password);
   await page.getByRole('button', { name: 'Sign in' }).click();

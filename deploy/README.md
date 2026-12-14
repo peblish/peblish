@@ -30,7 +30,9 @@ Migrations run as a one-off before `web` and `worker` move to a new build: open 
 service console and run `PEBLISH_PROCESS=migrate peblish` (or run the image once with
 `PEBLISH_PROCESS=migrate`).
 It applies pending migrations and, on the first run, creates the local instance row from
-`PUBLIC_ORIGIN`. Run one replica of `web` and one of `worker` until a later lane adds
+`PUBLIC_ORIGIN`. Migration 0023 widens the notice kinds for the admin role's notices
+(`admin_grant`, `admin_revoke`): apply it before the new `web` and `worker` start, since a database
+without it refuses those notices. Run one replica of `web` and one of `worker` until a later lane adds
 leader election; consumers already lock their cursors, so a second worker is safe but
 idle. The composer keeps a refused no-JavaScript submission's typed words in a flash held in
 the web process's memory (10 minutes, a few per person); a second web replica, or a restart,
@@ -49,8 +51,11 @@ the refused form).
 | `PEBLISH_PROCESS`                                        | all                         | `web` (image default), `worker` or `migrate`: which process starts, and what the healthcheck probes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `BETTER_AUTH_SECRET`                                     | web, the first-admin script | Required: a random value of 32 characters or more, such as `openssl rand -base64 48`. Only `localhost` and `*.test` origins fall back to a development secret. Keep it stable: sessions are signed and stored two-factor secrets encrypted with it, so a new value signs everyone out, breaks every two-factor setup and voids every invite code not yet used. It also keys the remote-media proxy URLs (each proxied image URL is signed with a key derived from it), so a new value changes the proxy URLs in pages rendered afterwards and nothing stored; a web process that renders Markdown needs it set |
 | `SMTP_URL`                                               | web                         | Required for mail (email verification, password reset): `smtp://host:port` or `smtps://user:password@host`. Without it, asking for a verification link again shows a mail error, while the link sent at sign-up and reset mail (sent in the background, so the form answers the same whether or not an account uses the address) fail only into the web log. A sandbox sender on staging                                                                                                                                                                                                                       |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`               | web                         | Optional, both or neither: a Google OAuth client (web application) for Continue with Google. Register `<origin>/auth/google/return` as its redirect URI. Set, they win over what an admin saves under Admin, Sign-in, Google, which then shows them read only; unset (or only one set, which is ignored), that admin page manages Google, with the secret sealed in the database. Google then learns who signs in here, so the privacy page must say so (a saved page is edited by hand)                                                                                                                       |
 | `MAIL_FROM`                                              | web                         | Optional sender; default `<host> <no-reply@<host>>`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `PEBLISH_TRUSTED_PROXY`                                  | web                         | Where the client's address comes from, for throttling (the inbox's key lookup limits too) and the session list. `none` (default): the connection's peer; behind a proxy that is the proxy, so every client would share one budget. `traefik` (Easypanel): the last `X-Forwarded-For` entry, the peer Traefik saw. `cloudflare`: `CF-Connecting-IP`, only when the origin takes traffic from Cloudflare alone, since anyone reaching it directly can set that header                                                                                                                                            |
+| `PEBLISH_FEED_CACHE_SECONDS`                             | web                         | Optional; default `60`: how long each process keeps a finished Atom feed document in memory. `0` keeps none (the browser specs)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `PEBLISH_CUSTOM_CODE`                                    | web                         | Optional; default on. `off` sends no page the custom header, footer and CSS that admins set on the admin Custom code tab, and keeps what is saved: the way back when custom code breaks the site. Restart `web` to apply                                                                                                                                                                                                                                                                                                                                                                                       |
 | `PEBLISH_RENDER_CAP`                                     | web                         | Optional; default `6,24`: how many signed-out page renders web runs at once, and how many more wait their turn (up to 4 s each) before a 503 with Retry-After, so a burst of page requests cannot hold up federation or signed-in readers. `<limit>` alone queues four times the limit; `off` removes the cap. Signed-in readers, server functions, federation requests, `/healthz`, `/readyz`, the media routes and built files are never counted. Refusals are logged once a minute as a count ([render-cap.ts](../packages/web/src/server/render-cap.ts))                                                   |
 | `S3_ENDPOINT`                                            | web                         | The object store's S3 API, such as `https://<account>.r2.cloudflarestorage.com` for Cloudflare R2. Path-style addressing (`<endpoint>/<bucket>/<key>`), which R2 and MinIO both take. Read by `packages/core/src/storage/s3.ts` and checked when first used, not at start: uploads are off (`uploads.enabled` is false) until image scanning is live, so a web process that never stores an image never reads the `S3_*` variables                                                                                                                                                                             |
 | `S3_BUCKET`                                              | web                         | The bucket. Create it before uploads are switched on: web does not create a missing bucket, in development either (only the test seeds make their own). A separate bucket for staging                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -77,7 +82,7 @@ shared by every web process; `packages/core/src/identity/throttle.ts`), in fixed
 Beta budgets: sign-in with a password, 10 failed attempts per client address and 5 per address
 or handle typed from one client address in 15 minutes (`sign-in`), and past 5 wrong passwords in
 15 minutes for one account every password for it reads as wrong, the right one too
-(`sign-in-account`: the account's own limit refuses like a wrong password); typing the password
+(`sign-in-account`, silent, for the same reason as `proof-address` below); typing the password
 again while signed in (to change it, turn two-factor on or off, or delete the account), 10 per
 client address and 5 per account in 15 minutes; reset mail, 3 per address typed and 10 per
 client address an hour; invite codes that match no invite, 10 per client address an hour; another
@@ -85,8 +90,20 @@ verification link, one a minute per account; link previews (the server fetches a
 person typed), 30 per client address and 20 per account in ten minutes; comments, 30 per
 account in ten minutes (`comment`); looking up a remote handle or address, 20 per client
 address and 10 per account in ten minutes (`resolve`); reports, 60 per client address and 30
-per account in ten minutes (`report`). A refused attempt counts too, and an IPv6
-client is counted by its /64. New posts made from the website have their own limit per account,
+per account in ten minutes (`report`); a member creating a community, 10 tries per account
+an hour (`community-create`; admins are not counted); asking for an emailed sign-in code and
+link, 20 per client address an hour and 5 per address or handle typed from one client address
+in 15 minutes (`proof-request`), and 200 such requests an hour for the whole site (`proof-mail`);
+past 5 in 15 minutes for one address mailed, a request answers the same but mails nothing
+(`proof-address`, silent, so the replies never tell whose address a handle is); typing a
+sign-in code, 30 per client address and 10 per challenge in 15 minutes (`proof-check`; five
+wrong codes also end the code), and past 30 wrong codes for one address in a day every code for
+it reads as wrong and its mails carry only the link (`proof-wrong`, silent); starting Google sign-in or linking, 20 per
+client address and 10 per account in 15 minutes (`google-start`); asking for an emailed code that
+confirms an action, 10 per client address an hour and 5 per account in 15 minutes
+(`action-code`), and typing one, 30 per client address and 10 per account in 15 minutes
+(`action-check`). A refused attempt counts too, and an IPv6
+client is counted by its /64. New posts, from the website or the API, have their own limit per account,
 which admins set on the Settings page: by default 30 an hour (`post`) and a wait of 2 minutes
 after each (`post-wait`; 0 is no wait). An attempt the limit refuses, or a post that is not
 made, is not counted, and the refusal says in how many minutes the next post can be made. On Easypanel, staging and production alike, set
@@ -157,7 +174,8 @@ printf '%s' "$ADMIN_PASSWORD" | docker run -i --rm -e DATABASE_URL=... -e BETTER
 
 It refuses once an admin exists (`admin.exists`). It marks the email verified and records the
 16+ declaration. Then sign in and turn on two-factor at `/settings/security`: every admin
-action refuses an admin without it.
+action refuses an admin without it. Further admins are made on the Admins tab (`/admin/admins`), and
+the last admin with two-factor on cannot step down, turn two-factor off or delete their account.
 
 ## Staging
 

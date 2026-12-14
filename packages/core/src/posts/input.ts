@@ -1,8 +1,10 @@
 import { markdownMaxLength } from '@peblish/schema/markdown';
 import { type } from 'arktype';
+import { storable } from '../storable.ts';
 
 // What a person may send when they write or edit a post. Pure (ArkType only), so the composer
-// can import the limits and run the same checks in the browser; the mutations assert again.
+// can import the limits and run the same checks in the browser; the mutations assert again. No
+// text field takes a NUL (storable.ts).
 
 /** Characters (code points) in a title, counted after `normalizeTitle`. */
 export const postTitleMaxLength = 200;
@@ -12,13 +14,13 @@ const altTextMaxLength = 1000;
 /** A title is one line: runs of whitespace, newlines included, become one space. */
 export const normalizeTitle = (title: string): string => title.replace(/\s+/g, ' ').trim();
 
-const Title = type('string').narrow((title, ctx) => {
+const Title = storable.narrow((title, ctx) => {
   const length = [...normalizeTitle(title)].length;
   return (length >= 1 && length <= postTitleMaxLength) || ctx.mustBe(`1 to ${postTitleMaxLength} characters`);
 });
 
 /** An http or https URL without credentials: javascript:, data: and the like never become a link. */
-const Link = type('string').narrow((value, ctx) => {
+const Link = storable.narrow((value, ctx) => {
   if (value.length > linkMaxLength) return ctx.mustBe(`at most ${linkMaxLength} characters`);
   const url = URL.parse(value);
   return (
@@ -29,12 +31,12 @@ const Link = type('string').narrow((value, ctx) => {
 
 const mediaType = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9*][a-z0-9!#$&^_.+*-]*$/i;
 const MediaType = type('string <= 255').and(mediaType);
-const AltText = type(`string <= ${altTextMaxLength}`);
+const AltText = storable.and(`string <= ${altTextMaxLength}`);
 
 const fields = {
   title: Title,
   'url?': Link.or('null'),
-  'bodyMd?': type(`string <= ${markdownMaxLength}`).or('null'),
+  'bodyMd?': storable.and(`string <= ${markdownMaxLength}`).or('null'),
   'sensitive?': 'boolean',
   /** Not safe for life, stronger than sensitive; it makes the post sensitive too. */
   'nsfl?': 'boolean',

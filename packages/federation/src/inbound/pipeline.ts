@@ -19,7 +19,7 @@ import { inboundHandlers } from '../registry/inbound-handlers.gen.ts';
 import { checkActivityOrigin, checkNotEcho } from './authorize.ts';
 import { classify, type ClassifyEnv, type Item } from './classify.ts';
 import type { AnnounceInfo, InboundContext, InboundHandler, Prepared } from './handler.ts';
-import { holdClaim, renewLease, requeueWaiting, settle, settleAlone, yieldLater, type InboxRow, type Settled } from './queue.ts';
+import { ClaimLost, holdClaim, renewLease, requeueWaiting, settle, settleAlone, yieldLater, type InboxRow, type Settled } from './queue.ts';
 import { Skipped, missingTargets, skip } from './reasons.ts';
 import { takePipelineFetch } from './throttle.ts';
 import { heldContent } from './withdrawal.ts';
@@ -40,7 +40,10 @@ import { heldContent } from './withdrawal.ts';
 //    our own, and the exact bytes stay in inbox_raw until it is pruned.
 //
 // Anything else that throws is transient (a peer down, the database): the row is tried again
-// later (queue.ts retryLater) and, past maxAttempts, fails with the last error.
+// later (queue.ts retryLater) and, past maxAttempts, fails with the last error. In a batch, the
+// other members are worked through first and the row is tried again after them, so one member
+// that keeps failing never holds back the rest; on the retry the members that applied are
+// skipped by their dedupe markers.
 //
 // A fetch the budget refuses (below) is not a failure but a turn given up. A batch of many
 // activities from strangers needs more fetches than one claim may make, so the row stops where
@@ -159,6 +162,9 @@ async function resolveActor(apId: string, fetch: Fetcher, options: Pick<ResolveO
   return resolved;
 }
 
+/** No stored id holds a NUL, so a lookup by one finds nothing without asking the database, which would refuse it. */
+const storableId = (apId: string) => !apId.includes('\u0000');
+
 async function makeEnv(options: PipelineOptions, row: InboxRow): Promise<Env> {
   const budget = fetchBudget(options.fetch ?? safeFetch, row);
   const fetch = budget.fetch;
@@ -168,17 +174,20 @@ async function makeEnv(options: PipelineOptions, row: InboxRow): Promise<Env> {
     origin: await localOrigin(),
     actor: (apId, options) => resolveActor(apId, fetch, options),
     seen: async (activityId) =>
+      storableId(activityId) &&
       (await db().select({ id: inboxDedupe.activityId }).from(inboxDedupe).where(eq(inboxDedupe.activityId, activityId))).length > 0,
     classify: {
       isLocalCommunity: async (apId) =>
+        storableId(apId) &&
         (
           await db()
             .select({ id: actors.id })
             .from(actors)
             .where(and(eq(actors.apId, apId), eq(actors.local, true), eq(actors.kind, 'Group'), isNull(actors.deletedAt)))
         ).length > 0,
-      held: (apId) => heldContent(apId),
+      held: async (apId) => (storableId(apId) ? heldContent(apId) : null),
       followerOf: async (followApId) => {
+        if (!storableId(followApId)) return null;
         const [row] = await db()
           .select({ apId: actors.apId })
           .from(follows)
@@ -333,6 +342,8 @@ export async function processRow(row: InboxRow, options: PipelineOptions = {}): 
   }
   const single = items.length === 1;
   const results: ItemResult[] = [];
+  // The first member that failed for a reason that may pass (see the module comment).
+  let transient: { error: unknown } | null = null;
   for (const item of items) {
     if (!single) {
       if (!env.budget.roomForMember()) return giveWay(row, 'allowance', results);
@@ -340,12 +351,21 @@ export async function processRow(row: InboxRow, options: PipelineOptions = {}): 
       await renewLease(row);
     }
     try {
-      results.push('skipped' in item ? { skipped: item.skipped } : await processItem(row, item.json, env, single, item.rewritten === true));
+      results.push(
+        'skipped' in item
+          ? { skipped: item.skipped }
+          : 'failed' in item
+            ? { failed: item.failed }
+            : await processItem(row, item.json, env, single, item.rewritten === true),
+      );
     } catch (error) {
       if (error instanceof FetchYield) return giveWay(row, error.refusal, results);
-      throw error;
+      if (single || error instanceof ClaimLost) throw error;
+      console.error(`inbound: a member of the batch in inbox row ${row.id} failed; the others go on`, error);
+      transient ??= { error };
     }
   }
+  if (transient) throw transient.error;
   // A lone applied activity settled the row in its own transaction.
   if (single && results[0] && 'applied' in results[0]) return { state: 'applied', error: null };
   return end(aggregate(results));

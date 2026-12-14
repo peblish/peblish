@@ -2,7 +2,8 @@ import type { ActorRef, PostView } from '@peblish/schema/views';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { PostCard } from './post-card.tsx';
-import { PostRow, type PostRowLabels } from './post-row.tsx';
+import { PostRow, type Density, type PostRowLabels } from './post-row.tsx';
+import { avatarFailed, recordFailedAvatar, subscribeFailedAvatars } from './row-avatar.tsx';
 
 const actor = (name: string, kind: 'Person' | 'Group'): ActorRef => ({
   id: `00000000-0000-7000-9000-00000000000${kind === 'Group' ? 1 : 2}`,
@@ -25,14 +26,19 @@ const post: PostView = {
   contentHtml: null,
   excerpt: null,
   author: actor('jun', 'Person'),
+  // The raw avatar address: the row draws only the page's resolved `authorAvatarSrc`.
+  authorIconUrl: 'https://tracker.example/avatar.png',
   authorBadge: null,
   community: actor('news', 'Group'),
+  // The raw icon address: the row draws only the page's resolved `communityAvatarSrc`.
+  communityIconUrl: 'https://tracker.example/icon.png',
   publishedAt: '2026-11-09T09:00:00Z',
   editedAt: null,
   sensitive: false,
   nsfl: false,
   locked: false,
   featured: false,
+  featuredLocal: false,
   deleted: false,
   removed: false,
   counts: { upvotes: 3, downvotes: 0, comments: 0 },
@@ -63,6 +69,10 @@ const render = (thumbnailSrc: string | null, extra: Partial<PostView> = {}) =>
       labels={labels}
       locale="en-US"
       thumbnailSrc={thumbnailSrc}
+      authorAvatarSrc={null}
+      authorInitial="J"
+      communityAvatarSrc={null}
+      communityInitial="N"
       now={new Date('2026-11-09T12:00:00Z')}
     />,
   );
@@ -112,6 +122,10 @@ test('a revealed sensitive post shows its picture and a Hide action; one the pag
       labels={labels}
       locale="en-US"
       thumbnailSrc="/media/proxy/signed/thumb"
+      authorAvatarSrc={null}
+      authorInitial="J"
+      communityAvatarSrc={null}
+      communityInitial="N"
       cover={{ revealed: true }}
     />,
   );
@@ -142,6 +156,10 @@ const renderWith = (labels: PostRowLabels, extra: Partial<PostView> = {}) =>
       labels={labels}
       locale="en-US"
       thumbnailSrc={null}
+      authorAvatarSrc={null}
+      authorInitial="J"
+      communityAvatarSrc={null}
+      communityInitial="N"
       now={new Date('2026-11-09T12:00:00Z')}
     />,
   );
@@ -186,6 +204,10 @@ test('Share needs scripts: the server draws it disabled and marked to give way w
         labels={labels}
         locale="en-US"
         thumbnailSrc={null}
+        authorAvatarSrc={null}
+        authorInitial="J"
+        communityAvatarSrc={null}
+        communityInitial="N"
         now={new Date('2026-11-09T12:00:00Z')}
         onShare={() => undefined}
       />,
@@ -194,4 +216,82 @@ test('Share needs scripts: the server draws it disabled and marked to give way w
     expect(share, density).toMatch(/\sdisabled=""/);
     expect(share, density).toMatch(/class="[^"]*\bpb-post__share\b/);
   }
+});
+
+/** The author link's own markup, the community link's and the meta line's, from a row drawn in `density`. */
+function authorOf(density: Density, avatar: string | null, extra: { hideCommunity?: boolean; communityAvatarSrc?: string | null } = {}) {
+  const html = renderToStaticMarkup(
+    <PostRow
+      post={post}
+      density={density}
+      hrefs={{ post: '/post/1', community: '/c/news', author: '/u/jun' }}
+      labels={labels}
+      locale="en-US"
+      thumbnailSrc={null}
+      authorAvatarSrc={avatar}
+      authorInitial="J"
+      communityAvatarSrc={null}
+      communityInitial="N"
+      now={new Date('2026-11-09T12:00:00Z')}
+      {...extra}
+    />,
+  );
+  return {
+    link: /<a [^>]*class="[^"]*pb-post__author[^"]*"[^>]*href="\/u\/jun"[^>]*>([^]*?)<\/a>/.exec(html)?.[1] ?? '',
+    community: /<a [^>]*class="[^"]*pb-post__community[^"]*"[^>]*href="\/c\/news"[^>]*>([^]*?)<\/a>/.exec(html)?.[1] ?? '',
+    meta: /<div class="[^"]*pb-post__meta[^"]*">([^]*?)<\/div>/.exec(html)?.[1] ?? '',
+  };
+}
+
+test('in every density the avatar leads the handle inside the author link, hidden from assistive technology', () => {
+  for (const density of ['card', 'classic', 'compact'] as const) {
+    const { link } = authorOf(density, '/media/proxy/signed/avatar');
+    expect(link, density).toMatch(/^<span aria-hidden="true" class="muxui-avatar[^"]*pb-post__avatar/);
+    expect(link.indexOf('muxui-avatar'), density).toBeLessThan(link.indexOf('pb-handle'));
+    expect(link, density).toMatch(/<img [^>]*alt="" [^>]*src="\/media\/proxy\/signed\/avatar"/);
+    expect(link, density).toMatch(/<img [^>]*loading="lazy"[^>]*decoding="async"/);
+    expect(link, density).not.toContain('tracker.example');
+  }
+});
+
+test('without a picture the avatar shows the initial and loads nothing', () => {
+  const { link } = authorOf('classic', null);
+  expect(link).not.toContain('<img');
+  expect(link).toMatch(/<span class="muxui-avatar__fallback">J<\/span>/);
+});
+
+test('on a community own page the row leads with the avatar', () => {
+  const { meta } = authorOf('compact', null, { hideCommunity: true });
+  expect(meta).toMatch(/^<span class="pb-post__by"><a [^>]*pb-post__author[^>]*><span aria-hidden="true" class="muxui-avatar/);
+});
+
+test('a failed avatar address is kept for half a minute, and rows are told', () => {
+  const src = `/media/proxy/signed/failed-${Math.random()}`;
+  const told: number[] = [];
+  const stop = subscribeFailedAvatars(() => told.push(1));
+  expect(avatarFailed(src)).toBe(false);
+  recordFailedAvatar(src, 1_000);
+  expect([avatarFailed(src, 1_000), avatarFailed(src, 1_000 + 29_999), avatarFailed(src, 1_000 + 30_000)]).toEqual([true, true, false]);
+  expect(avatarFailed('/media/proxy/signed/other', 1_000)).toBe(false);
+  expect(told).toHaveLength(1);
+  stop();
+  recordFailedAvatar(src);
+  expect(told).toHaveLength(1);
+  // The server never records one, so a page is always drawn with its pictures.
+  expect(authorOf('classic', src).link).toMatch(/<img [^>]*src="\/media\/proxy\/signed\/failed-/);
+});
+
+test("in every density the community's avatar leads its handle inside the community link, as the author's does", () => {
+  for (const density of ['card', 'classic', 'compact'] as const) {
+    const { community } = authorOf(density, null, { communityAvatarSrc: '/media/proxy/signed/icon' });
+    expect(community, density).toMatch(/^<span aria-hidden="true" class="muxui-avatar[^"]*pb-post__avatar/);
+    expect(community.indexOf('muxui-avatar'), density).toBeLessThan(community.indexOf('pb-handle'));
+    expect(community, density).toMatch(/<img [^>]*alt="" [^>]*src="\/media\/proxy\/signed\/icon"/);
+    expect(community, density).toMatch(/<img [^>]*loading="lazy"[^>]*decoding="async"/);
+    expect(community, density).not.toContain('tracker.example');
+  }
+  // Without an icon it shows the initial and loads nothing.
+  const { community } = authorOf('classic', null);
+  expect(community).not.toContain('<img');
+  expect(community).toMatch(/<span class="muxui-avatar__fallback">N<\/span>/);
 });

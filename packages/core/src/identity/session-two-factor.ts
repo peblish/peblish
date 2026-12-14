@@ -17,6 +17,7 @@ import { sessionTwoFactor } from './tables.ts';
 //   plugin below marks it;
 // - a password change replaces the session (changePasswordAs, two-factor.ts), and carries
 //   the mark over.
+// second-factor.ts reads the mark (sessionPassedTwoFactor).
 
 /** better-auth's endpoints that create a session for a code they accepted. */
 const verifyPaths = new Set(['/two-factor/verify-totp', '/two-factor/verify-backup-code']);
@@ -24,15 +25,6 @@ const verifyPaths = new Set(['/two-factor/verify-totp', '/two-factor/verify-back
 /** Marks `sessionId` as having passed two-factor. */
 export async function markSession(sessionId: Uuid): Promise<void> {
   await writer().insert(sessionTwoFactor).values({ sessionId }).onConflictDoNothing();
-}
-
-/** Whether the session passed two-factor (itself, or the session it replaced). */
-export async function sessionPassedTwoFactor(sessionId: Uuid): Promise<boolean> {
-  const [row] = await db()
-    .select({ id: sessionTwoFactor.sessionId })
-    .from(sessionTwoFactor)
-    .where(eq(sessionTwoFactor.sessionId, sessionId));
-  return row !== undefined;
 }
 
 /** The id of the session a token names, or null. */

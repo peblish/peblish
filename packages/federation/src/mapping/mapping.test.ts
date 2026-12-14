@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { diff } from '../test/diff.ts';
 import { activityToWire, announceJson } from './activity.ts';
 import { actorFromWire } from './actor.ts';
-import { IMAGE_TYPE, postFromPage, postToPage } from './content.ts';
+import { commentFromNote, IMAGE_TYPE, postFromPage, postToPage } from './content.ts';
 import { fromWire, toWire } from './document.ts';
-import { MappingError } from './json.ts';
+import { jsonWithoutNul, MappingError } from './json.ts';
 import type { PostRecord } from './records.ts';
 import { LEMMY_CONTEXT, PUBLIC } from './vocabulary.ts';
 
@@ -250,6 +250,97 @@ describe('the fields of migration 0002', () => {
     const person = { type: 'Person', id: 'https://lemmy.test/u/a', preferredUsername: 'a', inbox: 'https://lemmy.test/u/a/inbox' };
     expect(actorFromWire(person)).toMatchObject({ discoverable: true, indexable: true, nsfl: false, languages: [] });
     expect(roundTrip({ ...person, discoverable: false, indexable: true })).toEqual([]);
+  });
+});
+
+describe('text the database cannot store', () => {
+  const nul = (text: string) => text.replace('|', '\u0000');
+  const hasNul = (value: unknown) => JSON.stringify(value).includes('\\u0000');
+
+  it('leaves NUL out of a post: title, alt text, body, content and the raw copy', () => {
+    const page = {
+      type: 'Page',
+      id: 'https://lemmy.test/post/3',
+      attributedTo: 'https://lemmy.test/u/a',
+      to: ['https://lemmy.test/c/lab', PUBLIC],
+      audience: 'https://lemmy.test/c/lab',
+      name: nul('A|cat'),
+      content: nul('<p>a|b</p>'),
+      source: { content: nul('a|b'), mediaType: 'text/markdown' },
+      attachment: [{ type: 'Image', url: 'https://lemmy.test/pictrs/image/cat.webp', name: nul('A cat |asleep') }],
+      [nul('x|y')]: nul('z|'),
+    };
+    const post = postFromPage(page);
+    expect(post).toMatchObject({ title: 'Acat', contentHtml: '<p>ab</p>', bodyMd: 'ab', altText: 'A cat asleep' });
+    expect(post.raw).toMatchObject({ name: 'Acat' });
+    expect(post.raw).not.toHaveProperty('xy');
+    expect(hasNul(post)).toBe(false);
+  });
+
+  it('leaves NUL out of a comment: body, content and the raw copy', () => {
+    const note = {
+      type: 'Note',
+      id: 'https://lemmy.test/comment/3',
+      attributedTo: 'https://lemmy.test/u/a',
+      to: [PUBLIC],
+      inReplyTo: 'https://lemmy.test/post/3',
+      content: nul('<p>a|b</p>'),
+      source: { content: nul('a|b'), mediaType: 'text/markdown' },
+    };
+    const comment = commentFromNote(note);
+    expect(comment).toMatchObject({ contentHtml: '<p>ab</p>', bodyMd: 'ab' });
+    expect(hasNul(comment)).toBe(false);
+  });
+
+  it('leaves NUL out of an actor: display name, summary, posting warning and the raw copy; a picture address with one is dropped', () => {
+    const group = {
+      type: 'Group',
+      id: 'https://lemmy.test/c/cats',
+      preferredUsername: 'cats',
+      inbox: 'https://lemmy.test/c/cats/inbox',
+      name: nul('Ca|ts'),
+      summary: nul('<p>a|b</p>'),
+      source: { content: nul('a|b'), mediaType: 'text/markdown' },
+      postingWarning: nul('Cats| only'),
+      icon: { type: 'Image', url: nul('https://lemmy.test/a|.png') },
+      image: { type: 'Image', url: 'https://lemmy.test/b.png' },
+      language: [{ identifier: nul('e|n') }, { identifier: 'de' }],
+    };
+    const actor = actorFromWire(group);
+    expect(actor).toMatchObject({
+      displayName: 'Cats',
+      summaryHtml: '<p>ab</p>',
+      summaryMd: 'ab',
+      postingWarning: 'Cats only',
+      iconUrl: null,
+      bannerUrl: 'https://lemmy.test/b.png',
+      languages: ['de'],
+    });
+    expect(hasNul(actor)).toBe(false);
+  });
+
+  it('drops keys that contain NUL, at any depth, so they never take the place of another key', () => {
+    const stored = jsonWithoutNul({
+      summary: 'One',
+      [nul('summ|ary')]: 'Two',
+      object: {
+        name: 'Cats',
+        [nul('|name')]: 'Dogs',
+        tag: [{ type: 'Hashtag', name: nul('#c|ats'), [nul('na|me')]: '#dogs' }],
+      },
+    });
+    expect(stored).toEqual({ summary: 'One', object: { name: 'Cats', tag: [{ type: 'Hashtag', name: '#cats' }] } });
+  });
+
+  it('refuses an id, an address or an account name with one', () => {
+    const person = { type: 'Person', id: 'https://lemmy.test/u/a', preferredUsername: 'a', inbox: 'https://lemmy.test/u/a/inbox' };
+    expect(() => actorFromWire({ ...person, id: nul('https://lemmy.test/u/|a') })).toThrow(MappingError);
+    expect(() => actorFromWire({ ...person, inbox: nul('https://lemmy.test/u/a/|inbox') })).toThrow(MappingError);
+    expect(() => actorFromWire({ ...person, preferredUsername: nul('|a') })).toThrow(MappingError);
+    const publicKey = { id: `${person.id}#main-key`, owner: person.id, publicKeyPem: nul('-----BEGIN PUBLIC KEY-----|') };
+    expect(actorFromWire({ ...person, publicKey }).publicKey?.pem).toBe('-----BEGIN PUBLIC KEY-----');
+    const note = { type: 'Note', id: 'https://lemmy.test/comment/4', attributedTo: 'https://lemmy.test/u/a', to: [PUBLIC] };
+    expect(() => commentFromNote({ ...note, inReplyTo: nul('https://lemmy.test/post/|3') })).toThrow(MappingError);
   });
 });
 

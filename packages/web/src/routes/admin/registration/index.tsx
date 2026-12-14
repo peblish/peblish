@@ -1,19 +1,19 @@
 import { putFlash, takeFlash } from '@peblish/core/identity/flash';
 import { findLocalPerson, localHandles } from '@peblish/core/identity/handles';
 import { createInviteAs, listInvites, lookupInvite, revokeInviteAs } from '@peblish/core/registration/invites';
-import { registrationOverview } from '@peblish/core/registration/settings';
+import { storable } from '@peblish/core/storable';
+import { adminRegistrationOverview } from '@peblish/core/registration/settings';
 import { InviteCreateBody, type InviteRow, type InviteStatus } from '@peblish/schema/invite';
 import { Badge, type BadgeTone } from '@peblish/ui/components/badge';
 import { Button } from '@peblish/ui/components/button';
 import { EmptyState } from '@peblish/ui/components/empty-state';
-import { Handle } from '@peblish/ui/components/handle';
+import { BidiText, Handle } from '@peblish/ui/components/handle';
 import { Input } from '@peblish/ui/components/input';
 import { Link } from '@peblish/ui/components/link';
 import { LinkedDisclosure } from '@peblish/ui/components/linked-disclosure';
 import { Meter } from '@peblish/ui/components/meter';
 import { Notice } from '@peblish/ui/components/notice';
 import { Select } from '@peblish/ui/components/select';
-import { Table } from '@peblish/ui/components/table';
 import { Text } from '@peblish/ui/components/text';
 import { TextField } from '@peblish/ui/components/text-field';
 import { createFileRoute, redirect } from '@tanstack/react-router';
@@ -30,8 +30,10 @@ import { SearchText } from '../../auth/-route.ts';
 import { useDate } from '../../auth/-ui/page.tsx';
 import { Denial } from '../-denial.tsx';
 import { accessOf } from '../settings/-access.ts';
-import { AdminPage, ownHeaderWide } from '../-page.tsx';
-import { TableCard } from '../-table-card.tsx';
+import { AdminPage, ownHeader } from '../-page.tsx';
+import { adminPending } from '../-pending.tsx';
+import { AdminRow, AdminRows, Whole } from '../-rows.tsx';
+import { takesOnce } from '../../../shell/kept-pages.ts';
 
 // `usedBy`: the invite whose "used by" list the server renders open, for its link without scripts.
 const Search = type({ 'error?': SearchText, 'usedBy?': SearchText });
@@ -53,18 +55,35 @@ const loadRegistration = createServerFn({ method: 'GET' }).handler(async () => {
     setResponseStatus(403);
     return { access } as const;
   }
-  const [registration, invites, code] = await Promise.all([registrationOverview(), listInvites(), takeFlash(session.sessionId, CREATED)]);
+  const principal = principalOf(session.view);
+  const [registration, listed] = await Promise.all([adminRegistrationOverview(principal), listInvites(principal)]);
+  // Core checks admin standing again; a refusal here (two-factor turned off since) is the same denial.
+  if (!registration.ok || !listed.ok) {
+    setResponseStatus(403);
+    return { access: 'not-admin' } as const;
+  }
+  const code = await takeFlash(session.sessionId, CREATED);
   // The code of the invite just made, on the first view after making it and never again.
   const created = code ? { code, ...(await lookupInvite(code)) } : null;
-  return { access, origin, me: handle(session.view.name).handle, registration, invites, created } as const;
+  return {
+    access,
+    origin,
+    me: handle(session.view.name).handle,
+    registration: { enabled: registration.enabled, cap: registration.cap, accounts: registration.accounts },
+    invites: listed.invites,
+    created,
+  } as const;
 });
 
 const days = { '7': 7, '30': 30, '90': 90, never: null } as const;
 
 export const Route = createFileRoute('/admin/registration/')({
   validateSearch: Search,
-  loader: () => loadRegistration(),
-  staticData: ownHeaderWide,
+  // Never fetched ahead or kept: its loader takes the one-time notice an action left (shell/kept-pages.ts).
+  ...takesOnce,
+  loader: { handler: () => loadRegistration(), staleReloadMode: 'blocking' },
+  staticData: ownHeader,
+  pendingComponent: adminPending((t) => t('invites', 'admin.title'), 'list'),
   component: Registration,
   server: {
     handlers: {
@@ -82,7 +101,8 @@ export const Route = createFileRoute('/admin/registration/')({
           return reply({ redirect: '/admin/registration' });
         }
         const maxUses = Number(body.maxUses);
-        if (!Number.isInteger(maxUses) || maxUses < 1) return reply({ error: 'form.invalid', ...back });
+        // A label with a NUL, which the database cannot store (core's storable), is refused like a bad count.
+        if (!Number.isInteger(maxUses) || maxUses < 1 || !storable.allows(body.label)) return reply({ error: 'form.invalid', ...back });
         // The referrer defaults to the admin; the chain then starts at them.
         const referrer = await findLocalPerson(body.referrer.trim() || session.view.name);
         if (!referrer) return reply({ error: 'target.not_found', ...back });
@@ -185,7 +205,7 @@ function Registration() {
         </Button>
       </form>
       {data.created && <CreatedInvite created={data.created} origin={data.origin} />}
-      <InvitesTable invites={data.invites} open={search.usedBy} />
+      <InvitesList invites={data.invites} open={search.usedBy} />
     </AdminPage>
   );
 }
@@ -225,78 +245,76 @@ function CreatedInvite({ created, origin }: { created: { code: string; maxUses: 
 }
 
 /** `open`: the invite whose "used by" list the address asks to show. */
-function InvitesTable({ invites, open }: { invites: InviteRow[]; open: string | undefined }) {
+function InvitesList({ invites, open }: { invites: InviteRow[]; open: string | undefined }) {
   const { t } = useTranslate();
   const date = useDate();
   if (invites.length === 0) return <EmptyState title={t('invites', 'admin.empty')} />;
-  const actions = t('invites', 'admin.colActions');
   return (
-    <TableCard label={t('invites', 'admin.title')} className="adm-table">
+    <>
       {/* One form for every Revoke button: each submits it with its invite's id. */}
       <form id={revokeForm} method="post" action={path} hidden>
         <Input.Input type="hidden" name="intent" value="revoke" />
       </form>
-      <Table
-        aria-label={t('invites', 'admin.title')}
-        columns={[
-          { id: 'invite', label: t('invites', 'admin.colInvite'), isRowHeader: true },
-          { id: 'referrer', label: t('invites', 'admin.colReferrer') },
-          { id: 'uses', label: t('invites', 'admin.colUses') },
-          { id: 'expires', label: t('invites', 'admin.colExpires') },
-          { id: 'status', label: t('invites', 'admin.colStatus') },
-          { id: 'usedBy', label: t('invites', 'admin.colUsedBy') },
-          { id: 'actions', label: <span className="pb-sr">{actions}</span>, textValue: actions },
-        ]}
-        rows={invites.map((invite) => ({
-          id: invite.id,
-          values: {
-            invite: invite.label ?? <Text color="muted">{t('invites', 'admin.noLabel')}</Text>,
-            referrer: invite.referrer ? <Handle prefix="@" handle={invite.referrer.handle} /> : '',
-            uses: `${invite.uses} / ${invite.maxUses}`,
-            expires: invite.expiresAt ? date(invite.expiresAt) : t('invites', 'admin.neverShort'),
-            status: <Badge tone={statusTone[invite.status]}>{t('invites', `admin.status.${invite.status}`)}</Badge>,
-            usedBy:
-              invite.usedBy.length === 0 ? (
-                <Text color="muted">{t('invites', 'admin.nobody')}</Text>
-              ) : (
-                <LinkedDisclosure
-                  id={`used-by-${invite.id}`}
-                  title={
-                    invite.usedBy.length === 1
-                      ? t('invites', 'admin.peopleOne')
-                      : t('invites', 'admin.peopleMany', { count: invite.usedBy.length })
-                  }
-                  openHref={`${path}?usedBy=${invite.id}#used-by-${invite.id}`}
-                  defaultExpanded={invite.id === open}
-                >
-                  <ul className="adm-used-by">
-                    {invite.usedBy.map((person) => (
-                      <li key={person.handle}>
-                        <span>
-                          <Handle prefix="@" handle={person.handle} />{' '}
-                          {person.deleted ? (
-                            <Badge tone="neutral">{t('invites', 'admin.deleted')}</Badge>
-                          ) : (
-                            !person.emailVerified && <Badge tone="warning">{t('invites', 'admin.unverified')}</Badge>
-                          )}
-                        </span>
-                        <Text size="sm" color="muted">
-                          {date(person.usedAt)}
-                        </Text>
-                      </li>
-                    ))}
-                  </ul>
-                </LinkedDisclosure>
-              ),
-            actions:
+      <AdminRows label={t('invites', 'admin.title')} className="adm-invites">
+        {invites.map((invite) => (
+          <AdminRow
+            key={invite.id}
+            title={invite.label ? <BidiText text={invite.label} /> : <Text color="muted">{t('invites', 'admin.noLabel')}</Text>}
+            full={invite.label ?? undefined}
+            status={<Badge tone={statusTone[invite.status]}>{t('invites', `admin.status.${invite.status}`)}</Badge>}
+            details={[
+              invite.referrer ? (
+                <Whole key="referrer" full={`@${invite.referrer.handle}`}>
+                  <Handle prefix="@" handle={invite.referrer.handle} />
+                </Whole>
+              ) : null,
+              t('invites', 'admin.usesOf', { uses: invite.uses, max: invite.maxUses }),
+              invite.expiresAt
+                ? t('invites', invite.status === 'expired' ? 'admin.expiredOn' : 'admin.expiresOn', { date: date(invite.expiresAt) })
+                : t('invites', 'admin.noExpiry'),
+              invite.usedBy.length === 0 ? t('invites', 'admin.usedByNobody') : null,
+            ]}
+            end={
               invite.status === 'revoked' ? null : (
                 <Button type="submit" form={revokeForm} name="invite" value={invite.id} variant="neutral" size="sm">
                   {t('invites', 'admin.revoke')}
                 </Button>
-              ),
-          },
-        }))}
-      />
-    </TableCard>
+              )
+            }
+          >
+            {invite.usedBy.length > 0 && (
+              <LinkedDisclosure
+                id={`used-by-${invite.id}`}
+                title={
+                  invite.usedBy.length === 1
+                    ? t('invites', 'admin.usedByOne')
+                    : t('invites', 'admin.usedByMany', { count: invite.usedBy.length })
+                }
+                openHref={`${path}?usedBy=${invite.id}#used-by-${invite.id}`}
+                defaultExpanded={invite.id === open}
+              >
+                <ul className="adm-used-by">
+                  {invite.usedBy.map((person) => (
+                    <li key={person.handle}>
+                      <span>
+                        <Handle prefix="@" handle={person.handle} />{' '}
+                        {person.deleted ? (
+                          <Badge tone="neutral">{t('invites', 'admin.deleted')}</Badge>
+                        ) : (
+                          !person.emailVerified && <Badge tone="warning">{t('invites', 'admin.unverified')}</Badge>
+                        )}
+                      </span>
+                      <Text size="sm" color="muted">
+                        {date(person.usedAt)}
+                      </Text>
+                    </li>
+                  ))}
+                </ul>
+              </LinkedDisclosure>
+            )}
+          </AdminRow>
+        ))}
+      </AdminRows>
+    </>
   );
 }

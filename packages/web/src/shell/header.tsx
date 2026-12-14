@@ -16,7 +16,6 @@ import { CreatePost } from './create-post.tsx';
 import type { ShellData } from './data.ts';
 import { directoryPaths, inboxPath } from './paths.ts';
 import { badgeText } from './sidebar.tsx';
-import { ThemeMenu } from './theme-menu.tsx';
 
 // The finder's popup, its data and Mux's CommandPalette load when it is first wanted, so no page pays for them
 // before then; pointing at the link or focusing it starts the load early.
@@ -127,7 +126,8 @@ export function InboxLink({ unread, current }: { unread: number; current: boolea
 /**
  * The desktop header (Commons): Mux HeaderNav on the page's own surface across the full width, a hairline
  * under it. The brand at the start, the finder in the middle of the window, and at the end Create post,
- * the inbox and the account menu (which holds Appearance); a visitor gets Appearance, Sign in and Sign up.
+ * the inbox and the account menu; a visitor gets Sign in and Sign up, and the light and dark switch at the
+ * sidebar's foot (shell.tsx).
  * Below 860 px the phone's top and bottom bars take its place (shell.css).
  */
 export function TopHeader({
@@ -158,10 +158,7 @@ export function TopHeader({
               <Account session={session} initial={shell.initial} />
             </>
           ) : (
-            <>
-              <ThemeMenu />
-              <SignedOutActions />
-            </>
+            <SignedOutActions />
           )}
         </HeaderNav.Actions>
       </HeaderNav.Root>

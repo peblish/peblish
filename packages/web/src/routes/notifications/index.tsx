@@ -9,6 +9,7 @@ import { loadInbox } from './-load.ts';
 import { parseInboxSearch } from './-search.ts';
 import { Inbox } from './-ui/inbox.tsx';
 import inboxCss from './-ui/inbox.css?url';
+import { alwaysFresh } from '../../shell/kept-pages.ts';
 
 // /notifications: the viewer's inbox (notifications-list). Signed out it answers 200 with a
 // sign-in link and no data. The POST is the page's own form endpoint (-form.ts). Like /submit,
@@ -16,6 +17,8 @@ import inboxCss from './-ui/inbox.css?url';
 export const Route = createFileRoute('/notifications/')({
   validateSearch: parseInboxSearch,
   loaderDeps: ({ search }) => ({ filter: search.filter ?? ('all' as const), cursor: search.cursor }),
+  // Always fresh (shell/kept-pages.ts): every arrival asks for the inbox as it is now.
+  ...alwaysFresh,
   loader: ({ deps }) => loadInbox({ data: { filter: deps.filter, ...(deps.cursor ? { cursor: deps.cursor } : {}) } }),
   head: (context) => {
     const { matches, loaderData } = context;

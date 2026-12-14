@@ -1,6 +1,9 @@
+import type { ActingPrincipal } from '@peblish/schema/authz';
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
+import { adminReader } from '../authz/admin-read.ts';
 import { db, type Queryable } from '../db/read.ts';
 import { actors } from '../db/tables/actors.ts';
+import type { Result } from '../identity/result.ts';
 import { prepareRevision } from './prepare.ts';
 import { pageLanguages, pageSlugs, type PageLanguage, type PageSlug } from './slugs.ts';
 import { pageRevisions, pages } from './tables.ts';
@@ -18,8 +21,10 @@ export type PageRow = {
   edited: { at: string; by: string | null } | null;
 };
 
-/** The ten slugs in two languages, each with its status: what the admin pages list shows. */
-export async function listPages(q: Queryable = db()): Promise<PageRow[]> {
+/** The ten slugs in two languages, each with its status: what the admin pages list shows; for an admin only (adminReader). */
+export async function listPages(viewer: ActingPrincipal | null, q: Queryable = db()): Promise<Result<{ pages: PageRow[] }>> {
+  const allowed = await adminReader(viewer, q);
+  if (!allowed.ok) return allowed;
   const rows = await q
     .select({
       slug: pages.slug,
@@ -37,7 +42,7 @@ export async function listPages(q: Queryable = db()): Promise<PageRow[]> {
     .leftJoin(actors, eq(actors.id, pageRevisions.publishedBy));
   const liveById = new Map(live.map((row) => [row.id, row]));
   const byPage = new Map(rows.map((row) => [`${row.slug}/${row.language}`, row]));
-  return pageSlugs.flatMap((slug) =>
+  const list = pageSlugs.flatMap((slug) =>
     pageLanguages.map((language): PageRow => {
       const draft = byPage.get(`${slug}/${language}`);
       if (!draft) return { slug, language, status: 'missing', published: null, edited: null };
@@ -54,15 +59,25 @@ export async function listPages(q: Queryable = db()): Promise<PageRow[]> {
       };
     }),
   );
+  return { ok: true, pages: list };
 }
 
-/** One draft for the editor; null when that language has none yet. */
-export async function readDraft(slug: string, language: string, q: Queryable = db()) {
+export type PageDraftRow = { title: string; bodyMd: string; updatedAt: string };
+
+/** One draft for the editor (null when that language has none yet); for an admin only (adminReader). */
+export async function readDraft(
+  viewer: ActingPrincipal | null,
+  slug: string,
+  language: string,
+  q: Queryable = db(),
+): Promise<Result<{ draft: PageDraftRow | null }>> {
+  const allowed = await adminReader(viewer, q);
+  if (!allowed.ok) return allowed;
   const [row] = await q
     .select({ title: pages.title, bodyMd: pages.bodyMd, updatedAt: pages.updatedAt })
     .from(pages)
     .where(and(eq(pages.slug, slug), eq(pages.language, language)));
-  return row ? { title: row.title, bodyMd: row.bodyMd, updatedAt: row.updatedAt.toISOString() } : null;
+  return { ok: true, draft: row ? { title: row.title, bodyMd: row.bodyMd, updatedAt: row.updatedAt.toISOString() } : null };
 }
 
 export type PublishedPage = { slug: PageSlug; language: PageLanguage; title: string; bodyMd: string; effectiveAt: string };
@@ -106,8 +121,18 @@ export async function readPublishedPage(slug: string, language: string, q: Query
   return (await publishedPages(language, q)).find((page) => page.slug === slug) ?? null;
 }
 
-/** The tokens a publish of this draft would still find unresolved right now (none when it is ready, or when there is no draft). */
-export async function unresolvedTokens(slug: string, language: string, q: Queryable = db()): Promise<string[]> {
+/**
+ * The tokens a publish of this draft would still find unresolved right now (none when it is
+ * ready, or when there is no draft); for an admin only (adminReader).
+ */
+export async function unresolvedTokens(
+  viewer: ActingPrincipal | null,
+  slug: string,
+  language: string,
+  q: Queryable = db(),
+): Promise<Result<{ unresolved: string[] }>> {
+  const allowed = await adminReader(viewer, q);
+  if (!allowed.ok) return allowed;
   const prepared = await prepareRevision(q, { slug, language }, false);
-  return prepared.ok ? [] : prepared.unresolved;
+  return { ok: true, unresolved: prepared.ok ? [] : prepared.unresolved };
 }

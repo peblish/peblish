@@ -22,4 +22,37 @@
     display: flex;
     gap: var(--muxui-semantic-layout-action-gap);
   }
+
+  /* The tools in a page's aside (mod-tools.tsx's ModRailPanel): side by side, each as wide as its words,
+     wrapping when they do not fit. */
+  .mod-rail__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--muxui-semantic-layout-control-gap);
+  }
+
+  /* Mux gap: Text sets its own colour and type, with no tone that takes them from the control around it. */
+  /* A form in a dialog takes the dialog's room; the padding above is for a form under a disclosure. */
+  .mod-dialog .mod-form {
+    padding-block: 0;
+  }
+
+  /* The forms in place that stand in for the aside and the menu (ModPanels' fallback): while scripts run, the page
+     hydrates without them. */
+  @media (scripting: enabled) {
+    .mod-fallback {
+      display: none;
+    }
+  }
+
+  /* The dialogs need scripts, so the menu and the aside's buttons for them are not drawn without; an aside panel
+     of links alone stays. */
+  @media (scripting: none) {
+    .mod-menu,
+    .mod-rail__open,
+    .mod-rail:not(:has(.mod-rail__link)) {
+      display: none;
+    }
+  }
 }
